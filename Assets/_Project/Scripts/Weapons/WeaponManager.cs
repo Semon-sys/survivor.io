@@ -43,6 +43,7 @@ namespace SurvivorIO.Weapons
         private IPlayerContext player;
         private ICombatWorld world;
         private bool isInitialized;
+        private PlayerStatModifiers metaBaselineModifiers = PlayerStatModifiers.Default;
 
         public int MaxActiveSlots => MaxActiveWeaponSlots;
         public int MaxPassiveSlots => MaxPassiveSupplySlots;
@@ -52,6 +53,24 @@ namespace SurvivorIO.Weapons
             allWeapons = weapons;
             allPassives = passives;
             startingWeapon = initialWeapon;
+        }
+
+        /// <summary>
+        /// Non-invasive Meta-to-Gameplay hook: sets the starting weapon and baseline stat modifiers
+        /// so in-run passive recomputations layer cleanly on top of meta ATK/HP/Speed/Crit bonuses.
+        /// Standalone MainGame launches keep defaults automatically.
+        /// </summary>
+        public void ApplyMetaLoadout(WeaponId weaponId, in PlayerStatModifiers metaBaseModifiers)
+        {
+            metaBaselineModifiers = metaBaseModifiers;
+            if (!isInitialized)
+            {
+                startingWeapon = weaponId;
+            }
+            else
+            {
+                RecomputeAndPushModifiers();
+            }
         }
 
         private void Awake()
@@ -561,7 +580,13 @@ namespace SurvivorIO.Weapons
 
         private void RecomputeAndPushModifiers()
         {
-            PlayerStatModifiers mods = PlayerStatModifiers.Default;
+            PlayerStatModifiers mods = metaBaselineModifiers;
+            if (mods.moveSpeedMultiplier <= 0f) mods.moveSpeedMultiplier = 1f;
+            if (mods.damageMultiplier <= 0f) mods.damageMultiplier = 1f;
+            if (mods.cooldownMultiplier <= 0f) mods.cooldownMultiplier = 1f;
+            if (mods.areaMultiplier <= 0f) mods.areaMultiplier = 1f;
+            if (mods.durationMultiplier <= 0f) mods.durationMultiplier = 1f;
+            if (mods.xpGainMultiplier <= 0f) mods.xpGainMultiplier = 1f;
 
             for (int i = 0; i < passiveSlots.Count; i++)
             {

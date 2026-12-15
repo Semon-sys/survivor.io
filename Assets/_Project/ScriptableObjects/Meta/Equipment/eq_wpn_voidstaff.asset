@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6fced1f4b7113194ba2cedca36e3b23d, type: 3}
+  m_Name: eq_wpn_voidstaff
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.EquipmentItemSO
+  itemId: eq_wpn_voidstaff
+  displayName: Force Staff
+  slot: 0
+  grade: 0
+  gameplayWeaponId: 1
+  icon: {fileID: 21300000, guid: 6715cc0121808c543bac715fd22887b2, type: 3}
+  baseStatValue: 26
+  statPerLevel: 6
+  bonusCritChance: 0
+  bonusMoveSpeedPct: 0
+  description: Projects a slowing kinetic Forcefield around the survivor.
+  rarityPerkDescriptions:
+  - 'Common: Base ATK stats.'
+  - 'Good: +25% base ATK scaling.'
+  - 'Better: +5% Total ATK bonus.'
+  - 'Excellent: +10% Total ATK.'
+  - 'Epic: +20% Total ATK mastery.'
+  - 'Legend: +35% Total ATK ultimate power.'

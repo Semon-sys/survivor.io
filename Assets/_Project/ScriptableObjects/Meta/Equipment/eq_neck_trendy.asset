@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6fced1f4b7113194ba2cedca36e3b23d, type: 3}
+  m_Name: eq_neck_trendy
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.EquipmentItemSO
+  itemId: eq_neck_trendy
+  displayName: Trendy Charm
+  slot: 1
+  grade: 0
+  gameplayWeaponId: 0
+  icon: {fileID: 21300000, guid: c4e4442d0a9521b42808da8a72f4953e, type: 3}
+  baseStatValue: 15
+  statPerLevel: 4
+  bonusCritChance: 0.04
+  bonusMoveSpeedPct: 0
+  description: Sleek survivor charm granting ATK and +4% Crit at Excellent.
+  rarityPerkDescriptions:
+  - 'Common: Base ATK stats.'
+  - 'Good: +25% base ATK scaling.'
+  - 'Better: +5% Total ATK bonus.'
+  - 'Excellent: +10% Total ATK + 4% Crit.'
+  - 'Epic: +20% Total ATK mastery.'
+  - 'Legend: +35% Total ATK ultimate power.'

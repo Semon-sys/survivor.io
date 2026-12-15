@@ -88,6 +88,7 @@ namespace SurvivorIO.Core
         public float maxHpBonus;
         public float hpRegenPerSecond;
         public float magnetRadiusBonus;
+        public float critChance;
 
         public static PlayerStatModifiers Default => new PlayerStatModifiers
         {
@@ -99,7 +100,8 @@ namespace SurvivorIO.Core
             xpGainMultiplier = 1f,
             maxHpBonus = 0f,
             hpRegenPerSecond = 0f,
-            magnetRadiusBonus = 0f
+            magnetRadiusBonus = 0f,
+            critChance = 0f
         };
     }
 

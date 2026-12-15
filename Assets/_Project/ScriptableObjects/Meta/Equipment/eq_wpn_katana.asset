@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6fced1f4b7113194ba2cedca36e3b23d, type: 3}
+  m_Name: eq_wpn_katana
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.EquipmentItemSO
+  itemId: eq_wpn_katana
+  displayName: Katana
+  slot: 0
+  grade: 0
+  gameplayWeaponId: 2
+  icon: {fileID: 21300000, guid: 65ed75bcdb007ff458f1bfb7c639b9f5, type: 3}
+  baseStatValue: 28
+  statPerLevel: 7
+  bonusCritChance: 0
+  bonusMoveSpeedPct: 0
+  description: Whirling blade mastery that deploys orbiting Guardian blades.
+  rarityPerkDescriptions:
+  - 'Common: Base ATK stats.'
+  - 'Good: +25% base ATK scaling.'
+  - 'Better: +5% Total ATK bonus.'
+  - 'Excellent: +10% Total ATK.'
+  - 'Epic: +20% Total ATK mastery.'
+  - 'Legend: +35% Total ATK ultimate power.'

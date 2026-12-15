@@ -32,6 +32,7 @@ namespace SurvivorIO.Player
         private Vector2 originLocalPos;
         private bool isPointerActive;
         private int activePointerId = NoPointerId;
+        private bool visualsEnabled = true;
 
         public Vector2 MoveInput => moveInput;
         public bool IsPointerActive => isPointerActive;
@@ -289,8 +290,28 @@ namespace SurvivorIO.Player
             SetVisualsVisible(false);
         }
 
+        /// <summary>
+        /// Allows Settings to toggle on-screen virtual joystick visuals while keeping touch drag active.
+        /// </summary>
+        public void SetVisualsEnabled(bool enabled)
+        {
+            visualsEnabled = enabled;
+            if (!visualsEnabled)
+            {
+                SetVisualsVisible(false);
+            }
+            else if (isPointerActive)
+            {
+                SetVisualsVisible(true);
+            }
+        }
+
         private void SetVisualsVisible(bool visible)
         {
+            if (!visualsEnabled)
+            {
+                visible = false;
+            }
             if (visualsGroup != null)
             {
                 if (visible && !visualsGroup.gameObject.activeSelf)

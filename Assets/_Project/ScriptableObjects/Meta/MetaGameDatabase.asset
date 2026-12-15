@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5c4f9213a34d2934caaf5b3ad6518e60, type: 3}
+  m_Name: MetaGameDatabase
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.MetaGameDatabaseSO
+  equipmentItems:
+  - {fileID: 11400000, guid: a9960d8c4d8e02f4db9659e6ba89ab53, type: 2}
+  - {fileID: 11400000, guid: 55be970445a87cc4fb420e370d0cb196, type: 2}
+  - {fileID: 11400000, guid: bb8127b0568a777479c0054860876458, type: 2}
+  - {fileID: 11400000, guid: c2f78f131593e5242b932170a6e32834, type: 2}
+  - {fileID: 11400000, guid: 7690dd2a270062b429fbf14f53c7c727, type: 2}
+  - {fileID: 11400000, guid: d6abd81ad69a20742a9fa25058e0c90d, type: 2}
+  - {fileID: 11400000, guid: 84f7086790f51a349bb84ff73923102e, type: 2}
+  - {fileID: 11400000, guid: 9f839767cd4dfb94b8a0854c0f867dcc, type: 2}
+  - {fileID: 11400000, guid: 540a9fc6ed675b84ea70fd8f3b5f9124, type: 2}
+  - {fileID: 11400000, guid: 353fc4e0383a6c140b8bdb860bcf9647, type: 2}
+  chestConfigs:
+  - {fileID: 11400000, guid: 778b412a87c61c341aeca6a6e2f03433, type: 2}
+  - {fileID: 11400000, guid: ab19dcb5e9788774d8a5ba1c18f6efdf, type: 2}
+  - {fileID: 11400000, guid: 7358ac8c3a4f7b6479e933c3f8d9c029, type: 2}
+  chapterConfigs:
+  - {fileID: 11400000, guid: ee75c27b7c63bc44ea2ca990e6dac01c, type: 2}
+  - {fileID: 11400000, guid: 9808f951c1772f1459583f5f7971b184, type: 2}
+  - {fileID: 11400000, guid: 931fbb7e6cdd1a34696f78de1fa1d675, type: 2}
+  - {fileID: 11400000, guid: cce35152992819947bcd0c4b94d5aecf, type: 2}
+  - {fileID: 11400000, guid: 2be26a2ac7a3d9443be3251506e691bb, type: 2}
+  - {fileID: 11400000, guid: da9b7b73f593d38498899f216e6fbd08, type: 2}
+  talentConfigs:
+  - {fileID: 11400000, guid: a58008f9e0cb52248883391df50c5372, type: 2}
+  - {fileID: 11400000, guid: 32b49c19937593243961f0eef453d1b0, type: 2}
+  - {fileID: 11400000, guid: af068796573afbc43a1dd65075231ab7, type: 2}
+  - {fileID: 11400000, guid: 91914bdbf2fe6f6499b86e0602ed5c67, type: 2}
+  - {fileID: 11400000, guid: 995cb0843d60f4f409173086ec8071f8, type: 2}
+  - {fileID: 11400000, guid: 010fff48b5e04a14a9ad0ac3d024fb92, type: 2}
+  missionConfigs:
+  - {fileID: 11400000, guid: d14f057c44ae65e4a86f5481fe313cb3, type: 2}
+  - {fileID: 11400000, guid: 9ad4d81b36a0c8a4d901d5a0c3d27c14, type: 2}
+  - {fileID: 11400000, guid: 406c2ce62f6cd2942962f56fe2b9a52a, type: 2}
+  - {fileID: 11400000, guid: a5867548fe275954e84a590831355081, type: 2}
+  - {fileID: 11400000, guid: 87b583aba613f904c9b8188809144cc1, type: 2}
+  - {fileID: 11400000, guid: 127d6031a21ef5444bee5b85b324771d, type: 2}
+  - {fileID: 11400000, guid: 7bbf3e4fa44afb04492dafd36b9bceb5, type: 2}
+  - {fileID: 11400000, guid: d97d0652172d10c4ba62bc1b7c856c7e, type: 2}

@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed1e3223ca8bff6438548c5f8e119de0, type: 3}
+  m_Name: Chapter_01
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.ChapterConfigSO
+  chapterIndex: 1
+  chapterName: Urban Outskirts
+  subtitle: Survive the first outbreak in the downtown streets.
+  energyCost: 5
+  difficultyHpMult: 1
+  difficultySpeedMult: 1
+  rewardMultiplier: 1
+  baseGoldReward: 450
+  baseXpReward: 80
+  patrolGoldPerHour: 180
+  patrolXpPerHour: 25
+  milestoneMinutes:
+  - 5
+  - 10
+  - 15
+  milestoneGemRewards: 3200000064000000c8000000i
+  milestoneGoldRewards: 2c01000058020000b0040000i

@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6fced1f4b7113194ba2cedca36e3b23d, type: 3}
+  m_Name: eq_wpn_lightchaser_s
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.EquipmentItemSO
+  itemId: eq_wpn_lightchaser_s
+  displayName: Lightchaser
+  slot: 0
+  grade: 1
+  gameplayWeaponId: 3
+  icon: {fileID: 21300000, guid: e5e923a782c069340b8ee7fd93f4f459, type: 3}
+  baseStatValue: 42
+  statPerLevel: 10
+  bonusCritChance: 0.08
+  bonusMoveSpeedPct: 0
+  description: S-Grade Eternal weapon calling high-voltage lightning strikes with +8% Crit.
+  rarityPerkDescriptions:
+  - 'Common: Base ATK stats.'
+  - 'Good: +25% base ATK scaling.'
+  - 'Better: +5% Total ATK bonus.'
+  - 'Excellent: +10% Total ATK + 8% Crit.'
+  - 'Epic: +20% Total ATK mastery.'
+  - 'Legend: +35% Total ATK ultimate power.'

@@ -32,6 +32,8 @@ namespace SurvivorIO.Enemies
         private bool hasAnyFinalBossConfigured;
         private bool victoryTriggered;
         private bool isInitialized;
+        private float chapterHpMultiplier = 1f;
+        private float chapterSpeedMultiplier = 1f;
 
         public float ElapsedTime => elapsedTime;
         public float TotalDuration => waveConfig != null ? waveConfig.totalDurationSeconds : 900f;
@@ -88,6 +90,15 @@ namespace SurvivorIO.Enemies
             arenaWallBottom = bottom;
             arenaWallLeft = left;
             arenaWallRight = right;
+        }
+
+        /// <summary>
+        /// Non-invasive Meta chapter difficulty scaling (defaults to 1f when launched standalone).
+        /// </summary>
+        public void ApplyChapterScaling(float hpMultiplier, float speedMultiplier)
+        {
+            chapterHpMultiplier = Mathf.Max(0.25f, hpMultiplier);
+            chapterSpeedMultiplier = Mathf.Max(0.25f, speedMultiplier);
         }
 
         private void EnsureInitialized()
@@ -450,7 +461,11 @@ namespace SurvivorIO.Enemies
 
             if (go != null && go.TryGetComponent(out EnemyController controller))
             {
-                controller.Configure(enemyData, hpMult, speedMult, poolManager);
+                controller.Configure(
+                    enemyData,
+                    (hpMult > 0f ? hpMult : 1f) * chapterHpMultiplier,
+                    (speedMult > 0f ? speedMult : 1f) * chapterSpeedMultiplier,
+                    poolManager);
                 return controller;
             }
 

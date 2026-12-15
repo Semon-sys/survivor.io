@@ -421,6 +421,20 @@ namespace SurvivorIO.Enemies
                 return;
             }
 
+            if (!isCrit)
+            {
+                IPlayerContext playerCtx = GameServices.Player;
+                if (playerCtx != null)
+                {
+                    float critChance = playerCtx.StatModifiers.critChance;
+                    if (critChance > 0f && UnityEngine.Random.value < critChance)
+                    {
+                        isCrit = true;
+                        amount *= 2f;
+                    }
+                }
+            }
+
             currentHp -= amount;
 
             int displayDamage = Mathf.Max(1, Mathf.RoundToInt(amount));

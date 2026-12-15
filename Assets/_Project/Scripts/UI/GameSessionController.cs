@@ -1,3 +1,4 @@
+using System;
 using SurvivorIO.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -14,8 +15,10 @@ namespace SurvivorIO.UI
         [SerializeField] private GameObject pauseOverlayRoot;
         [SerializeField] private Button resumeButton;
         [SerializeField] private Button restartButton;
+        [SerializeField] private Button quitToMenuButton;
 
         private GamePhase _currentPhase = GamePhase.Playing;
+        private Action _onQuitToMenu;
 
         public GamePhase CurrentPhase => _currentPhase;
 
@@ -28,6 +31,11 @@ namespace SurvivorIO.UI
             if (pauseOverlayRoot != null)
             {
                 pauseOverlayRoot.SetActive(false);
+            }
+
+            if (quitToMenuButton != null)
+            {
+                quitToMenuButton.gameObject.SetActive(false);
             }
         }
 
@@ -47,6 +55,11 @@ namespace SurvivorIO.UI
             {
                 restartButton.onClick.AddListener(RestartGame);
             }
+
+            if (quitToMenuButton != null)
+            {
+                quitToMenuButton.onClick.AddListener(HandleQuitToMenuClicked);
+            }
         }
 
         private void OnDisable()
@@ -64,6 +77,11 @@ namespace SurvivorIO.UI
             if (restartButton != null)
             {
                 restartButton.onClick.RemoveListener(RestartGame);
+            }
+
+            if (quitToMenuButton != null)
+            {
+                quitToMenuButton.onClick.RemoveListener(HandleQuitToMenuClicked);
             }
         }
 
@@ -92,6 +110,40 @@ namespace SurvivorIO.UI
             {
                 if (resumeButton != null) resumeButton.onClick.AddListener(ResumeGame);
                 if (restartButton != null) restartButton.onClick.AddListener(RestartGame);
+            }
+        }
+
+        public void SetupMetaReferences(Button quitMenuBtn)
+        {
+            if (Application.isPlaying && isActiveAndEnabled && quitToMenuButton != null)
+            {
+                quitToMenuButton.onClick.RemoveListener(HandleQuitToMenuClicked);
+            }
+
+            quitToMenuButton = quitMenuBtn;
+
+            if (Application.isPlaying && isActiveAndEnabled && quitToMenuButton != null)
+            {
+                quitToMenuButton.onClick.AddListener(HandleQuitToMenuClicked);
+            }
+        }
+
+        public void SetQuitToMenuHook(Action onQuitToMenu)
+        {
+            _onQuitToMenu = onQuitToMenu;
+            if (quitToMenuButton != null)
+            {
+                quitToMenuButton.gameObject.SetActive(_onQuitToMenu != null);
+            }
+        }
+
+        private void HandleQuitToMenuClicked()
+        {
+            Time.timeScale = 1f;
+            Action callback = _onQuitToMenu;
+            if (callback != null)
+            {
+                callback.Invoke();
             }
         }
 
@@ -168,6 +220,11 @@ namespace SurvivorIO.UI
             {
                 pauseOverlayRoot.SetActive(false);
             }
+
+            if (quitToMenuButton != null)
+            {
+                quitToMenuButton.gameObject.SetActive(false);
+            }
         }
 
         private void HandleVictoryAchieved()
@@ -176,6 +233,11 @@ namespace SurvivorIO.UI
             if (pauseOverlayRoot != null)
             {
                 pauseOverlayRoot.SetActive(false);
+            }
+
+            if (quitToMenuButton != null)
+            {
+                quitToMenuButton.gameObject.SetActive(false);
             }
         }
     }
