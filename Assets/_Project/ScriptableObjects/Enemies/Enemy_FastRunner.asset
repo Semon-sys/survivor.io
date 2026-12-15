@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 71efc8737d5641a43a6351b1ea48342f, type: 3}
+  m_Name: Enemy_FastRunner
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.EnemyDataSO
+  archetype: 1
+  displayName: Fast Runner
+  sprite: {fileID: 21300000, guid: e3aadcf5dd2db40498c337eb0458df64, type: 3}
+  prefab: {fileID: 2655302561204363079, guid: 5f7524131e377af49adb95a6bc9cab8f, type: 3}
+  tint: {r: 1, g: 1, b: 1, a: 1}
+  visualScale: 0.8
+  maxHp: 18
+  moveSpeed: 4.1
+  contactDamage: 7
+  knockbackResistance: 0
+  colliderRadius: 0.38
+  xpValue: 7
+  xpTier: 0
+  pickupDropChance: 0.025
+  isElite: 0
+  isBoss: 0

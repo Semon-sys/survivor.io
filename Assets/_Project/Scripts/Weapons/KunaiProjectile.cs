@@ -1,0 +1,213 @@
+using UnityEngine;
+using SurvivorIO.Core;
+
+namespace SurvivorIO.Weapons
+{
+    public sealed class KunaiProjectile : MonoBehaviour, IPoolable
+    {
+        [SerializeField] private SpriteRenderer spriteRenderer;
+        [SerializeField] private float baseHitRadius = 0.28f;
+        [SerializeField] private float defaultLifetime = 2.2f;
+        [SerializeField] private float evoSpinSpeed = 900f;
+
+        private readonly Collider2D[] hitBuffer = new Collider2D[8];
+        private readonly int[] hitInstanceIds = new int[8];
+        private int hitIdCount;
+        private int hitRingCursor;
+        private ContactFilter2D enemyFilter;
+
+        private ICombatWorld world;
+        private Vector2 direction;
+        private Vector2 velocity;
+        private float damage;
+        private float knockbackForce;
+        private float hitRadius;
+        private int remainingHits;
+        private float lifetimeRemaining;
+        private bool isEvo;
+        private bool isCrit;
+        private bool isActive;
+
+        public int PoolKey { get; set; }
+
+        public void SetupReferences(SpriteRenderer renderer)
+        {
+            spriteRenderer = renderer;
+        }
+
+        private void Awake()
+        {
+            if (spriteRenderer == null)
+            {
+                spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            }
+
+            enemyFilter = new ContactFilter2D
+            {
+                useLayerMask = true,
+                layerMask = GameLayers.EnemyMask,
+                useTriggers = true
+            };
+        }
+
+        public void OnSpawnFromPool()
+        {
+            hitIdCount = 0;
+            hitRingCursor = 0;
+            isActive = false;
+            lifetimeRemaining = 0f;
+        }
+
+        public void OnReturnToPool()
+        {
+            isActive = false;
+            hitIdCount = 0;
+            hitRingCursor = 0;
+            world = null;
+        }
+
+        public void Launch(
+            ICombatWorld combatWorld,
+            Vector2 startPos,
+            Vector2 aimDirection,
+            float speed,
+            float dmg,
+            float knockback,
+            int pierceCount,
+            float areaScale,
+            float lifetime,
+            Sprite projectileSprite,
+            bool evolved,
+            bool crit)
+        {
+            world = combatWorld;
+            direction = aimDirection.sqrMagnitude > 0.0001f ? aimDirection.normalized : Vector2.right;
+            velocity = direction * speed;
+            damage = dmg;
+            knockbackForce = knockback;
+            remainingHits = Mathf.Max(1, 1 + Mathf.Max(0, pierceCount));
+            isEvo = evolved;
+            isCrit = crit;
+            hitIdCount = 0;
+            hitRingCursor = 0;
+
+            float clampedScale = Mathf.Max(0.25f, areaScale);
+            hitRadius = baseHitRadius * clampedScale;
+            lifetimeRemaining = lifetime > 0f ? lifetime : defaultLifetime;
+
+            transform.position = new Vector3(startPos.x, startPos.y, 0f);
+            float angleDeg = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+            transform.rotation = Quaternion.Euler(0f, 0f, angleDeg);
+            transform.localScale = new Vector3(clampedScale, clampedScale, 1f);
+
+            if (spriteRenderer != null && projectileSprite != null)
+            {
+                spriteRenderer.sprite = projectileSprite;
+            }
+
+            isActive = true;
+        }
+
+        private void Update()
+        {
+            if (!isActive || Time.timeScale <= 0f)
+            {
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            Vector3 pos = transform.position;
+            pos.x += velocity.x * dt;
+            pos.y += velocity.y * dt;
+            transform.position = pos;
+
+            if (isEvo)
+            {
+                transform.Rotate(0f, 0f, -evoSpinSpeed * dt);
+            }
+
+            Vector2 center = new Vector2(pos.x, pos.y);
+            int count = Physics2D.OverlapCircle(center, hitRadius, enemyFilter, hitBuffer);
+            for (int i = 0; i < count; i++)
+            {
+                Collider2D col = hitBuffer[i];
+                hitBuffer[i] = null;
+
+                if (col == null)
+                {
+                    continue;
+                }
+
+                int instanceId = col.GetEntityId().GetHashCode();
+                if (HasHitInstance(instanceId))
+                {
+                    continue;
+                }
+
+                if (!col.TryGetComponent<IDamageable>(out IDamageable target) || !target.IsAlive)
+                {
+                    continue;
+                }
+
+                RecordHitInstance(instanceId);
+                target.TakeDamage(damage, direction * knockbackForce, isCrit);
+
+                remainingHits--;
+                if (remainingHits <= 0)
+                {
+                    // Clear any remaining buffer entries before releasing
+                    for (int j = i + 1; j < count; j++)
+                    {
+                        hitBuffer[j] = null;
+                    }
+                    ReturnToPool();
+                    return;
+                }
+            }
+
+            lifetimeRemaining -= dt;
+            if (lifetimeRemaining <= 0f)
+            {
+                ReturnToPool();
+            }
+        }
+
+        private bool HasHitInstance(int instanceId)
+        {
+            for (int i = 0; i < hitIdCount; i++)
+            {
+                if (hitInstanceIds[i] == instanceId)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void RecordHitInstance(int instanceId)
+        {
+            if (hitIdCount < hitInstanceIds.Length)
+            {
+                hitInstanceIds[hitIdCount++] = instanceId;
+            }
+            else
+            {
+                hitInstanceIds[hitRingCursor] = instanceId;
+                hitRingCursor = (hitRingCursor + 1) % hitInstanceIds.Length;
+            }
+        }
+
+        private void ReturnToPool()
+        {
+            isActive = false;
+            if (world != null)
+            {
+                world.ReleasePooled(gameObject);
+            }
+            else
+            {
+                gameObject.SetActive(false);
+            }
+        }
+    }
+}

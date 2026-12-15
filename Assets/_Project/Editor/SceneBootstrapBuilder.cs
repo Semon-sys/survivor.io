@@ -1,0 +1,2112 @@
+using System;
+using System.IO;
+using System.Reflection;
+using SurvivorIO.Core;
+using SurvivorIO.Enemies;
+using SurvivorIO.Player;
+using SurvivorIO.Pooling;
+using SurvivorIO.UI;
+using SurvivorIO.Weapons;
+using SurvivorIO.World;
+using TMPro;
+using Unity.Cinemachine;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace SurvivorIO.Editor
+{
+    /// <summary>
+    /// Programmatic scene, prefab, and ScriptableObject bootstrap builder for Survivor.io (Unity 6.7 / 2D URP).
+    /// Idempotent: safe to re-run at any time to rebuild/refresh all prefabs, SOs, and MainGame.unity.
+    /// </summary>
+    public static class SceneBootstrapBuilder
+    {
+        private const string GameplayArtDir = "Assets/_Project/Art/Gameplay";
+        private const string UIArtDir = "Assets/_Project/Art/UI";
+
+        private const string PrefabsRoot = "Assets/_Project/Prefabs";
+        private const string ProjectilesDir = PrefabsRoot + "/Projectiles";
+        private const string PickupsDir = PrefabsRoot + "/Pickups";
+        private const string VfxDir = PrefabsRoot + "/VFX";
+        private const string WorldDir = PrefabsRoot + "/World";
+        private const string EnemiesPrefabDir = PrefabsRoot + "/Enemies";
+
+        private const string SoRoot = "Assets/_Project/ScriptableObjects";
+        private const string WeaponsSoDir = SoRoot + "/Weapons";
+        private const string PassivesSoDir = SoRoot + "/Passives";
+        private const string EnemiesSoDir = SoRoot + "/Enemies";
+        private const string WavesSoDir = SoRoot + "/Waves";
+
+        private const string ScenesDir = "Assets/_Project/Scenes";
+        public const string MainScenePath = ScenesDir + "/MainGame.unity";
+
+        private sealed class BuiltPrefabs
+        {
+            public GameObject kunaiProjectile;
+            public GameObject guardianBlade;
+            public GameObject lightningStrikeVfx;
+
+            public GameObject xpGemSmall;
+            public GameObject xpGemMedium;
+            public GameObject xpGemLarge;
+
+            public GameObject pickupMeat;
+            public GameObject pickupMagnet;
+            public GameObject pickupBomb;
+
+            public GameObject floatingDamageNumber;
+            public GameObject groundChunk;
+
+            public GameObject enemyZombie;
+            public GameObject enemyRunner;
+            public GameObject enemyBrute;
+            public GameObject enemyMiniElite;
+            public GameObject enemyBoss;
+
+            public GameObject player;
+        }
+
+        private sealed class BuiltScriptableObjects
+        {
+            public WeaponDataSO kunai;
+            public WeaponDataSO forcefield;
+            public WeaponDataSO guardian;
+            public WeaponDataSO lightning;
+
+            public PassiveDataSO scroll;
+            public PassiveDataSO energyDrink;
+            public PassiveDataSO exoBracer;
+            public PassiveDataSO energyCube;
+
+            public EnemyDataSO zombie;
+            public EnemyDataSO runner;
+            public EnemyDataSO brute;
+            public EnemyDataSO miniElite;
+            public EnemyDataSO boss;
+
+            public WaveConfigSO waveConfig;
+        }
+
+        public static string BuildAll()
+        {
+            EnsureAllDirectories();
+
+            BuiltPrefabs prefabs = BuildAllPrefabs();
+            BuiltScriptableObjects sos = BuildAllScriptableObjects(prefabs);
+
+            // Re-wire WeaponManager on Player.prefab now that all WeaponDataSO & PassiveDataSO assets exist.
+            WirePlayerPrefabLoadout(prefabs.player, sos);
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            BuildMainGameScene(prefabs, sos);
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+
+            string summary =
+                "SceneBootstrapBuilder.BuildAll() complete: 17 prefabs, 14 ScriptableObjects (4 weapons, 4 passives, 5 enemies, 1 wave config), and MainGame.unity built & registered at BuildSettings index 0.";
+            Debug.Log("[SceneBootstrapBuilder] " + summary);
+            return summary;
+        }
+
+        private static void EnsureAllDirectories()
+        {
+            EnsureFolder(ProjectilesDir);
+            EnsureFolder(PickupsDir);
+            EnsureFolder(VfxDir);
+            EnsureFolder(WorldDir);
+            EnsureFolder(EnemiesPrefabDir);
+            EnsureFolder(WeaponsSoDir);
+            EnsureFolder(PassivesSoDir);
+            EnsureFolder(EnemiesSoDir);
+            EnsureFolder(WavesSoDir);
+            EnsureFolder(ScenesDir);
+        }
+
+        private static void EnsureFolder(string assetFolderPath)
+        {
+            if (AssetDatabase.IsValidFolder(assetFolderPath))
+            {
+                return;
+            }
+
+            string[] parts = assetFolderPath.Split('/');
+            string current = parts[0];
+            for (int i = 1; i < parts.Length; i++)
+            {
+                string next = current + "/" + parts[i];
+                if (!AssetDatabase.IsValidFolder(next))
+                {
+                    AssetDatabase.CreateFolder(current, parts[i]);
+                }
+                current = next;
+            }
+        }
+
+        private static Sprite LoadGameplaySprite(string name)
+        {
+            string path = GameplayArtDir + "/" + name + ".png";
+            Sprite s = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (s == null)
+            {
+                Debug.LogError("[SceneBootstrapBuilder] Missing gameplay sprite at: " + path);
+            }
+            return s;
+        }
+
+        private static Sprite LoadUISprite(string name)
+        {
+            string path = UIArtDir + "/" + name + ".png";
+            Sprite s = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (s == null)
+            {
+                Debug.LogError("[SceneBootstrapBuilder] Missing UI sprite at: " + path);
+            }
+            return s;
+        }
+
+        private static GameObject SaveTempAsPrefab(GameObject tempRoot, string prefabPath)
+        {
+            GameObject saved = PrefabUtility.SaveAsPrefabAsset(tempRoot, prefabPath);
+            UnityEngine.Object.DestroyImmediate(tempRoot);
+            if (saved == null)
+            {
+                Debug.LogError("[SceneBootstrapBuilder] Failed to save prefab: " + prefabPath);
+            }
+            else
+            {
+                EditorUtility.SetDirty(saved);
+            }
+            return saved;
+        }
+
+        private static T LoadOrCreateAsset<T>(string assetPath) where T : ScriptableObject
+        {
+            T existing = AssetDatabase.LoadAssetAtPath<T>(assetPath);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            if (File.Exists(assetPath))
+            {
+                AssetDatabase.DeleteAsset(assetPath);
+            }
+
+            T created = ScriptableObject.CreateInstance<T>();
+            AssetDatabase.CreateAsset(created, assetPath);
+            return created;
+        }
+
+        // =====================================================================
+        // A. PREFABS
+        // =====================================================================
+
+        private static BuiltPrefabs BuildAllPrefabs()
+        {
+            var p = new BuiltPrefabs();
+
+            // Projectiles
+            p.kunaiProjectile = BuildKunaiProjectilePrefab();
+            p.guardianBlade = BuildGuardianBladePrefab();
+            p.lightningStrikeVfx = BuildLightningStrikeVfxPrefab();
+
+            // XP Gems
+            p.xpGemSmall = BuildXPGemPrefab("XPGem_Small", LoadGameplaySprite("spr_gem_small"), 0.45f);
+            p.xpGemMedium = BuildXPGemPrefab("XPGem_Medium", LoadGameplaySprite("spr_gem_medium"), 0.56f);
+            p.xpGemLarge = BuildXPGemPrefab("XPGem_Large", LoadGameplaySprite("spr_gem_large"), 0.70f);
+
+            // Pickups
+            p.pickupMeat = BuildPickupPrefab("Pickup_Meat", LoadGameplaySprite("spr_pickup_meat"), PickupKind.HealMeat);
+            p.pickupMagnet = BuildPickupPrefab("Pickup_Magnet", LoadGameplaySprite("spr_pickup_magnet"), PickupKind.ScreenMagnet);
+            p.pickupBomb = BuildPickupPrefab("Pickup_Bomb", LoadGameplaySprite("spr_pickup_bomb"), PickupKind.ScreenBomb);
+
+            // VFX & World
+            p.floatingDamageNumber = BuildFloatingDamageNumberPrefab();
+            p.groundChunk = BuildGroundChunkPrefab();
+
+            // Enemies
+            p.enemyZombie = BuildEnemyPrefab("Enemy_SwarmZombie", LoadGameplaySprite("spr_enemy_zombie"), Color.white, 0.85f, 0.42f, 10);
+            p.enemyRunner = BuildEnemyPrefab("Enemy_FastRunner", LoadGameplaySprite("spr_enemy_runner"), Color.white, 0.80f, 0.38f, 10);
+            p.enemyBrute = BuildEnemyPrefab("Enemy_TankBrute", LoadGameplaySprite("spr_enemy_brute"), Color.white, 1.35f, 0.60f, 10);
+            p.enemyMiniElite = BuildEnemyPrefab("Enemy_MiniElite", LoadGameplaySprite("spr_enemy_brute"), new Color(1f, 0.72f, 0.24f, 1f), 1.55f, 0.68f, 11);
+            p.enemyBoss = BuildEnemyPrefab("Enemy_Boss", LoadGameplaySprite("spr_enemy_boss"), Color.white, 2.10f, 1.05f, 12);
+
+            // Player
+            p.player = BuildPlayerPrefab();
+
+            return p;
+        }
+
+        private static GameObject BuildKunaiProjectilePrefab()
+        {
+            GameObject go = new GameObject("KunaiProjectile");
+            go.layer = GameLayers.PlayerProjectile;
+            go.transform.localScale = new Vector3(0.68f, 0.68f, 1f);
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_proj_kunai");
+            sr.sortingOrder = 15;
+
+            KunaiProjectile proj = go.AddComponent<KunaiProjectile>();
+            proj.SetupReferences(sr);
+
+            return SaveTempAsPrefab(go, ProjectilesDir + "/KunaiProjectile.prefab");
+        }
+
+        private static GameObject BuildGuardianBladePrefab()
+        {
+            GameObject go = new GameObject("GuardianBlade");
+            go.layer = GameLayers.PlayerProjectile;
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_proj_guardian");
+            sr.sortingOrder = 16;
+
+            GuardianBlade blade = go.AddComponent<GuardianBlade>();
+            blade.SetupReferences(sr);
+
+            return SaveTempAsPrefab(go, ProjectilesDir + "/GuardianBlade.prefab");
+        }
+
+        private static GameObject BuildLightningStrikeVfxPrefab()
+        {
+            GameObject go = new GameObject("LightningStrikeVFX");
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_vfx_lightning");
+            sr.sortingOrder = 25;
+
+            LightningStrikeVFX vfx = go.AddComponent<LightningStrikeVFX>();
+            vfx.SetupReferences(sr);
+
+            return SaveTempAsPrefab(go, ProjectilesDir + "/LightningStrikeVFX.prefab");
+        }
+
+        private static GameObject BuildXPGemPrefab(string prefabName, Sprite sprite, float scale)
+        {
+            GameObject go = new GameObject(prefabName);
+            go.layer = GameLayers.Pickup;
+            go.transform.localScale = new Vector3(scale, scale, 1f);
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sortingOrder = 4;
+
+            CircleCollider2D col = go.AddComponent<CircleCollider2D>();
+            col.isTrigger = true;
+            col.radius = 0.35f;
+
+            XPGem gem = go.AddComponent<XPGem>();
+            gem.SetupReferences(sr, col);
+
+            return SaveTempAsPrefab(go, PickupsDir + "/" + prefabName + ".prefab");
+        }
+
+        private static GameObject BuildPickupPrefab(string prefabName, Sprite sprite, PickupKind kind)
+        {
+            GameObject go = new GameObject(prefabName);
+            go.layer = GameLayers.Pickup;
+            go.transform.localScale = new Vector3(0.75f, 0.75f, 1f);
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sortingOrder = 5;
+
+            PickupItem item = go.AddComponent<PickupItem>();
+            item.SetupReferences(sr, kind);
+
+            return SaveTempAsPrefab(go, PickupsDir + "/" + prefabName + ".prefab");
+        }
+
+        private static GameObject BuildFloatingDamageNumberPrefab()
+        {
+            GameObject go = new GameObject("FloatingDamageNumber");
+
+            TextMeshPro tmp = go.AddComponent<TextMeshPro>();
+            if (TMP_Settings.defaultFontAsset != null)
+            {
+                tmp.font = TMP_Settings.defaultFontAsset;
+            }
+            tmp.text = "99";
+            tmp.fontSize = 5.2f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.color = Color.white;
+            tmp.sortingOrder = 50;
+
+            RectTransform rt = tmp.rectTransform;
+            rt.sizeDelta = new Vector2(4f, 1.5f);
+
+            MeshRenderer mr = go.GetComponent<MeshRenderer>();
+            if (mr != null)
+            {
+                mr.sortingOrder = 50;
+            }
+
+            FloatingDamageNumber fdn = go.AddComponent<FloatingDamageNumber>();
+            fdn.SetupReferences(tmp);
+
+            return SaveTempAsPrefab(go, VfxDir + "/FloatingDamageNumber.prefab");
+        }
+
+        private static GameObject BuildGroundChunkPrefab()
+        {
+            GameObject go = new GameObject("GroundChunk");
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_ground_chunk");
+            sr.sortingOrder = -100;
+
+            return SaveTempAsPrefab(go, WorldDir + "/GroundChunk.prefab");
+        }
+
+        private static GameObject BuildEnemyPrefab(
+            string prefabName,
+            Sprite sprite,
+            Color tint,
+            float scale,
+            float colliderRadius,
+            int sortingOrder)
+        {
+            GameObject go = new GameObject(prefabName);
+            go.layer = GameLayers.Enemy;
+            go.transform.localScale = new Vector3(scale, scale, 1f);
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.color = tint;
+            sr.sortingOrder = sortingOrder;
+
+            Rigidbody2D rb = go.AddComponent<Rigidbody2D>();
+            rb.bodyType = RigidbodyType2D.Kinematic;
+            rb.gravityScale = 0f;
+            rb.freezeRotation = true;
+            rb.useFullKinematicContacts = false;
+
+            CircleCollider2D col = go.AddComponent<CircleCollider2D>();
+            col.isTrigger = true;
+            col.radius = colliderRadius;
+
+            EnemyController controller = go.AddComponent<EnemyController>();
+            controller.SetupReferences(sr, col, rb);
+
+            return SaveTempAsPrefab(go, EnemiesPrefabDir + "/" + prefabName + ".prefab");
+        }
+
+        private static GameObject BuildPlayerPrefab()
+        {
+            GameObject root = new GameObject("Player");
+            root.layer = GameLayers.Player;
+
+            SpriteRenderer sr = root.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_player");
+            sr.sortingOrder = 20;
+
+            Rigidbody2D rb = root.AddComponent<Rigidbody2D>();
+            rb.bodyType = RigidbodyType2D.Dynamic;
+            rb.gravityScale = 0f;
+            rb.freezeRotation = true;
+            rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+
+            CircleCollider2D col = root.AddComponent<CircleCollider2D>();
+            col.isTrigger = false;
+            col.radius = 0.42f;
+
+            // Directional indicator pivot rotated by PlayerController, with +X child sprite at radius 0.85
+            GameObject dirPivot = new GameObject("DirectionalArrow");
+            dirPivot.transform.SetParent(root.transform, false);
+            dirPivot.transform.localPosition = Vector3.zero;
+
+            GameObject dirVisual = new GameObject("ArrowSprite");
+            dirVisual.transform.SetParent(dirPivot.transform, false);
+            dirVisual.transform.localPosition = new Vector3(0.85f, 0f, 0f);
+            dirVisual.transform.localScale = new Vector3(0.55f, 0.55f, 1f);
+
+            SpriteRenderer arrowSr = dirVisual.AddComponent<SpriteRenderer>();
+            arrowSr.sprite = LoadGameplaySprite("spr_player_dir_arrow");
+            arrowSr.sortingOrder = 19;
+
+            // World mini HP bar below player feet (left-aligned shrinking fill)
+            GameObject hpBarRoot = new GameObject("WorldHPBar");
+            hpBarRoot.transform.SetParent(root.transform, false);
+            hpBarRoot.transform.localPosition = new Vector3(0f, -0.78f, 0f);
+
+            GameObject hpBg = new GameObject("BarBG");
+            hpBg.transform.SetParent(hpBarRoot.transform, false);
+            hpBg.transform.localPosition = Vector3.zero;
+            hpBg.transform.localScale = new Vector3(1.68f, 0.26f, 1f);
+            SpriteRenderer hpBgSr = hpBg.AddComponent<SpriteRenderer>();
+            hpBgSr.sprite = LoadUISprite("ui_bar_bg");
+            hpBgSr.color = new Color(0.06f, 0.08f, 0.12f, 0.90f);
+            hpBgSr.sortingOrder = 21;
+
+            GameObject hpFillPivot = new GameObject("HPFillPivot");
+            hpFillPivot.transform.SetParent(hpBarRoot.transform, false);
+            hpFillPivot.transform.localPosition = new Vector3(-0.50f, 0f, 0f);
+            hpFillPivot.transform.localScale = Vector3.one;
+
+            GameObject hpFillVisual = new GameObject("BarFill");
+            hpFillVisual.transform.SetParent(hpFillPivot.transform, false);
+            hpFillVisual.transform.localPosition = new Vector3(0.50f, 0f, 0f);
+            hpFillVisual.transform.localScale = new Vector3(1.56f, 0.18f, 1f);
+            SpriteRenderer hpFillSr = hpFillVisual.AddComponent<SpriteRenderer>();
+            hpFillSr.sprite = LoadUISprite("ui_bar_fill");
+            hpFillSr.color = new Color(0.22f, 0.92f, 0.38f, 1f);
+            hpFillSr.sortingOrder = 22;
+
+            PlayerController pc = root.AddComponent<PlayerController>();
+            pc.SetupReferences(sr, dirPivot.transform, hpFillPivot.transform, 100f, 5.2f, 2.4f);
+
+            root.AddComponent<WeaponManager>();
+
+            return SaveTempAsPrefab(root, PrefabsRoot + "/Player.prefab");
+        }
+
+        private static void WirePlayerPrefabLoadout(GameObject playerPrefab, BuiltScriptableObjects sos)
+        {
+            string prefabPath = AssetDatabase.GetAssetPath(playerPrefab);
+            GameObject contents = PrefabUtility.LoadPrefabContents(prefabPath);
+            try
+            {
+                WeaponManager wm = contents.GetComponent<WeaponManager>();
+                if (wm == null)
+                {
+                    wm = contents.AddComponent<WeaponManager>();
+                }
+
+                wm.SetupReferences(
+                    new[] { sos.kunai, sos.forcefield, sos.guardian, sos.lightning },
+                    new[] { sos.scroll, sos.energyDrink, sos.exoBracer, sos.energyCube },
+                    WeaponId.Kunai);
+
+                PrefabUtility.SaveAsPrefabAsset(contents, prefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(contents);
+            }
+
+            EditorUtility.SetDirty(playerPrefab);
+        }
+
+        // =====================================================================
+        // B. SCRIPTABLE OBJECTS
+        // =====================================================================
+
+        private static BuiltScriptableObjects BuildAllScriptableObjects(BuiltPrefabs prefabs)
+        {
+            var sos = new BuiltScriptableObjects();
+
+            sos.kunai = BuildWeaponKunai(prefabs.kunaiProjectile);
+            sos.forcefield = BuildWeaponForcefield();
+            sos.guardian = BuildWeaponGuardian(prefabs.guardianBlade);
+            sos.lightning = BuildWeaponLightning(prefabs.lightningStrikeVfx);
+
+            sos.scroll = BuildPassiveScroll();
+            sos.energyDrink = BuildPassiveEnergyDrink();
+            sos.exoBracer = BuildPassiveExoBracer();
+            sos.energyCube = BuildPassiveEnergyCube();
+
+            sos.zombie = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_SwarmZombie.asset",
+                EnemyArchetype.SwarmZombie, "Swarm Zombie",
+                LoadGameplaySprite("spr_enemy_zombie"), prefabs.enemyZombie,
+                Color.white, 0.85f, 28f, 2.3f, 8f, 0.05f, 0.42f, 5, XPGemTier.Small, 0.025f, false, false);
+
+            sos.runner = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_FastRunner.asset",
+                EnemyArchetype.FastRunner, "Fast Runner",
+                LoadGameplaySprite("spr_enemy_runner"), prefabs.enemyRunner,
+                Color.white, 0.80f, 18f, 4.1f, 7f, 0f, 0.38f, 7, XPGemTier.Small, 0.025f, false, false);
+
+            sos.brute = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_TankBrute.asset",
+                EnemyArchetype.TankBrute, "Tank Brute",
+                LoadGameplaySprite("spr_enemy_brute"), prefabs.enemyBrute,
+                Color.white, 1.35f, 110f, 1.65f, 15f, 0.65f, 0.60f, 18, XPGemTier.Medium, 0.05f, false, false);
+
+            sos.miniElite = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_MiniElite.asset",
+                EnemyArchetype.MiniElite, "Elite Ravager",
+                LoadGameplaySprite("spr_enemy_brute"), prefabs.enemyMiniElite,
+                new Color(1f, 0.72f, 0.24f, 1f), 1.55f, 320f, 2.1f, 18f, 0.75f, 0.68f, 50, XPGemTier.Large, 0.35f, true, false);
+
+            sos.boss = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_Boss.asset",
+                EnemyArchetype.Boss, "Dread Mech Overlord",
+                LoadGameplaySprite("spr_enemy_boss"), prefabs.enemyBoss,
+                Color.white, 2.1f, 1800f, 2.45f, 25f, 0.90f, 1.05f, 180, XPGemTier.Large, 1.0f, false, true);
+
+            sos.waveConfig = BuildWaveConfig(sos);
+
+            return sos;
+        }
+
+        private static WeaponDataSO BuildWeaponKunai(GameObject projectilePrefab)
+        {
+            WeaponDataSO so = LoadOrCreateAsset<WeaponDataSO>(WeaponsSoDir + "/Weapon_Kunai.asset");
+            so.id = WeaponId.Kunai;
+            so.displayName = "Kunai";
+            so.evoDisplayName = "Spirit Shuriken";
+            so.description = "Auto-aims throwing kunai at the nearest enemy.";
+            so.evoDescription = "Unleashes an unstoppable rapid-fire stream of piercing Spirit Shurikens!";
+            so.icon = LoadUISprite("icon_wpn_kunai");
+            so.evoIcon = LoadUISprite("icon_wpn_kunai_evo");
+            so.projectileSprite = LoadGameplaySprite("spr_proj_kunai");
+            so.evoProjectileSprite = LoadGameplaySprite("spr_proj_shuriken_evo");
+            so.projectilePrefab = projectilePrefab;
+            so.pairedPassive = PassiveId.Scroll;
+            so.levelStats = new[]
+            {
+                new WeaponLevelStats { damage = 18f, cooldown = 0.95f, areaScale = 1.0f, duration = 2.0f, projectileSpeed = 16f, projectileCount = 1, pierceCount = 1, knockbackForce = 2.5f, upgradeSummary = "Throws a swift auto-aimed kunai." },
+                new WeaponLevelStats { damage = 24f, cooldown = 0.86f, areaScale = 1.0f, duration = 2.0f, projectileSpeed = 16f, projectileCount = 2, pierceCount = 1, knockbackForce = 2.7f, upgradeSummary = "+1 Kunai burst, higher damage & faster fire." },
+                new WeaponLevelStats { damage = 30f, cooldown = 0.78f, areaScale = 1.0f, duration = 2.0f, projectileSpeed = 16f, projectileCount = 2, pierceCount = 1, knockbackForce = 3.0f, upgradeSummary = "Boosts Kunai damage and reduces cooldown." },
+                new WeaponLevelStats { damage = 36f, cooldown = 0.69f, areaScale = 1.0f, duration = 2.0f, projectileSpeed = 16f, projectileCount = 3, pierceCount = 2, knockbackForce = 3.2f, upgradeSummary = "+1 Kunai and pierces through 2 enemies." },
+                new WeaponLevelStats { damage = 42f, cooldown = 0.60f, areaScale = 1.0f, duration = 2.0f, projectileSpeed = 16f, projectileCount = 4, pierceCount = 2, knockbackForce = 3.5f, upgradeSummary = "4-kunai piercing volley at rapid cadence." }
+            };
+            so.evoStats = new WeaponLevelStats
+            {
+                damage = 55f,
+                cooldown = 0.14f,
+                areaScale = 1.15f,
+                duration = 2.2f,
+                projectileSpeed = 22f,
+                projectileCount = 1,
+                pierceCount = 3,
+                knockbackForce = 3.5f,
+                upgradeSummary = "EVO: Continuous rapid-fire Spirit Shuriken stream (3 pierce)!"
+            };
+
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static WeaponDataSO BuildWeaponForcefield()
+        {
+            WeaponDataSO so = LoadOrCreateAsset<WeaponDataSO>(WeaponsSoDir + "/Weapon_Forcefield.asset");
+            so.id = WeaponId.Forcefield;
+            so.displayName = "Forcefield";
+            so.evoDisplayName = "Pressure Field";
+            so.description = "Generates a pulsing aura that damages and slows nearby foes.";
+            so.evoDescription = "Massive crushing Pressure Field that severely slows and shreds enemies!";
+            so.icon = LoadUISprite("icon_wpn_forcefield");
+            so.evoIcon = LoadUISprite("icon_wpn_forcefield_evo");
+            so.projectileSprite = LoadGameplaySprite("spr_vfx_forcefield");
+            so.evoProjectileSprite = LoadGameplaySprite("spr_vfx_pressurefield_evo");
+            so.projectilePrefab = null;
+            so.pairedPassive = PassiveId.EnergyDrink;
+            // ForcefieldWeapon uses radius = BaseAuraRadius(2.0f) * areaScale -> 1.2..1.9 = 2.4..3.8 world radius; Evo 2.4 = 4.8 world radius.
+            so.levelStats = new[]
+            {
+                new WeaponLevelStats { damage = 8f, cooldown = 0.60f, areaScale = 1.20f, slowMultiplier = 0.78f, slowDuration = 0.85f, knockbackForce = 0.5f, upgradeSummary = "Emits a damaging slow aura around you." },
+                new WeaponLevelStats { damage = 12f, cooldown = 0.56f, areaScale = 1.38f, slowMultiplier = 0.72f, slowDuration = 0.90f, knockbackForce = 0.6f, upgradeSummary = "Expands aura radius, damage & slow." },
+                new WeaponLevelStats { damage = 16f, cooldown = 0.52f, areaScale = 1.55f, slowMultiplier = 0.66f, slowDuration = 0.95f, knockbackForce = 0.7f, upgradeSummary = "Faster pulse ticks with heavier slow." },
+                new WeaponLevelStats { damage = 20f, cooldown = 0.48f, areaScale = 1.72f, slowMultiplier = 0.60f, slowDuration = 1.05f, knockbackForce = 0.8f, upgradeSummary = "Wide containment field deals strong damage." },
+                new WeaponLevelStats { damage = 24f, cooldown = 0.45f, areaScale = 1.90f, slowMultiplier = 0.55f, slowDuration = 1.15f, knockbackForce = 1.0f, upgradeSummary = "Maximum Forcefield radius, slow & damage." }
+            };
+            so.evoStats = new WeaponLevelStats
+            {
+                damage = 40f,
+                cooldown = 0.30f,
+                areaScale = 2.40f,
+                slowMultiplier = 0.40f,
+                slowDuration = 1.50f,
+                knockbackForce = 1.5f,
+                upgradeSummary = "EVO: Huge Pressure Field with 60% slow & rapid ticks!"
+            };
+
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static WeaponDataSO BuildWeaponGuardian(GameObject bladePrefab)
+        {
+            WeaponDataSO so = LoadOrCreateAsset<WeaponDataSO>(WeaponsSoDir + "/Weapon_Guardian.asset");
+            so.id = WeaponId.Guardian;
+            so.displayName = "Guardian";
+            so.evoDisplayName = "Defender";
+            so.description = "Summons spinning blades that orbit and knock back enemies.";
+            so.evoDescription = "Permanent high-speed ring of 6 massive Defender blades!";
+            so.icon = LoadUISprite("icon_wpn_guardian");
+            so.evoIcon = LoadUISprite("icon_wpn_guardian_evo");
+            so.projectileSprite = LoadGameplaySprite("spr_proj_guardian");
+            so.evoProjectileSprite = LoadGameplaySprite("spr_proj_defender_evo");
+            so.projectilePrefab = bladePrefab;
+            so.pairedPassive = PassiveId.ExoBracer;
+            so.levelStats = new[]
+            {
+                new WeaponLevelStats { damage = 16f, cooldown = 3.00f, duration = 3.5f, areaScale = 0.95f, projectileSpeed = 3.4f, projectileCount = 2, knockbackForce = 7f, upgradeSummary = "2 orbiting blades knock back incoming mobs." },
+                new WeaponLevelStats { damage = 20f, cooldown = 2.75f, duration = 3.8f, areaScale = 1.03f, projectileSpeed = 3.6f, projectileCount = 3, knockbackForce = 8f, upgradeSummary = "+1 spinning blade & longer uptime." },
+                new WeaponLevelStats { damage = 25f, cooldown = 2.50f, duration = 4.2f, areaScale = 1.12f, projectileSpeed = 3.8f, projectileCount = 3, knockbackForce = 9f, upgradeSummary = "Stronger knockback, damage & orbit size." },
+                new WeaponLevelStats { damage = 30f, cooldown = 2.25f, duration = 4.6f, areaScale = 1.20f, projectileSpeed = 4.0f, projectileCount = 4, knockbackForce = 10f, upgradeSummary = "4 wider blades with shorter downtime." },
+                new WeaponLevelStats { damage = 34f, cooldown = 2.00f, duration = 5.0f, areaScale = 1.30f, projectileSpeed = 4.2f, projectileCount = 5, knockbackForce = 11f, upgradeSummary = "5 fierce orbiting blades shred crowds." }
+            };
+            so.evoStats = new WeaponLevelStats
+            {
+                damage = 52f,
+                cooldown = 0f,
+                duration = 999f,
+                areaScale = 1.45f,
+                projectileSpeed = 5.4f,
+                projectileCount = 6,
+                knockbackForce = 14f,
+                upgradeSummary = "EVO: 6 permanent Defender blades with zero downtime!"
+            };
+
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static WeaponDataSO BuildWeaponLightning(GameObject strikeVfxPrefab)
+        {
+            WeaponDataSO so = LoadOrCreateAsset<WeaponDataSO>(WeaponsSoDir + "/Weapon_LightningEmitter.asset");
+            so.id = WeaponId.LightningEmitter;
+            so.displayName = "Lightning Emitter";
+            so.evoDisplayName = "Supercell";
+            so.description = "Calls down high-voltage lightning bolts on random nearby targets.";
+            so.evoDescription = "Relentless Supercell storm blasting 7 targets with massive AoE thunder!";
+            so.icon = LoadUISprite("icon_wpn_lightning");
+            so.evoIcon = LoadUISprite("icon_wpn_lightning_evo");
+            so.projectileSprite = LoadGameplaySprite("spr_vfx_lightning");
+            so.evoProjectileSprite = LoadGameplaySprite("spr_vfx_supercell_evo");
+            so.projectilePrefab = strikeVfxPrefab;
+            so.pairedPassive = PassiveId.EnergyCube;
+            so.levelStats = new[]
+            {
+                new WeaponLevelStats { damage = 35f, cooldown = 2.6f, areaScale = 1.00f, projectileCount = 1, knockbackForce = 3f, upgradeSummary = "Strikes a random enemy with AoE lightning." },
+                new WeaponLevelStats { damage = 46f, cooldown = 2.4f, areaScale = 1.12f, projectileCount = 2, knockbackForce = 3.5f, upgradeSummary = "+1 Lightning bolt & higher shock damage." },
+                new WeaponLevelStats { damage = 57f, cooldown = 2.2f, areaScale = 1.25f, projectileCount = 3, knockbackForce = 4f, upgradeSummary = "3 bolts with larger thunder splash radius." },
+                new WeaponLevelStats { damage = 68f, cooldown = 2.0f, areaScale = 1.38f, projectileCount = 4, knockbackForce = 4.5f, upgradeSummary = "4 faster bolts with high burst damage." },
+                new WeaponLevelStats { damage = 80f, cooldown = 1.8f, areaScale = 1.50f, projectileCount = 5, knockbackForce = 5f, upgradeSummary = "5 devastating lightning strikes per volley." }
+            };
+            so.evoStats = new WeaponLevelStats
+            {
+                damage = 135f,
+                cooldown = 1.0f,
+                areaScale = 1.85f,
+                projectileCount = 7,
+                knockbackForce = 6f,
+                upgradeSummary = "EVO: 7 Supercell strikes every second with huge AoE!"
+            };
+
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static PassiveDataSO BuildPassiveScroll()
+        {
+            PassiveDataSO so = LoadOrCreateAsset<PassiveDataSO>(PassivesSoDir + "/Passive_Scroll.asset");
+            so.id = PassiveId.Scroll;
+            so.displayName = "Scroll";
+            so.description = "Increases all XP gained. Evolves Kunai at Max Level.";
+            so.icon = LoadUISprite("icon_pas_scroll");
+            so.pairedWeapon = WeaponId.Kunai;
+            so.levelStats = new[]
+            {
+                new PassiveLevelStats { primaryValue = 0.10f, secondaryValue = 0f, upgradeSummary = "+10% XP Gain (Synergy: Kunai)" },
+                new PassiveLevelStats { primaryValue = 0.20f, secondaryValue = 0f, upgradeSummary = "+20% XP Gain" },
+                new PassiveLevelStats { primaryValue = 0.30f, secondaryValue = 0f, upgradeSummary = "+30% XP Gain" },
+                new PassiveLevelStats { primaryValue = 0.40f, secondaryValue = 0f, upgradeSummary = "+40% XP Gain" },
+                new PassiveLevelStats { primaryValue = 0.50f, secondaryValue = 0f, upgradeSummary = "+50% XP Gain" }
+            };
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static PassiveDataSO BuildPassiveEnergyDrink()
+        {
+            PassiveDataSO so = LoadOrCreateAsset<PassiveDataSO>(PassivesSoDir + "/Passive_EnergyDrink.asset");
+            so.id = PassiveId.EnergyDrink;
+            so.displayName = "Energy Drink";
+            so.description = "Restores HP every second and boosts Max HP. Evolves Forcefield.";
+            so.icon = LoadUISprite("icon_pas_energydrink");
+            so.pairedWeapon = WeaponId.Forcefield;
+            so.levelStats = new[]
+            {
+                new PassiveLevelStats { primaryValue = 1.0f, secondaryValue = 20f, upgradeSummary = "+1 HP/s Regen, +20 Max HP (Synergy: Forcefield)" },
+                new PassiveLevelStats { primaryValue = 2.0f, secondaryValue = 40f, upgradeSummary = "+2 HP/s Regen, +40 Max HP" },
+                new PassiveLevelStats { primaryValue = 3.0f, secondaryValue = 60f, upgradeSummary = "+3 HP/s Regen, +60 Max HP" },
+                new PassiveLevelStats { primaryValue = 4.0f, secondaryValue = 80f, upgradeSummary = "+4 HP/s Regen, +80 Max HP" },
+                new PassiveLevelStats { primaryValue = 5.0f, secondaryValue = 100f, upgradeSummary = "+5 HP/s Regen, +100 Max HP" }
+            };
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static PassiveDataSO BuildPassiveExoBracer()
+        {
+            PassiveDataSO so = LoadOrCreateAsset<PassiveDataSO>(PassivesSoDir + "/Passive_ExoBracer.asset");
+            so.id = PassiveId.ExoBracer;
+            so.displayName = "Exo-Bracer";
+            so.description = "Extends weapon duration and attack area. Evolves Guardian.";
+            so.icon = LoadUISprite("icon_pas_exobracer");
+            so.pairedWeapon = WeaponId.Guardian;
+            so.levelStats = new[]
+            {
+                new PassiveLevelStats { primaryValue = 0.15f, secondaryValue = 0.08f, upgradeSummary = "+15% Duration, +8% Area (Synergy: Guardian)" },
+                new PassiveLevelStats { primaryValue = 0.30f, secondaryValue = 0.16f, upgradeSummary = "+30% Duration, +16% Area" },
+                new PassiveLevelStats { primaryValue = 0.45f, secondaryValue = 0.24f, upgradeSummary = "+45% Duration, +24% Area" },
+                new PassiveLevelStats { primaryValue = 0.60f, secondaryValue = 0.32f, upgradeSummary = "+60% Duration, +32% Area" },
+                new PassiveLevelStats { primaryValue = 0.75f, secondaryValue = 0.40f, upgradeSummary = "+75% Duration, +40% Area" }
+            };
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static PassiveDataSO BuildPassiveEnergyCube()
+        {
+            PassiveDataSO so = LoadOrCreateAsset<PassiveDataSO>(PassivesSoDir + "/Passive_EnergyCube.asset");
+            so.id = PassiveId.EnergyCube;
+            so.displayName = "Energy Cube";
+            so.description = "Reduces all weapon cooldowns. Evolves Lightning Emitter.";
+            so.icon = LoadUISprite("icon_pas_energycube");
+            so.pairedWeapon = WeaponId.LightningEmitter;
+            so.levelStats = new[]
+            {
+                new PassiveLevelStats { primaryValue = 0.08f, secondaryValue = 0f, upgradeSummary = "-8% Weapon Cooldown (Synergy: Lightning)" },
+                new PassiveLevelStats { primaryValue = 0.16f, secondaryValue = 0f, upgradeSummary = "-16% Weapon Cooldown" },
+                new PassiveLevelStats { primaryValue = 0.24f, secondaryValue = 0f, upgradeSummary = "-24% Weapon Cooldown" },
+                new PassiveLevelStats { primaryValue = 0.32f, secondaryValue = 0f, upgradeSummary = "-32% Weapon Cooldown" },
+                new PassiveLevelStats { primaryValue = 0.40f, secondaryValue = 0f, upgradeSummary = "-40% Weapon Cooldown" }
+            };
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static EnemyDataSO BuildEnemyData(
+            string assetPath,
+            EnemyArchetype archetype,
+            string displayName,
+            Sprite sprite,
+            GameObject prefab,
+            Color tint,
+            float visualScale,
+            float maxHp,
+            float moveSpeed,
+            float contactDamage,
+            float knockbackResistance,
+            float colliderRadius,
+            int xpValue,
+            XPGemTier xpTier,
+            float pickupDropChance,
+            bool isElite,
+            bool isBoss)
+        {
+            EnemyDataSO so = LoadOrCreateAsset<EnemyDataSO>(assetPath);
+            so.archetype = archetype;
+            so.displayName = displayName;
+            so.sprite = sprite;
+            so.prefab = prefab;
+            so.tint = tint;
+            so.visualScale = visualScale;
+            so.maxHp = maxHp;
+            so.moveSpeed = moveSpeed;
+            so.contactDamage = contactDamage;
+            so.knockbackResistance = knockbackResistance;
+            so.colliderRadius = colliderRadius;
+            so.xpValue = xpValue;
+            so.xpTier = xpTier;
+            so.pickupDropChance = pickupDropChance;
+            so.isElite = isElite;
+            so.isBoss = isBoss;
+
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static WaveConfigSO BuildWaveConfig(BuiltScriptableObjects sos)
+        {
+            WaveConfigSO config = LoadOrCreateAsset<WaveConfigSO>(WavesSoDir + "/WaveConfig_Main.asset");
+            config.totalDurationSeconds = 900f;
+            config.spawnRingPadding = 2.0f;
+
+            config.stages = new[]
+            {
+                new WaveStageEntry
+                {
+                    startTimeSeconds = 0f,
+                    endTimeSeconds = 90f,
+                    spawnInterval = 0.65f,
+                    spawnBatchCount = 3,
+                    maxAliveCap = 80,
+                    hpMultiplier = 1.0f,
+                    speedMultiplier = 1.0f,
+                    spawnPool = new[] { sos.zombie },
+                    spawnWeights = new[] { 1.0f }
+                },
+                new WaveStageEntry
+                {
+                    startTimeSeconds = 90f,
+                    endTimeSeconds = 210f,
+                    spawnInterval = 0.55f,
+                    spawnBatchCount = 4,
+                    maxAliveCap = 140,
+                    hpMultiplier = 1.0f,
+                    speedMultiplier = 1.0f,
+                    spawnPool = new[] { sos.zombie, sos.runner },
+                    spawnWeights = new[] { 0.70f, 0.30f }
+                },
+                new WaveStageEntry
+                {
+                    startTimeSeconds = 210f,
+                    endTimeSeconds = 360f,
+                    spawnInterval = 0.48f,
+                    spawnBatchCount = 5,
+                    maxAliveCap = 200,
+                    hpMultiplier = 1.35f,
+                    speedMultiplier = 1.0f,
+                    spawnPool = new[] { sos.zombie, sos.runner, sos.brute },
+                    spawnWeights = new[] { 0.50f, 0.35f, 0.15f }
+                },
+                new WaveStageEntry
+                {
+                    startTimeSeconds = 360f,
+                    endTimeSeconds = 540f,
+                    spawnInterval = 0.42f,
+                    spawnBatchCount = 6,
+                    maxAliveCap = 260,
+                    hpMultiplier = 1.85f,
+                    speedMultiplier = 1.0f,
+                    spawnPool = new[] { sos.zombie, sos.runner, sos.brute, sos.miniElite },
+                    spawnWeights = new[] { 0.35f, 0.35f, 0.25f, 0.05f }
+                },
+                new WaveStageEntry
+                {
+                    startTimeSeconds = 540f,
+                    endTimeSeconds = 720f,
+                    spawnInterval = 0.36f,
+                    spawnBatchCount = 7,
+                    maxAliveCap = 310,
+                    hpMultiplier = 2.50f,
+                    speedMultiplier = 1.05f,
+                    spawnPool = new[] { sos.runner, sos.brute, sos.miniElite, sos.zombie },
+                    spawnWeights = new[] { 0.35f, 0.40f, 0.15f, 0.10f }
+                },
+                new WaveStageEntry
+                {
+                    startTimeSeconds = 720f,
+                    endTimeSeconds = 900f,
+                    spawnInterval = 0.30f,
+                    spawnBatchCount = 8,
+                    maxAliveCap = 340,
+                    hpMultiplier = 3.40f,
+                    speedMultiplier = 1.15f,
+                    spawnPool = new[] { sos.brute, sos.runner, sos.miniElite },
+                    spawnWeights = new[] { 0.45f, 0.35f, 0.20f }
+                }
+            };
+
+            config.surges = new[]
+            {
+                new SurgeEventEntry
+                {
+                    triggerTimeSeconds = 60f,
+                    enemyData = sos.zombie,
+                    count = 20,
+                    isCircleFormation = true,
+                    announcement = "SWARM ENCIRCLEMENT!"
+                },
+                new SurgeEventEntry
+                {
+                    triggerTimeSeconds = 180f,
+                    enemyData = sos.runner,
+                    count = 28,
+                    isCircleFormation = true,
+                    announcement = "RUNNER STAMPEDE!"
+                },
+                new SurgeEventEntry
+                {
+                    triggerTimeSeconds = 420f,
+                    enemyData = sos.brute,
+                    count = 16,
+                    isCircleFormation = true,
+                    announcement = "HEAVY BRUTE SURGE!"
+                },
+                new SurgeEventEntry
+                {
+                    triggerTimeSeconds = 420.5f,
+                    enemyData = sos.zombie,
+                    count = 20,
+                    isCircleFormation = true,
+                    announcement = ""
+                },
+                new SurgeEventEntry
+                {
+                    triggerTimeSeconds = 660f,
+                    enemyData = sos.runner,
+                    count = 40,
+                    isCircleFormation = true,
+                    announcement = "MEGA HORDE INCOMING!"
+                }
+            };
+
+            config.bosses = new[]
+            {
+                new BossEventEntry
+                {
+                    triggerTimeSeconds = 300f,
+                    bossData = sos.boss,
+                    arenaHalfWidth = 10f,
+                    arenaHalfHeight = 14f,
+                    isFinalBoss = false
+                },
+                new BossEventEntry
+                {
+                    triggerTimeSeconds = 600f,
+                    bossData = sos.boss,
+                    arenaHalfWidth = 10f,
+                    arenaHalfHeight = 14f,
+                    isFinalBoss = false
+                },
+                new BossEventEntry
+                {
+                    triggerTimeSeconds = 900f,
+                    bossData = sos.boss,
+                    arenaHalfWidth = 11f,
+                    arenaHalfHeight = 15f,
+                    isFinalBoss = true
+                }
+            };
+
+            EditorUtility.SetDirty(config);
+            return config;
+        }
+
+        // =====================================================================
+        // C. MAIN GAME SCENE
+        // =====================================================================
+
+        private static void BuildMainGameScene(BuiltPrefabs prefabs, BuiltScriptableObjects sos)
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // 1. Main Camera
+            GameObject camGo = new GameObject("Main Camera");
+            camGo.tag = "MainCamera";
+            camGo.transform.position = new Vector3(0f, 0f, -10f);
+
+            Camera cam = camGo.AddComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = 9.5f;
+            cam.nearClipPlane = 0.1f;
+            cam.farClipPlane = 100f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.094f, 0.110f, 0.141f, 1f); // #181C24
+
+            camGo.AddComponent<AudioListener>();
+            AddUniversalCameraData(camGo);
+            camGo.AddComponent<CinemachineBrain>();
+
+            // 2. GlobalLight2D (URP 2D Global Light)
+            GameObject lightGo = new GameObject("GlobalLight2D");
+            AddGlobalLight2D(lightGo, 1f);
+
+            // 3. Player Instance
+            GameObject playerInstance = (GameObject)PrefabUtility.InstantiatePrefab(prefabs.player, scene);
+            playerInstance.name = "Player";
+            playerInstance.transform.position = Vector3.zero;
+
+            // 4. Cinemachine 3 Follow Camera
+            GameObject cmGo = new GameObject("CM_PlayerFollow");
+            cmGo.transform.position = new Vector3(0f, 0f, -10f);
+
+            CinemachineCamera cmCam = cmGo.AddComponent<CinemachineCamera>();
+            cmCam.Target.TrackingTarget = playerInstance.transform;
+            LensSettings lens = cmCam.Lens;
+            lens.ModeOverride = LensSettings.OverrideModes.Orthographic;
+            lens.OrthographicSize = 9.5f;
+            lens.NearClipPlane = 0.1f;
+            lens.FarClipPlane = 100f;
+            cmCam.Lens = lens;
+
+            CinemachinePositionComposer composer = cmGo.AddComponent<CinemachinePositionComposer>();
+            composer.Damping = new Vector3(0.25f, 0.25f, 0f);
+            composer.CameraDistance = 10f;
+
+            // 5. World (Infinite 3x3 Ground Recycler)
+            GameObject worldGo = new GameObject("World");
+            Transform[] chunkTransforms = new Transform[9];
+            for (int i = 0; i < 9; i++)
+            {
+                GameObject chunk = (GameObject)PrefabUtility.InstantiatePrefab(prefabs.groundChunk, scene);
+                chunk.name = "GroundChunk_" + i;
+                chunk.transform.SetParent(worldGo.transform, false);
+                chunkTransforms[i] = chunk.transform;
+            }
+            InfiniteMapRecycler recycler = worldGo.AddComponent<InfiniteMapRecycler>();
+            recycler.SetupChunks(chunkTransforms, playerInstance.transform, AtlasBuilder.GroundChunkWorldSize);
+
+            // 6. Boss Arena Visual Root (starts inactive, 4 hazard glow walls)
+            GameObject arenaRoot = new GameObject("BossArenaVisualRoot");
+            Transform wallTop = CreateArenaWall("Top", arenaRoot.transform);
+            Transform wallBottom = CreateArenaWall("Bottom", arenaRoot.transform);
+            Transform wallLeft = CreateArenaWall("Left", arenaRoot.transform);
+            Transform wallRight = CreateArenaWall("Right", arenaRoot.transform);
+            arenaRoot.SetActive(false);
+
+            // 7. GameManagers (PoolManager, WaveDirector, DamageNumberManager)
+            GameObject managersGo = new GameObject("GameManagers");
+
+            PoolManager poolManager = managersGo.AddComponent<PoolManager>();
+            PoolPrewarmEntry[] prewarmEntries =
+            {
+                // Enemies: 322 prewarmed (>= 300)
+                new PoolPrewarmEntry { prefab = prefabs.enemyZombie, initialSize = 140, maxSize = 360 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyRunner, initialSize = 100, maxSize = 300 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyBrute, initialSize = 60, maxSize = 200 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyMiniElite, initialSize = 20, maxSize = 64 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyBoss, initialSize = 2, maxSize = 4 },
+                // Projectiles & VFX: 216 prewarmed (>= 200)
+                new PoolPrewarmEntry { prefab = prefabs.kunaiProjectile, initialSize = 160, maxSize = 320 },
+                new PoolPrewarmEntry { prefab = prefabs.guardianBlade, initialSize = 16, maxSize = 32 },
+                new PoolPrewarmEntry { prefab = prefabs.lightningStrikeVfx, initialSize = 40, maxSize = 96 },
+                // XP Gems: 320 prewarmed (>= 300)
+                new PoolPrewarmEntry { prefab = prefabs.xpGemSmall, initialSize = 200, maxSize = 400 },
+                new PoolPrewarmEntry { prefab = prefabs.xpGemMedium, initialSize = 80, maxSize = 200 },
+                new PoolPrewarmEntry { prefab = prefabs.xpGemLarge, initialSize = 40, maxSize = 100 },
+                // Pickups: 32 prewarmed (>= 30)
+                new PoolPrewarmEntry { prefab = prefabs.pickupMeat, initialSize = 12, maxSize = 32 },
+                new PoolPrewarmEntry { prefab = prefabs.pickupMagnet, initialSize = 10, maxSize = 24 },
+                new PoolPrewarmEntry { prefab = prefabs.pickupBomb, initialSize = 10, maxSize = 24 }
+            };
+            poolManager.SetupReferences(
+                cam,
+                prefabs.xpGemSmall,
+                prefabs.xpGemMedium,
+                prefabs.xpGemLarge,
+                prefabs.pickupMeat,
+                prefabs.pickupMagnet,
+                prefabs.pickupBomb,
+                prewarmEntries);
+
+            WaveDirector waveDirector = managersGo.AddComponent<WaveDirector>();
+            waveDirector.SetupReferences(sos.waveConfig, poolManager, cam, arenaRoot);
+            waveDirector.SetupArenaWalls(wallTop, wallBottom, wallLeft, wallRight);
+
+            DamageNumberManager dmgManager = managersGo.AddComponent<DamageNumberManager>();
+            dmgManager.SetupReferences(prefabs.floatingDamageNumber.GetComponent<FloatingDamageNumber>());
+
+            // 8. UI Canvas Hierarchy
+            BuildUICanvas();
+
+            // 9. EventSystem (New Input System ONLY)
+            GameObject eventSystemGo = new GameObject("EventSystem");
+            eventSystemGo.AddComponent<EventSystem>();
+            eventSystemGo.AddComponent<InputSystemUIInputModule>();
+
+            // 10. Save Scene & Register in BuildSettings index 0
+            EditorSceneManager.MarkSceneDirty(scene);
+            bool saved = EditorSceneManager.SaveScene(scene, MainScenePath);
+            if (!saved)
+            {
+                Debug.LogError("[SceneBootstrapBuilder] Failed to save scene: " + MainScenePath);
+            }
+
+            EditorBuildSettings.scenes = new[]
+            {
+                new EditorBuildSettingsScene(MainScenePath, true)
+            };
+        }
+
+        private static Transform CreateArenaWall(string wallName, Transform parent)
+        {
+            GameObject wall = new GameObject(wallName);
+            wall.layer = GameLayers.ArenaBoundary;
+            wall.transform.SetParent(parent, false);
+
+            SpriteRenderer sr = wall.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_arena_boundary");
+            sr.color = new Color(1f, 0.28f, 0.14f, 0.88f);
+            sr.sortingOrder = 8;
+
+            return wall.transform;
+        }
+
+        private static void AddUniversalCameraData(GameObject camGo)
+        {
+            Type urpCamDataType = Type.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, Unity.RenderPipelines.Universal.Runtime");
+            if (urpCamDataType == null)
+            {
+                Debug.LogWarning("[SceneBootstrapBuilder] Could not resolve UniversalAdditionalCameraData type.");
+                return;
+            }
+
+            Component comp = camGo.GetComponent(urpCamDataType) ?? camGo.AddComponent(urpCamDataType);
+            PropertyInfo renderTypeProp = urpCamDataType.GetProperty("renderType");
+            if (renderTypeProp != null && renderTypeProp.CanWrite)
+            {
+                // CameraRenderType.Base == 0
+                object baseEnum = Enum.ToObject(renderTypeProp.PropertyType, 0);
+                renderTypeProp.SetValue(comp, baseEnum);
+            }
+        }
+
+        private static void AddGlobalLight2D(GameObject lightGo, float intensity)
+        {
+            Type light2dType = Type.GetType("UnityEngine.Rendering.Universal.Light2D, Unity.RenderPipelines.Universal.2D.Runtime");
+            if (light2dType == null)
+            {
+                Debug.LogWarning("[SceneBootstrapBuilder] Could not resolve URP Light2D type.");
+                return;
+            }
+
+            Component lightComp = lightGo.AddComponent(light2dType);
+            PropertyInfo lightTypeProp = light2dType.GetProperty("lightType");
+            if (lightTypeProp != null && lightTypeProp.CanWrite)
+            {
+                // Light2D.LightType.Global == 4
+                object globalEnum = Enum.ToObject(lightTypeProp.PropertyType, 4);
+                lightTypeProp.SetValue(lightComp, globalEnum);
+            }
+
+            PropertyInfo intensityProp = light2dType.GetProperty("intensity");
+            if (intensityProp != null && intensityProp.CanWrite)
+            {
+                intensityProp.SetValue(lightComp, intensity);
+            }
+        }
+
+        // =====================================================================
+        // UI HIERARCHY BUILDER (1080x1920 Portrait)
+        // =====================================================================
+
+        private static void BuildUICanvas()
+        {
+            Sprite panel9Slice = LoadUISprite("ui_panel_9slice");
+            Sprite cardNormal = LoadUISprite("ui_card_normal");
+            Sprite cardEvo = LoadUISprite("ui_card_evo");
+            Sprite barBg = LoadUISprite("ui_bar_bg");
+            Sprite barFill = LoadUISprite("ui_bar_fill");
+            Sprite slotFrame = LoadUISprite("ui_slot_frame");
+            Sprite starFilled = LoadUISprite("ui_star_filled");
+            Sprite starEmpty = LoadUISprite("ui_star_empty");
+            Sprite iconPause = LoadUISprite("ui_icon_pause");
+            Sprite iconSkull = LoadUISprite("ui_icon_skull");
+            Sprite joyOuter = LoadUISprite("ui_joystick_outer");
+            Sprite joyKnob = LoadUISprite("ui_joystick_knob");
+
+            GameObject canvasGo = new GameObject("UI_Canvas");
+            canvasGo.layer = LayerMask.NameToLayer("UI");
+
+            Canvas canvas = canvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.pixelPerfect = false;
+            canvas.sortingOrder = 10;
+
+            CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1080f, 1920f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+
+            canvasGo.AddComponent<GraphicRaycaster>();
+
+            // Keep controllers on ACTIVE UI_Canvas so OnEnable() subscriptions stay alive!
+            GameSessionController sessionController = canvasGo.AddComponent<GameSessionController>();
+            LevelUpModalController levelUpController = canvasGo.AddComponent<LevelUpModalController>();
+            EndScreenController endScreenController = canvasGo.AddComponent<EndScreenController>();
+
+            // SafeAreaRoot
+            RectTransform safeRoot = CreateRect("SafeAreaRoot", canvasGo.transform);
+            StretchFull(safeRoot);
+            safeRoot.gameObject.AddComponent<SafeAreaFitter>();
+
+            // 1. JoystickTouchZone (bottom 80% of screen)
+            BuildJoystickUI(safeRoot, joyOuter, joyKnob);
+
+            // 2. TopHUD
+            BuildTopHUD(
+                safeRoot,
+                sessionController,
+                panel9Slice,
+                barBg,
+                barFill,
+                slotFrame,
+                starFilled,
+                iconPause,
+                iconSkull);
+
+            // 3. LevelUpModalRoot (starts inactive)
+            BuildLevelUpModal(
+                safeRoot,
+                levelUpController,
+                panel9Slice,
+                cardNormal,
+                cardEvo,
+                barFill,
+                slotFrame,
+                starFilled,
+                starEmpty);
+
+            // 4. PauseOverlayRoot (starts inactive)
+            BuildPauseOverlay(safeRoot, sessionController, panel9Slice, barFill);
+
+            // 5. EndScreenRoot (starts inactive)
+            BuildEndScreen(safeRoot, endScreenController, sessionController, panel9Slice, barFill);
+        }
+
+        private static void BuildJoystickUI(RectTransform safeRoot, Sprite outerSprite, Sprite knobSprite)
+        {
+            RectTransform zone = CreateRect("JoystickTouchZone", safeRoot);
+            zone.anchorMin = new Vector2(0f, 0f);
+            zone.anchorMax = new Vector2(1f, 0.80f);
+            zone.offsetMin = Vector2.zero;
+            zone.offsetMax = Vector2.zero;
+
+            Image touchImg = zone.gameObject.AddComponent<Image>();
+            touchImg.color = new Color(0f, 0f, 0f, 0f);
+            touchImg.raycastTarget = true;
+
+            RectTransform bgRect = CreateRect("JoystickBg", zone);
+            bgRect.anchorMin = new Vector2(0.5f, 0.5f);
+            bgRect.anchorMax = new Vector2(0.5f, 0.5f);
+            bgRect.sizeDelta = new Vector2(220f, 220f);
+            bgRect.anchoredPosition = new Vector2(0f, -380f);
+
+            Image bgImg = bgRect.gameObject.AddComponent<Image>();
+            bgImg.sprite = outerSprite;
+            bgImg.color = new Color(1f, 1f, 1f, 0.78f);
+            bgImg.raycastTarget = false;
+
+            CanvasGroup visualsGroup = bgRect.gameObject.AddComponent<CanvasGroup>();
+            visualsGroup.alpha = 0f;
+            visualsGroup.blocksRaycasts = false;
+            visualsGroup.interactable = false;
+
+            RectTransform knobRect = CreateRect("JoystickKnob", bgRect);
+            knobRect.anchorMin = new Vector2(0.5f, 0.5f);
+            knobRect.anchorMax = new Vector2(0.5f, 0.5f);
+            knobRect.sizeDelta = new Vector2(96f, 96f);
+            knobRect.anchoredPosition = Vector2.zero;
+
+            Image knobImg = knobRect.gameObject.AddComponent<Image>();
+            knobImg.sprite = knobSprite;
+            knobImg.color = new Color(1f, 1f, 1f, 0.94f);
+            knobImg.raycastTarget = false;
+
+            FloatingJoystick joystick = zone.gameObject.AddComponent<FloatingJoystick>();
+            joystick.SetupReferences(zone, bgRect, knobRect, visualsGroup, 110f, 0.08f);
+        }
+
+        private static void BuildTopHUD(
+            RectTransform safeRoot,
+            GameSessionController sessionController,
+            Sprite panel9Slice,
+            Sprite barBg,
+            Sprite barFill,
+            Sprite slotFrame,
+            Sprite starFilled,
+            Sprite iconPause,
+            Sprite iconSkull)
+        {
+            RectTransform topHud = CreateRect("TopHUD", safeRoot);
+            StretchFull(topHud);
+
+            // --- XP Bar at very top (height 34px) ---
+            RectTransform xpRoot = CreateRect("XPBarRoot", topHud);
+            xpRoot.anchorMin = new Vector2(0f, 1f);
+            xpRoot.anchorMax = new Vector2(1f, 1f);
+            xpRoot.pivot = new Vector2(0.5f, 1f);
+            xpRoot.anchoredPosition = Vector2.zero;
+            xpRoot.sizeDelta = new Vector2(0f, 34f);
+
+            Image xpBgImg = xpRoot.gameObject.AddComponent<Image>();
+            xpBgImg.sprite = barBg;
+            xpBgImg.type = Image.Type.Sliced;
+            xpBgImg.color = new Color(0.08f, 0.11f, 0.17f, 0.95f);
+            xpBgImg.raycastTarget = false;
+
+            RectTransform xpFillRt = CreateRect("XPBarFill", xpRoot);
+            StretchFull(xpFillRt, 4f, 4f, 4f, 4f);
+            Image xpFillImg = xpFillRt.gameObject.AddComponent<Image>();
+            xpFillImg.sprite = barFill;
+            xpFillImg.type = Image.Type.Filled;
+            xpFillImg.fillMethod = Image.FillMethod.Horizontal;
+            xpFillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
+            xpFillImg.fillAmount = 0f;
+            xpFillImg.color = new Color(0.15f, 0.85f, 1f, 1f);
+            xpFillImg.raycastTarget = false;
+
+            // Level Badge right-aligned on XP Bar
+            RectTransform lvlBadgeRt = CreateRect("LevelBadge", xpRoot);
+            lvlBadgeRt.anchorMin = new Vector2(1f, 0.5f);
+            lvlBadgeRt.anchorMax = new Vector2(1f, 0.5f);
+            lvlBadgeRt.pivot = new Vector2(1f, 0.5f);
+            lvlBadgeRt.anchoredPosition = new Vector2(-12f, -2f);
+            lvlBadgeRt.sizeDelta = new Vector2(126f, 40f);
+
+            Image lvlBadgeBg = lvlBadgeRt.gameObject.AddComponent<Image>();
+            lvlBadgeBg.sprite = barBg;
+            lvlBadgeBg.type = Image.Type.Sliced;
+            lvlBadgeBg.color = new Color(0.12f, 0.18f, 0.30f, 0.96f);
+            lvlBadgeBg.raycastTarget = false;
+
+            TMP_Text levelText = CreateTMP("LevelText", lvlBadgeRt, "Lv.1", 24f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+            StretchFull(levelText.rectTransform);
+            AddOutlineShadow(levelText.gameObject);
+
+            // --- Top Info Row (Kill Counter | Wave Timer | Pause Button) ---
+            RectTransform infoRow = CreateRect("TopInfoRow", topHud);
+            infoRow.anchorMin = new Vector2(0f, 1f);
+            infoRow.anchorMax = new Vector2(1f, 1f);
+            infoRow.pivot = new Vector2(0.5f, 1f);
+            infoRow.anchoredPosition = new Vector2(0f, -44f);
+            infoRow.sizeDelta = new Vector2(0f, 84f);
+
+            // Kill Counter (left)
+            RectTransform killBox = CreateRect("KillCounter", infoRow);
+            killBox.anchorMin = new Vector2(0f, 0.5f);
+            killBox.anchorMax = new Vector2(0f, 0.5f);
+            killBox.pivot = new Vector2(0f, 0.5f);
+            killBox.anchoredPosition = new Vector2(22f, 0f);
+            killBox.sizeDelta = new Vector2(210f, 62f);
+
+            Image killBg = killBox.gameObject.AddComponent<Image>();
+            killBg.sprite = barBg;
+            killBg.type = Image.Type.Sliced;
+            killBg.color = new Color(0.08f, 0.10f, 0.16f, 0.72f);
+            killBg.raycastTarget = false;
+
+            RectTransform skullRt = CreateRect("SkullIcon", killBox);
+            skullRt.anchorMin = new Vector2(0f, 0.5f);
+            skullRt.anchorMax = new Vector2(0f, 0.5f);
+            skullRt.pivot = new Vector2(0f, 0.5f);
+            skullRt.anchoredPosition = new Vector2(12f, 0f);
+            skullRt.sizeDelta = new Vector2(42f, 42f);
+            Image skullImg = skullRt.gameObject.AddComponent<Image>();
+            skullImg.sprite = iconSkull;
+            skullImg.preserveAspect = true;
+            skullImg.raycastTarget = false;
+
+            TMP_Text killCountText = CreateTMP("KillCountText", killBox, "0", 30f, FontStyles.Bold, Color.white, TextAlignmentOptions.MidlineLeft);
+            killCountText.rectTransform.anchorMin = new Vector2(0f, 0f);
+            killCountText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            killCountText.rectTransform.offsetMin = new Vector2(62f, 0f);
+            killCountText.rectTransform.offsetMax = new Vector2(-10f, 0f);
+            AddOutlineShadow(killCountText.gameObject);
+
+            // Wave Timer (center)
+            TMP_Text timerText = CreateTMP("WaveTimer", infoRow, "00:00", 48f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+            timerText.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            timerText.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            timerText.rectTransform.sizeDelta = new Vector2(240f, 74f);
+            timerText.rectTransform.anchoredPosition = Vector2.zero;
+            AddOutlineShadow(timerText.gameObject);
+
+            // Pause Button (right)
+            RectTransform pauseBtnRt = CreateRect("PauseButton", infoRow);
+            pauseBtnRt.anchorMin = new Vector2(1f, 0.5f);
+            pauseBtnRt.anchorMax = new Vector2(1f, 0.5f);
+            pauseBtnRt.pivot = new Vector2(1f, 0.5f);
+            pauseBtnRt.anchoredPosition = new Vector2(-22f, 0f);
+            pauseBtnRt.sizeDelta = new Vector2(72f, 72f);
+
+            Image pauseBgImg = pauseBtnRt.gameObject.AddComponent<Image>();
+            pauseBgImg.sprite = slotFrame;
+            pauseBgImg.type = Image.Type.Sliced;
+            pauseBgImg.color = new Color(0.18f, 0.24f, 0.36f, 0.92f);
+
+            Button pauseButton = pauseBtnRt.gameObject.AddComponent<Button>();
+            pauseButton.targetGraphic = pauseBgImg;
+
+            RectTransform pauseIconRt = CreateRect("PauseIcon", pauseBtnRt);
+            pauseIconRt.anchorMin = new Vector2(0.5f, 0.5f);
+            pauseIconRt.anchorMax = new Vector2(0.5f, 0.5f);
+            pauseIconRt.sizeDelta = new Vector2(36f, 36f);
+            Image pauseIconImg = pauseIconRt.gameObject.AddComponent<Image>();
+            pauseIconImg.sprite = iconPause;
+            pauseIconImg.preserveAspect = true;
+            pauseIconImg.raycastTarget = false;
+
+            // --- Player HP Bar (centered below top info row, 360x20) ---
+            RectTransform hpBarRoot = CreateRect("PlayerHPBar", topHud);
+            hpBarRoot.anchorMin = new Vector2(0.5f, 1f);
+            hpBarRoot.anchorMax = new Vector2(0.5f, 1f);
+            hpBarRoot.pivot = new Vector2(0.5f, 1f);
+            hpBarRoot.anchoredPosition = new Vector2(0f, -134f);
+            hpBarRoot.sizeDelta = new Vector2(360f, 20f);
+
+            Image hpBgImg = hpBarRoot.gameObject.AddComponent<Image>();
+            hpBgImg.sprite = barBg;
+            hpBgImg.type = Image.Type.Sliced;
+            hpBgImg.color = new Color(0.08f, 0.10f, 0.15f, 0.92f);
+            hpBgImg.raycastTarget = false;
+
+            RectTransform hpFillRt = CreateRect("PlayerHPFill", hpBarRoot);
+            StretchFull(hpFillRt, 3f, 3f, 3f, 3f);
+            Image hpFillImg = hpFillRt.gameObject.AddComponent<Image>();
+            hpFillImg.sprite = barFill;
+            hpFillImg.type = Image.Type.Filled;
+            hpFillImg.fillMethod = Image.FillMethod.Horizontal;
+            hpFillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
+            hpFillImg.fillAmount = 1f;
+            hpFillImg.color = new Color(0.22f, 0.92f, 0.36f, 1f);
+            hpFillImg.raycastTarget = false;
+
+            // --- Loadout Trays (6 Active Weapons 68x68 + 6 Passive Supplies 58x58) ---
+            RectTransform traysRoot = CreateRect("LoadoutTrays", topHud);
+            traysRoot.anchorMin = new Vector2(0f, 1f);
+            traysRoot.anchorMax = new Vector2(0f, 1f);
+            traysRoot.pivot = new Vector2(0f, 1f);
+            traysRoot.anchoredPosition = new Vector2(22f, -166f);
+            traysRoot.sizeDelta = new Vector2(480f, 146f);
+
+            LoadoutSlotUI[] activeSlots = CreateLoadoutRow("ActiveWeaponRow", traysRoot, 0f, 68f, 10f, 6, slotFrame, starFilled);
+            LoadoutSlotUI[] passiveSlots = CreateLoadoutRow("PassiveSupplyRow", traysRoot, -78f, 58f, 10f, 6, slotFrame, starFilled);
+
+            // --- Boss HP Bar (starts inactive) ---
+            RectTransform bossRoot = CreateRect("BossHPBar", topHud);
+            bossRoot.anchorMin = new Vector2(0.5f, 1f);
+            bossRoot.anchorMax = new Vector2(0.5f, 1f);
+            bossRoot.pivot = new Vector2(0.5f, 1f);
+            bossRoot.anchoredPosition = new Vector2(0f, -326f);
+            bossRoot.sizeDelta = new Vector2(760f, 64f);
+
+            TMP_Text bossNameText = CreateTMP("BossNameText", bossRoot, "DREAD MECH OVERLORD", 24f, FontStyles.Bold, new Color(1f, 0.85f, 0.35f, 1f), TextAlignmentOptions.Center);
+            bossNameText.rectTransform.anchorMin = new Vector2(0f, 1f);
+            bossNameText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            bossNameText.rectTransform.pivot = new Vector2(0.5f, 1f);
+            bossNameText.rectTransform.anchoredPosition = Vector2.zero;
+            bossNameText.rectTransform.sizeDelta = new Vector2(0f, 30f);
+            AddOutlineShadow(bossNameText.gameObject);
+
+            RectTransform bossBarBgRt = CreateRect("BossBarBg", bossRoot);
+            bossBarBgRt.anchorMin = new Vector2(0f, 0f);
+            bossBarBgRt.anchorMax = new Vector2(1f, 0f);
+            bossBarBgRt.pivot = new Vector2(0.5f, 0f);
+            bossBarBgRt.anchoredPosition = Vector2.zero;
+            bossBarBgRt.sizeDelta = new Vector2(0f, 30f);
+
+            Image bossBarBgImg = bossBarBgRt.gameObject.AddComponent<Image>();
+            bossBarBgImg.sprite = barBg;
+            bossBarBgImg.type = Image.Type.Sliced;
+            bossBarBgImg.color = new Color(0.14f, 0.04f, 0.06f, 0.94f);
+            bossBarBgImg.raycastTarget = false;
+
+            RectTransform bossBarFillRt = CreateRect("BossBarFill", bossBarBgRt);
+            StretchFull(bossBarFillRt, 4f, 4f, 4f, 4f);
+            Image bossBarFillImg = bossBarFillRt.gameObject.AddComponent<Image>();
+            bossBarFillImg.sprite = barFill;
+            bossBarFillImg.type = Image.Type.Filled;
+            bossBarFillImg.fillMethod = Image.FillMethod.Horizontal;
+            bossBarFillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
+            bossBarFillImg.fillAmount = 1f;
+            bossBarFillImg.color = new Color(0.92f, 0.16f, 0.22f, 1f);
+            bossBarFillImg.raycastTarget = false;
+
+            bossRoot.gameObject.SetActive(false);
+
+            // --- Wave Announcement Banner (starts inactive) ---
+            RectTransform announceRoot = CreateRect("WaveAnnouncementBanner", topHud);
+            announceRoot.anchorMin = new Vector2(0.5f, 1f);
+            announceRoot.anchorMax = new Vector2(0.5f, 1f);
+            announceRoot.pivot = new Vector2(0.5f, 0.5f);
+            announceRoot.anchoredPosition = new Vector2(0f, -320f);
+            announceRoot.sizeDelta = new Vector2(780f, 84f);
+
+            Image announceBg = announceRoot.gameObject.AddComponent<Image>();
+            announceBg.sprite = panel9Slice;
+            announceBg.type = Image.Type.Sliced;
+            announceBg.color = new Color(0.08f, 0.10f, 0.18f, 0.92f);
+            announceBg.raycastTarget = false;
+
+            CanvasGroup announceGroup = announceRoot.gameObject.AddComponent<CanvasGroup>();
+            announceGroup.alpha = 0f;
+            announceGroup.blocksRaycasts = false;
+            announceGroup.interactable = false;
+
+            TMP_Text announceText = CreateTMP("AnnouncementText", announceRoot, "SWARM INCOMING!", 36f, FontStyles.Bold, new Color(1f, 0.85f, 0.24f, 1f), TextAlignmentOptions.Center);
+            StretchFull(announceText.rectTransform, 16f, 16f, 8f, 8f);
+            AddOutlineShadow(announceText.gameObject);
+
+            announceRoot.gameObject.SetActive(false);
+
+            // Wire HUDController
+            HUDController hud = topHud.gameObject.AddComponent<HUDController>();
+            hud.SetupReferences(
+                xpFillImg,
+                levelText,
+                timerText,
+                killCountText,
+                hpFillImg,
+                bossRoot.gameObject,
+                bossNameText,
+                bossBarFillImg,
+                announceRoot.gameObject,
+                announceGroup,
+                announceText,
+                activeSlots,
+                passiveSlots,
+                pauseButton,
+                sessionController);
+        }
+
+        private static LoadoutSlotUI[] CreateLoadoutRow(
+            string rowName,
+            RectTransform parent,
+            float yOffset,
+            float slotSize,
+            float spacing,
+            int count,
+            Sprite slotFrame,
+            Sprite starFilled)
+        {
+            RectTransform rowRt = CreateRect(rowName, parent);
+            rowRt.anchorMin = new Vector2(0f, 1f);
+            rowRt.anchorMax = new Vector2(0f, 1f);
+            rowRt.pivot = new Vector2(0f, 1f);
+            rowRt.anchoredPosition = new Vector2(0f, yOffset);
+            rowRt.sizeDelta = new Vector2(count * (slotSize + spacing), slotSize);
+
+            HorizontalLayoutGroup hlg = rowRt.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = spacing;
+            hlg.childAlignment = TextAnchor.MiddleLeft;
+            hlg.childControlWidth = false;
+            hlg.childControlHeight = false;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
+
+            LoadoutSlotUI[] slots = new LoadoutSlotUI[count];
+            float starSize = Mathf.Max(8f, Mathf.Round(slotSize * 0.16f));
+
+            for (int i = 0; i < count; i++)
+            {
+                RectTransform slotRt = CreateRect(rowName + "_Slot_" + i, rowRt);
+                slotRt.sizeDelta = new Vector2(slotSize, slotSize);
+
+                Image frameImg = slotRt.gameObject.AddComponent<Image>();
+                frameImg.sprite = slotFrame;
+                frameImg.type = Image.Type.Sliced;
+                frameImg.color = new Color(0.16f, 0.20f, 0.28f, 0.60f);
+                frameImg.raycastTarget = false;
+
+                RectTransform iconRt = CreateRect("Icon", slotRt);
+                StretchFull(iconRt, 7f, 7f, 11f, 6f);
+                Image iconImg = iconRt.gameObject.AddComponent<Image>();
+                iconImg.preserveAspect = true;
+                iconImg.enabled = false;
+                iconImg.raycastTarget = false;
+
+                // 5 tiny golden star dots along bottom edge
+                RectTransform starsRowRt = CreateRect("StarsRow", slotRt);
+                starsRowRt.anchorMin = new Vector2(0.5f, 0f);
+                starsRowRt.anchorMax = new Vector2(0.5f, 0f);
+                starsRowRt.pivot = new Vector2(0.5f, 0f);
+                starsRowRt.anchoredPosition = new Vector2(0f, 3f);
+                starsRowRt.sizeDelta = new Vector2(slotSize - 8f, starSize + 2f);
+
+                HorizontalLayoutGroup starHlg = starsRowRt.gameObject.AddComponent<HorizontalLayoutGroup>();
+                starHlg.spacing = 1.5f;
+                starHlg.childAlignment = TextAnchor.MiddleCenter;
+                starHlg.childControlWidth = false;
+                starHlg.childControlHeight = false;
+                starHlg.childForceExpandWidth = false;
+                starHlg.childForceExpandHeight = false;
+
+                GameObject[] stars = new GameObject[5];
+                for (int s = 0; s < 5; s++)
+                {
+                    RectTransform starRt = CreateRect("Star_" + s, starsRowRt);
+                    starRt.sizeDelta = new Vector2(starSize, starSize);
+                    Image starImg = starRt.gameObject.AddComponent<Image>();
+                    starImg.sprite = starFilled;
+                    starImg.color = new Color(1f, 0.84f, 0.22f, 1f);
+                    starImg.raycastTarget = false;
+                    starRt.gameObject.SetActive(false);
+                    stars[s] = starRt.gameObject;
+                }
+
+                // Small EVO star badge top-right
+                RectTransform evoBadgeRt = CreateRect("EvoBadge", slotRt);
+                evoBadgeRt.anchorMin = new Vector2(1f, 1f);
+                evoBadgeRt.anchorMax = new Vector2(1f, 1f);
+                evoBadgeRt.pivot = new Vector2(1f, 1f);
+                evoBadgeRt.anchoredPosition = new Vector2(2f, 2f);
+                evoBadgeRt.sizeDelta = new Vector2(20f, 20f);
+                Image evoBadgeImg = evoBadgeRt.gameObject.AddComponent<Image>();
+                evoBadgeImg.sprite = starFilled;
+                evoBadgeImg.color = new Color(1f, 0.38f, 0.82f, 1f);
+                evoBadgeImg.raycastTarget = false;
+                evoBadgeRt.gameObject.SetActive(false);
+
+                LoadoutSlotUI slotUi = slotRt.gameObject.AddComponent<LoadoutSlotUI>();
+                slotUi.SetupReferences(frameImg, iconImg, stars, evoBadgeRt.gameObject);
+                slots[i] = slotUi;
+            }
+
+            return slots;
+        }
+
+        private static void BuildLevelUpModal(
+            RectTransform safeRoot,
+            LevelUpModalController controller,
+            Sprite panel9Slice,
+            Sprite cardNormal,
+            Sprite cardEvo,
+            Sprite barFill,
+            Sprite slotFrame,
+            Sprite starFilled,
+            Sprite starEmpty)
+        {
+            RectTransform modalRoot = CreateRect("LevelUpModalRoot", safeRoot);
+            StretchFull(modalRoot);
+
+            Image dimmer = modalRoot.gameObject.AddComponent<Image>();
+            dimmer.color = new Color(0f, 0f, 0f, 0.72f); // #000000B8
+            dimmer.raycastTarget = true;
+
+            RectTransform panelRt = CreateRect("ModalPanel", modalRoot);
+            panelRt.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRt.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRt.sizeDelta = new Vector2(980f, 1120f);
+            panelRt.anchoredPosition = Vector2.zero;
+
+            Image panelBg = panelRt.gameObject.AddComponent<Image>();
+            panelBg.sprite = panel9Slice;
+            panelBg.type = Image.Type.Sliced;
+            panelBg.color = new Color(0.13f, 0.17f, 0.27f, 0.98f);
+
+            TMP_Text headerTitle = CreateTMP("HeaderTitle", panelRt, "LEVEL UP!", 58f, FontStyles.Bold, new Color(1f, 0.85f, 0.26f, 1f), TextAlignmentOptions.Center);
+            headerTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
+            headerTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
+            headerTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
+            headerTitle.rectTransform.anchoredPosition = new Vector2(0f, -34f);
+            headerTitle.rectTransform.sizeDelta = new Vector2(0f, 70f);
+            AddOutlineShadow(headerTitle.gameObject);
+
+            TMP_Text subtitle = CreateTMP("HeaderSubtitle", panelRt, "Choose an Upgrade", 28f, FontStyles.Normal, new Color(0.75f, 0.84f, 0.96f, 1f), TextAlignmentOptions.Center);
+            subtitle.rectTransform.anchorMin = new Vector2(0f, 1f);
+            subtitle.rectTransform.anchorMax = new Vector2(1f, 1f);
+            subtitle.rectTransform.pivot = new Vector2(0.5f, 1f);
+            subtitle.rectTransform.anchoredPosition = new Vector2(0f, -108f);
+            subtitle.rectTransform.sizeDelta = new Vector2(0f, 40f);
+
+            RectTransform cardsContainer = CreateRect("CardsContainer", panelRt);
+            cardsContainer.anchorMin = new Vector2(0f, 0f);
+            cardsContainer.anchorMax = new Vector2(1f, 1f);
+            cardsContainer.offsetMin = new Vector2(40f, 40f);
+            cardsContainer.offsetMax = new Vector2(-40f, -168f);
+
+            VerticalLayoutGroup vlg = cardsContainer.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.spacing = 24f;
+            vlg.childAlignment = TextAnchor.UpperCenter;
+            vlg.childControlWidth = false;
+            vlg.childControlHeight = false;
+            vlg.childForceExpandWidth = false;
+            vlg.childForceExpandHeight = false;
+
+            UpgradeCardUI[] cards = new UpgradeCardUI[3];
+            for (int i = 0; i < 3; i++)
+            {
+                cards[i] = CreateUpgradeCard(
+                    "UpgradeCard_" + i,
+                    cardsContainer,
+                    cardNormal,
+                    cardEvo,
+                    barFill,
+                    slotFrame,
+                    starFilled,
+                    starEmpty);
+            }
+
+            controller.SetupReferences(modalRoot.gameObject, cards, headerTitle);
+            modalRoot.gameObject.SetActive(false);
+        }
+
+        private static UpgradeCardUI CreateUpgradeCard(
+            string cardName,
+            RectTransform parent,
+            Sprite cardNormal,
+            Sprite cardEvo,
+            Sprite barFill,
+            Sprite slotFrame,
+            Sprite starFilled,
+            Sprite starEmpty)
+        {
+            RectTransform cardRt = CreateRect(cardName, parent);
+            cardRt.sizeDelta = new Vector2(900f, 260f);
+
+            Image cardBg = cardRt.gameObject.AddComponent<Image>();
+            cardBg.sprite = cardNormal;
+            cardBg.type = Image.Type.Sliced;
+            cardBg.color = Color.white;
+
+            Button button = cardRt.gameObject.AddComponent<Button>();
+            button.targetGraphic = cardBg;
+
+            // Pulsing EVO glow overlay
+            RectTransform glowRt = CreateRect("EvoGlowOverlay", cardRt);
+            StretchFull(glowRt, -6f, -6f, -6f, -6f);
+            Image glowImg = glowRt.gameObject.AddComponent<Image>();
+            glowImg.sprite = cardEvo;
+            glowImg.type = Image.Type.Sliced;
+            glowImg.color = new Color(1f, 0.82f, 0.25f, 0.45f);
+            glowImg.raycastTarget = false;
+            glowRt.gameObject.SetActive(false);
+
+            // Left 140x140 icon frame
+            RectTransform iconFrameRt = CreateRect("IconFrame", cardRt);
+            iconFrameRt.anchorMin = new Vector2(0f, 0.5f);
+            iconFrameRt.anchorMax = new Vector2(0f, 0.5f);
+            iconFrameRt.pivot = new Vector2(0f, 0.5f);
+            iconFrameRt.anchoredPosition = new Vector2(28f, 0f);
+            iconFrameRt.sizeDelta = new Vector2(140f, 140f);
+
+            Image iconFrameImg = iconFrameRt.gameObject.AddComponent<Image>();
+            iconFrameImg.sprite = slotFrame;
+            iconFrameImg.type = Image.Type.Sliced;
+            iconFrameImg.color = new Color(0.18f, 0.24f, 0.36f, 0.95f);
+            iconFrameImg.raycastTarget = false;
+
+            RectTransform iconRt = CreateRect("Icon", iconFrameRt);
+            StretchFull(iconRt, 14f, 14f, 14f, 14f);
+            Image iconImg = iconRt.gameObject.AddComponent<Image>();
+            iconImg.preserveAspect = true;
+            iconImg.raycastTarget = false;
+
+            // Top-right badge ("NEW" / "LV 2" / "EVO!")
+            RectTransform badgeRt = CreateRect("Badge", cardRt);
+            badgeRt.anchorMin = new Vector2(1f, 1f);
+            badgeRt.anchorMax = new Vector2(1f, 1f);
+            badgeRt.pivot = new Vector2(1f, 1f);
+            badgeRt.anchoredPosition = new Vector2(-24f, -20f);
+            badgeRt.sizeDelta = new Vector2(120f, 42f);
+
+            Image badgeBg = badgeRt.gameObject.AddComponent<Image>();
+            badgeBg.sprite = barFill;
+            badgeBg.type = Image.Type.Sliced;
+            badgeBg.color = new Color(0.18f, 0.78f, 0.34f, 1f);
+            badgeBg.raycastTarget = false;
+
+            TMP_Text badgeLabel = CreateTMP("BadgeText", badgeRt, "NEW", 22f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+            StretchFull(badgeLabel.rectTransform);
+            AddOutlineShadow(badgeLabel.gameObject);
+
+            // Title
+            TMP_Text titleText = CreateTMP("TitleText", cardRt, "Upgrade Name", 34f, FontStyles.Bold, Color.white, TextAlignmentOptions.MidlineLeft);
+            titleText.rectTransform.anchorMin = new Vector2(0f, 1f);
+            titleText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            titleText.rectTransform.pivot = new Vector2(0f, 1f);
+            titleText.rectTransform.offsetMin = new Vector2(190f, -68f);
+            titleText.rectTransform.offsetMax = new Vector2(-156f, -18f);
+            AddOutlineShadow(titleText.gameObject);
+
+            // Description
+            TMP_Text descText = CreateTMP("DescriptionText", cardRt, "Upgrade description goes here.", 24f, FontStyles.Normal, new Color(0.84f, 0.90f, 0.97f, 1f), TextAlignmentOptions.TopLeft);
+            descText.textWrappingMode = TextWrappingModes.Normal;
+            descText.rectTransform.anchorMin = new Vector2(0f, 0f);
+            descText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            descText.rectTransform.offsetMin = new Vector2(190f, 70f);
+            descText.rectTransform.offsetMax = new Vector2(-116f, -74f);
+
+            // 5 Star Icons Row (bottom-left next to icon)
+            RectTransform starsRt = CreateRect("StarsRow", cardRt);
+            starsRt.anchorMin = new Vector2(0f, 0f);
+            starsRt.anchorMax = new Vector2(0f, 0f);
+            starsRt.pivot = new Vector2(0f, 0f);
+            starsRt.anchoredPosition = new Vector2(190f, 22f);
+            starsRt.sizeDelta = new Vector2(210f, 36f);
+
+            HorizontalLayoutGroup starHlg = starsRt.gameObject.AddComponent<HorizontalLayoutGroup>();
+            starHlg.spacing = 6f;
+            starHlg.childAlignment = TextAnchor.MiddleLeft;
+            starHlg.childControlWidth = false;
+            starHlg.childControlHeight = false;
+            starHlg.childForceExpandWidth = false;
+            starHlg.childForceExpandHeight = false;
+
+            Image[] starImages = new Image[5];
+            for (int s = 0; s < 5; s++)
+            {
+                RectTransform sRt = CreateRect("Star_" + s, starsRt);
+                sRt.sizeDelta = new Vector2(34f, 34f);
+                Image sImg = sRt.gameObject.AddComponent<Image>();
+                sImg.sprite = starEmpty;
+                sImg.preserveAspect = true;
+                sImg.raycastTarget = false;
+                starImages[s] = sImg;
+            }
+
+            // Synergy Icon Badge (bottom-right)
+            RectTransform synergyRt = CreateRect("SynergyBadge", cardRt);
+            synergyRt.anchorMin = new Vector2(1f, 0f);
+            synergyRt.anchorMax = new Vector2(1f, 0f);
+            synergyRt.pivot = new Vector2(1f, 0f);
+            synergyRt.anchoredPosition = new Vector2(-24f, 18f);
+            synergyRt.sizeDelta = new Vector2(72f, 72f);
+
+            Image synergyBg = synergyRt.gameObject.AddComponent<Image>();
+            synergyBg.sprite = slotFrame;
+            synergyBg.type = Image.Type.Sliced;
+            synergyBg.color = new Color(0.14f, 0.18f, 0.28f, 0.95f);
+            synergyBg.raycastTarget = false;
+
+            RectTransform synIconRt = CreateRect("SynergyIcon", synergyRt);
+            StretchFull(synIconRt, 10f, 10f, 10f, 10f);
+            Image synIconImg = synIconRt.gameObject.AddComponent<Image>();
+            synIconImg.preserveAspect = true;
+            synIconImg.raycastTarget = false;
+
+            UpgradeCardUI cardUi = cardRt.gameObject.AddComponent<UpgradeCardUI>();
+            cardUi.SetupReferences(
+                button,
+                cardBg,
+                cardNormal,
+                cardEvo,
+                iconImg,
+                titleText,
+                descText,
+                badgeRt.gameObject,
+                badgeBg,
+                badgeLabel,
+                starImages,
+                starFilled,
+                starEmpty,
+                synergyRt.gameObject,
+                synIconImg,
+                glowImg);
+
+            return cardUi;
+        }
+
+        private static void BuildPauseOverlay(
+            RectTransform safeRoot,
+            GameSessionController sessionController,
+            Sprite panel9Slice,
+            Sprite barFill)
+        {
+            RectTransform pauseRoot = CreateRect("PauseOverlayRoot", safeRoot);
+            StretchFull(pauseRoot);
+
+            Image dimmer = pauseRoot.gameObject.AddComponent<Image>();
+            dimmer.color = new Color(0f, 0f, 0f, 0.72f);
+            dimmer.raycastTarget = true;
+
+            RectTransform cardRt = CreateRect("PauseCard", pauseRoot);
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(720f, 520f);
+            cardRt.anchoredPosition = Vector2.zero;
+
+            Image cardBg = cardRt.gameObject.AddComponent<Image>();
+            cardBg.sprite = panel9Slice;
+            cardBg.type = Image.Type.Sliced;
+            cardBg.color = new Color(0.13f, 0.17f, 0.27f, 0.98f);
+
+            TMP_Text title = CreateTMP("PauseTitle", cardRt, "PAUSED", 56f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+            title.rectTransform.anchorMin = new Vector2(0f, 1f);
+            title.rectTransform.anchorMax = new Vector2(1f, 1f);
+            title.rectTransform.pivot = new Vector2(0.5f, 1f);
+            title.rectTransform.anchoredPosition = new Vector2(0f, -48f);
+            title.rectTransform.sizeDelta = new Vector2(0f, 76f);
+            AddOutlineShadow(title.gameObject);
+
+            Button resumeBtn = CreateStyledButton(
+                "ResumeButton",
+                cardRt,
+                new Vector2(0f, 18f),
+                new Vector2(480f, 108f),
+                barFill,
+                new Color(0.16f, 0.76f, 0.36f, 1f),
+                "RESUME",
+                38f);
+
+            Button restartBtn = CreateStyledButton(
+                "RestartButton",
+                cardRt,
+                new Vector2(0f, -124f),
+                new Vector2(480f, 108f),
+                barFill,
+                new Color(0.86f, 0.32f, 0.20f, 1f),
+                "RESTART",
+                38f);
+
+            sessionController.SetupReferences(pauseRoot.gameObject, resumeBtn, restartBtn);
+            pauseRoot.gameObject.SetActive(false);
+        }
+
+        private static void BuildEndScreen(
+            RectTransform safeRoot,
+            EndScreenController endScreenController,
+            GameSessionController sessionController,
+            Sprite panel9Slice,
+            Sprite barFill)
+        {
+            RectTransform endRoot = CreateRect("EndScreenRoot", safeRoot);
+            StretchFull(endRoot);
+
+            Image dimmer = endRoot.gameObject.AddComponent<Image>();
+            dimmer.color = new Color(0f, 0f, 0f, 0.78f);
+            dimmer.raycastTarget = true;
+
+            RectTransform cardRt = CreateRect("EndCard", endRoot);
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(820f, 720f);
+            cardRt.anchoredPosition = Vector2.zero;
+
+            Image cardBg = cardRt.gameObject.AddComponent<Image>();
+            cardBg.sprite = panel9Slice;
+            cardBg.type = Image.Type.Sliced;
+            cardBg.color = new Color(0.13f, 0.17f, 0.27f, 0.98f);
+
+            TMP_Text headerTitle = CreateTMP("EndTitleText", cardRt, "VICTORY!", 64f, FontStyles.Bold, new Color(1f, 0.85f, 0.25f, 1f), TextAlignmentOptions.Center);
+            headerTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
+            headerTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
+            headerTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
+            headerTitle.rectTransform.anchoredPosition = new Vector2(0f, -48f);
+            headerTitle.rectTransform.sizeDelta = new Vector2(0f, 84f);
+            AddOutlineShadow(headerTitle.gameObject);
+
+            // Stats Box
+            RectTransform statsBox = CreateRect("StatsPanel", cardRt);
+            statsBox.anchorMin = new Vector2(0.5f, 0.5f);
+            statsBox.anchorMax = new Vector2(0.5f, 0.5f);
+            statsBox.sizeDelta = new Vector2(680f, 290f);
+            statsBox.anchoredPosition = new Vector2(0f, 16f);
+
+            Image statsBg = statsBox.gameObject.AddComponent<Image>();
+            statsBg.sprite = panel9Slice;
+            statsBg.type = Image.Type.Sliced;
+            statsBg.color = new Color(0.08f, 0.11f, 0.18f, 0.90f);
+            statsBg.raycastTarget = false;
+
+            TMP_Text survivalVal = CreateStatRow("SurvivalTimeRow", statsBox, 84f, "Survival Time", "00:00");
+            TMP_Text levelVal = CreateStatRow("LevelReachedRow", statsBox, 0f, "Level Reached", "Lv.1");
+            TMP_Text killsVal = CreateStatRow("TotalKillsRow", statsBox, -84f, "Total Kills", "0");
+
+            Button restartBtn = CreateStyledButton(
+                "EndRestartButton",
+                cardRt,
+                new Vector2(0f, -238f),
+                new Vector2(520f, 114f),
+                barFill,
+                new Color(0.14f, 0.74f, 0.94f, 1f),
+                "RESTART",
+                40f);
+
+            endScreenController.SetupReferences(
+                endRoot.gameObject,
+                headerTitle,
+                survivalVal,
+                levelVal,
+                killsVal,
+                restartBtn,
+                sessionController);
+
+            endRoot.gameObject.SetActive(false);
+        }
+
+        private static TMP_Text CreateStatRow(string rowName, RectTransform parent, float yPos, string label, string defaultVal)
+        {
+            RectTransform rowRt = CreateRect(rowName, parent);
+            rowRt.anchorMin = new Vector2(0f, 0.5f);
+            rowRt.anchorMax = new Vector2(1f, 0.5f);
+            rowRt.sizeDelta = new Vector2(-64f, 64f);
+            rowRt.anchoredPosition = new Vector2(0f, yPos);
+
+            TMP_Text lbl = CreateTMP("Label", rowRt, label, 30f, FontStyles.Normal, new Color(0.76f, 0.84f, 0.95f, 1f), TextAlignmentOptions.MidlineLeft);
+            lbl.rectTransform.anchorMin = new Vector2(0f, 0f);
+            lbl.rectTransform.anchorMax = new Vector2(0.6f, 1f);
+            lbl.rectTransform.offsetMin = Vector2.zero;
+            lbl.rectTransform.offsetMax = Vector2.zero;
+
+            TMP_Text val = CreateTMP("Value", rowRt, defaultVal, 34f, FontStyles.Bold, Color.white, TextAlignmentOptions.MidlineRight);
+            val.rectTransform.anchorMin = new Vector2(0.6f, 0f);
+            val.rectTransform.anchorMax = new Vector2(1f, 1f);
+            val.rectTransform.offsetMin = Vector2.zero;
+            val.rectTransform.offsetMax = Vector2.zero;
+            AddOutlineShadow(val.gameObject);
+
+            return val;
+        }
+
+        private static Button CreateStyledButton(
+            string name,
+            RectTransform parent,
+            Vector2 anchoredPos,
+            Vector2 size,
+            Sprite bgSprite,
+            Color bgColor,
+            string text,
+            float fontSize)
+        {
+            RectTransform rt = CreateRect(name, parent);
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = size;
+
+            Image img = rt.gameObject.AddComponent<Image>();
+            img.sprite = bgSprite;
+            img.type = Image.Type.Sliced;
+            img.color = bgColor;
+
+            Button btn = rt.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+
+            TMP_Text label = CreateTMP("Label", rt, text, fontSize, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+            StretchFull(label.rectTransform);
+            AddOutlineShadow(label.gameObject);
+
+            return btn;
+        }
+
+        private static RectTransform CreateRect(string name, Transform parent)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.layer = LayerMask.NameToLayer("UI");
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.SetParent(parent, false);
+            return rt;
+        }
+
+        private static void StretchFull(RectTransform rt, float left = 0f, float right = 0f, float bottom = 0f, float top = 0f)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(left, bottom);
+            rt.offsetMax = new Vector2(-right, -top);
+        }
+
+        private static TMP_Text CreateTMP(
+            string name,
+            Transform parent,
+            string text,
+            float fontSize,
+            FontStyles style,
+            Color color,
+            TextAlignmentOptions alignment)
+        {
+            RectTransform rt = CreateRect(name, parent);
+            TextMeshProUGUI tmp = rt.gameObject.AddComponent<TextMeshProUGUI>();
+            if (TMP_Settings.defaultFontAsset != null)
+            {
+                tmp.font = TMP_Settings.defaultFontAsset;
+            }
+            tmp.text = text;
+            tmp.fontSize = fontSize;
+            tmp.fontStyle = style;
+            tmp.color = color;
+            tmp.alignment = alignment;
+            tmp.raycastTarget = false;
+            return tmp;
+        }
+
+        private static void AddOutlineShadow(GameObject go)
+        {
+            Shadow shadow = go.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.80f);
+            shadow.effectDistance = new Vector2(2f, -2f);
+        }
+    }
+}

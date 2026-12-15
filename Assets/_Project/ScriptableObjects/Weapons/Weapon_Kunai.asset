@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aaaa74d29d8e9ad44a5a11469b87cdd9, type: 3}
+  m_Name: Weapon_Kunai
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.WeaponDataSO
+  id: 0
+  displayName: Kunai
+  evoDisplayName: Spirit Shuriken
+  description: Auto-aims throwing kunai at the nearest enemy.
+  evoDescription: Unleashes an unstoppable rapid-fire stream of piercing Spirit Shurikens!
+  icon: {fileID: 21300000, guid: 420631c3625619b428b1c91fbb93ea68, type: 3}
+  evoIcon: {fileID: 21300000, guid: 824229781fc60fb49819e15d6e87552a, type: 3}
+  projectileSprite: {fileID: 21300000, guid: a8e2b96f31621604ab05b9262d9b4e2b, type: 3}
+  evoProjectileSprite: {fileID: 21300000, guid: 6d6891ed3eb5fff45b67feec5aa73d34, type: 3}
+  projectilePrefab: {fileID: 3998654372368016029, guid: b4527a6cebd1d58439c45ae1c405a357, type: 3}
+  pairedPassive: 0
+  levelStats:
+  - damage: 18
+    cooldown: 0.95
+    areaScale: 1
+    duration: 2
+    projectileSpeed: 16
+    projectileCount: 1
+    pierceCount: 1
+    knockbackForce: 2.5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: Throws a swift auto-aimed kunai.
+  - damage: 24
+    cooldown: 0.86
+    areaScale: 1
+    duration: 2
+    projectileSpeed: 16
+    projectileCount: 2
+    pierceCount: 1
+    knockbackForce: 2.7
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: +1 Kunai burst, higher damage & faster fire.
+  - damage: 30
+    cooldown: 0.78
+    areaScale: 1
+    duration: 2
+    projectileSpeed: 16
+    projectileCount: 2
+    pierceCount: 1
+    knockbackForce: 3
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: Boosts Kunai damage and reduces cooldown.
+  - damage: 36
+    cooldown: 0.69
+    areaScale: 1
+    duration: 2
+    projectileSpeed: 16
+    projectileCount: 3
+    pierceCount: 2
+    knockbackForce: 3.2
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: +1 Kunai and pierces through 2 enemies.
+  - damage: 42
+    cooldown: 0.6
+    areaScale: 1
+    duration: 2
+    projectileSpeed: 16
+    projectileCount: 4
+    pierceCount: 2
+    knockbackForce: 3.5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 4-kunai piercing volley at rapid cadence.
+  evoStats:
+    damage: 55
+    cooldown: 0.14
+    areaScale: 1.15
+    duration: 2.2
+    projectileSpeed: 22
+    projectileCount: 1
+    pierceCount: 3
+    knockbackForce: 3.5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 'EVO: Continuous rapid-fire Spirit Shuriken stream (3 pierce)!'

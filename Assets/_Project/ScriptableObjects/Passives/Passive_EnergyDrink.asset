@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8934dbf70fd49e14da49e27fb73a21fb, type: 3}
+  m_Name: Passive_EnergyDrink
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.PassiveDataSO
+  id: 1
+  displayName: Energy Drink
+  description: Restores HP every second and boosts Max HP. Evolves Forcefield.
+  icon: {fileID: 21300000, guid: 244d8d1d63e0c5b4db8874246afe4965, type: 3}
+  pairedWeapon: 1
+  levelStats:
+  - primaryValue: 1
+    secondaryValue: 20
+    upgradeSummary: '+1 HP/s Regen, +20 Max HP (Synergy: Forcefield)'
+  - primaryValue: 2
+    secondaryValue: 40
+    upgradeSummary: +2 HP/s Regen, +40 Max HP
+  - primaryValue: 3
+    secondaryValue: 60
+    upgradeSummary: +3 HP/s Regen, +60 Max HP
+  - primaryValue: 4
+    secondaryValue: 80
+    upgradeSummary: +4 HP/s Regen, +80 Max HP
+  - primaryValue: 5
+    secondaryValue: 100
+    upgradeSummary: +5 HP/s Regen, +100 Max HP

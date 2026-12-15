@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aaaa74d29d8e9ad44a5a11469b87cdd9, type: 3}
+  m_Name: Weapon_LightningEmitter
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.WeaponDataSO
+  id: 3
+  displayName: Lightning Emitter
+  evoDisplayName: Supercell
+  description: Calls down high-voltage lightning bolts on random nearby targets.
+  evoDescription: Relentless Supercell storm blasting 7 targets with massive AoE thunder!
+  icon: {fileID: 21300000, guid: ad97506bead6fe84785360a0f35f950c, type: 3}
+  evoIcon: {fileID: 21300000, guid: df7300879117e9545b434d167e504d19, type: 3}
+  projectileSprite: {fileID: 21300000, guid: 6af16ad49168213438f160dede5d7adf, type: 3}
+  evoProjectileSprite: {fileID: 21300000, guid: 6a151d7ab97e80849809757741d66f69, type: 3}
+  projectilePrefab: {fileID: 7103360355307761013, guid: 135de07826ee03f4e95ec5153b428682, type: 3}
+  pairedPassive: 3
+  levelStats:
+  - damage: 35
+    cooldown: 2.6
+    areaScale: 1
+    duration: 0
+    projectileSpeed: 0
+    projectileCount: 1
+    pierceCount: 0
+    knockbackForce: 3
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: Strikes a random enemy with AoE lightning.
+  - damage: 46
+    cooldown: 2.4
+    areaScale: 1.12
+    duration: 0
+    projectileSpeed: 0
+    projectileCount: 2
+    pierceCount: 0
+    knockbackForce: 3.5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: +1 Lightning bolt & higher shock damage.
+  - damage: 57
+    cooldown: 2.2
+    areaScale: 1.25
+    duration: 0
+    projectileSpeed: 0
+    projectileCount: 3
+    pierceCount: 0
+    knockbackForce: 4
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 3 bolts with larger thunder splash radius.
+  - damage: 68
+    cooldown: 2
+    areaScale: 1.38
+    duration: 0
+    projectileSpeed: 0
+    projectileCount: 4
+    pierceCount: 0
+    knockbackForce: 4.5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 4 faster bolts with high burst damage.
+  - damage: 80
+    cooldown: 1.8
+    areaScale: 1.5
+    duration: 0
+    projectileSpeed: 0
+    projectileCount: 5
+    pierceCount: 0
+    knockbackForce: 5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 5 devastating lightning strikes per volley.
+  evoStats:
+    damage: 135
+    cooldown: 1
+    areaScale: 1.85
+    duration: 0
+    projectileSpeed: 0
+    projectileCount: 7
+    pierceCount: 0
+    knockbackForce: 6
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 'EVO: 7 Supercell strikes every second with huge AoE!'

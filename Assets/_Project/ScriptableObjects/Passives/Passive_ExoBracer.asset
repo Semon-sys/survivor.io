@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8934dbf70fd49e14da49e27fb73a21fb, type: 3}
+  m_Name: Passive_ExoBracer
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.PassiveDataSO
+  id: 2
+  displayName: Exo-Bracer
+  description: Extends weapon duration and attack area. Evolves Guardian.
+  icon: {fileID: 21300000, guid: f35d32580b4fdf0409b11bac0c050a66, type: 3}
+  pairedWeapon: 2
+  levelStats:
+  - primaryValue: 0.15
+    secondaryValue: 0.08
+    upgradeSummary: '+15% Duration, +8% Area (Synergy: Guardian)'
+  - primaryValue: 0.3
+    secondaryValue: 0.16
+    upgradeSummary: +30% Duration, +16% Area
+  - primaryValue: 0.45
+    secondaryValue: 0.24
+    upgradeSummary: +45% Duration, +24% Area
+  - primaryValue: 0.6
+    secondaryValue: 0.32
+    upgradeSummary: +60% Duration, +32% Area
+  - primaryValue: 0.75
+    secondaryValue: 0.4
+    upgradeSummary: +75% Duration, +40% Area

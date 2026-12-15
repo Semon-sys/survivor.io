@@ -1,0 +1,23 @@
+{
+  "name": "SurvivorIO.Editor",
+  "rootNamespace": "SurvivorIO.Editor",
+  "references": [
+    "SurvivorIO.Runtime",
+    "Unity.InputSystem",
+    "Unity.TextMeshPro",
+    "UnityEngine.UI",
+    "Unity.Cinemachine",
+    "Unity.Cinemachine.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

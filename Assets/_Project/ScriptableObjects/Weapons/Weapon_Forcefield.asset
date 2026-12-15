@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aaaa74d29d8e9ad44a5a11469b87cdd9, type: 3}
+  m_Name: Weapon_Forcefield
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.WeaponDataSO
+  id: 1
+  displayName: Forcefield
+  evoDisplayName: Pressure Field
+  description: Generates a pulsing aura that damages and slows nearby foes.
+  evoDescription: Massive crushing Pressure Field that severely slows and shreds enemies!
+  icon: {fileID: 21300000, guid: 0bb7f04c46eef144ba495743927c473b, type: 3}
+  evoIcon: {fileID: 21300000, guid: 9f4223bfa1e5f0a408d5fc46ed33b77e, type: 3}
+  projectileSprite: {fileID: 21300000, guid: c89a31d12b84ec546831d47e396d35f9, type: 3}
+  evoProjectileSprite: {fileID: 21300000, guid: 43b224d255d633249953d4659cbe4557, type: 3}
+  projectilePrefab: {fileID: 0}
+  pairedPassive: 1
+  levelStats:
+  - damage: 8
+    cooldown: 0.6
+    areaScale: 1.2
+    duration: 0
+    projectileSpeed: 0
+    projectileCount: 0
+    pierceCount: 0
+    knockbackForce: 0.5
+    slowMultiplier: 0.78
+    slowDuration: 0.85
+    upgradeSummary: Emits a damaging slow aura around you.
+  - damage: 12
+    cooldown: 0.56
+    areaScale: 1.38
+    duration: 0
+    projectileSpeed: 0
+    projectileCount: 0
+    pierceCount: 0
+    knockbackForce: 0.6
+    slowMultiplier: 0.72
+    slowDuration: 0.9
+    upgradeSummary: Expands aura radius, damage & slow.
+  - damage: 16
+    cooldown: 0.52
+    areaScale: 1.55
+    duration: 0
+    projectileSpeed: 0
+    projectileCount: 0
+    pierceCount: 0
+    knockbackForce: 0.7
+    slowMultiplier: 0.66
+    slowDuration: 0.95
+    upgradeSummary: Faster pulse ticks with heavier slow.
+  - damage: 20
+    cooldown: 0.48
+    areaScale: 1.72
+    duration: 0
+    projectileSpeed: 0
+    projectileCount: 0
+    pierceCount: 0
+    knockbackForce: 0.8
+    slowMultiplier: 0.6
+    slowDuration: 1.05
+    upgradeSummary: Wide containment field deals strong damage.
+  - damage: 24
+    cooldown: 0.45
+    areaScale: 1.9
+    duration: 0
+    projectileSpeed: 0
+    projectileCount: 0
+    pierceCount: 0
+    knockbackForce: 1
+    slowMultiplier: 0.55
+    slowDuration: 1.15
+    upgradeSummary: Maximum Forcefield radius, slow & damage.
+  evoStats:
+    damage: 40
+    cooldown: 0.3
+    areaScale: 2.4
+    duration: 0
+    projectileSpeed: 0
+    projectileCount: 0
+    pierceCount: 0
+    knockbackForce: 1.5
+    slowMultiplier: 0.4
+    slowDuration: 1.5
+    upgradeSummary: 'EVO: Huge Pressure Field with 60% slow & rapid ticks!'

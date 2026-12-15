@@ -1,0 +1,147 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bd3cbf3b29259dd42a3c437b19314bec, type: 3}
+  m_Name: WaveConfig_Main
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.WaveConfigSO
+  totalDurationSeconds: 900
+  spawnRingPadding: 2
+  stages:
+  - startTimeSeconds: 0
+    endTimeSeconds: 90
+    spawnInterval: 0.65
+    spawnBatchCount: 3
+    maxAliveCap: 80
+    hpMultiplier: 1
+    speedMultiplier: 1
+    spawnPool:
+    - {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
+    spawnWeights:
+    - 1
+  - startTimeSeconds: 90
+    endTimeSeconds: 210
+    spawnInterval: 0.55
+    spawnBatchCount: 4
+    maxAliveCap: 140
+    hpMultiplier: 1
+    speedMultiplier: 1
+    spawnPool:
+    - {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
+    - {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
+    spawnWeights:
+    - 0.7
+    - 0.3
+  - startTimeSeconds: 210
+    endTimeSeconds: 360
+    spawnInterval: 0.48
+    spawnBatchCount: 5
+    maxAliveCap: 200
+    hpMultiplier: 1.35
+    speedMultiplier: 1
+    spawnPool:
+    - {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
+    - {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
+    - {fileID: 11400000, guid: a75679850b33abe4ea0ce4180790f749, type: 2}
+    spawnWeights:
+    - 0.5
+    - 0.35
+    - 0.15
+  - startTimeSeconds: 360
+    endTimeSeconds: 540
+    spawnInterval: 0.42
+    spawnBatchCount: 6
+    maxAliveCap: 260
+    hpMultiplier: 1.85
+    speedMultiplier: 1
+    spawnPool:
+    - {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
+    - {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
+    - {fileID: 11400000, guid: a75679850b33abe4ea0ce4180790f749, type: 2}
+    - {fileID: 11400000, guid: 31bc6d8ea805b334cad5dc3bc95a4729, type: 2}
+    spawnWeights:
+    - 0.35
+    - 0.35
+    - 0.25
+    - 0.05
+  - startTimeSeconds: 540
+    endTimeSeconds: 720
+    spawnInterval: 0.36
+    spawnBatchCount: 7
+    maxAliveCap: 310
+    hpMultiplier: 2.5
+    speedMultiplier: 1.05
+    spawnPool:
+    - {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
+    - {fileID: 11400000, guid: a75679850b33abe4ea0ce4180790f749, type: 2}
+    - {fileID: 11400000, guid: 31bc6d8ea805b334cad5dc3bc95a4729, type: 2}
+    - {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
+    spawnWeights:
+    - 0.35
+    - 0.4
+    - 0.15
+    - 0.1
+  - startTimeSeconds: 720
+    endTimeSeconds: 900
+    spawnInterval: 0.3
+    spawnBatchCount: 8
+    maxAliveCap: 340
+    hpMultiplier: 3.4
+    speedMultiplier: 1.15
+    spawnPool:
+    - {fileID: 11400000, guid: a75679850b33abe4ea0ce4180790f749, type: 2}
+    - {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
+    - {fileID: 11400000, guid: 31bc6d8ea805b334cad5dc3bc95a4729, type: 2}
+    spawnWeights:
+    - 0.45
+    - 0.35
+    - 0.2
+  surges:
+  - triggerTimeSeconds: 60
+    enemyData: {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
+    count: 20
+    isCircleFormation: 1
+    announcement: SWARM ENCIRCLEMENT!
+  - triggerTimeSeconds: 180
+    enemyData: {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
+    count: 28
+    isCircleFormation: 1
+    announcement: RUNNER STAMPEDE!
+  - triggerTimeSeconds: 420
+    enemyData: {fileID: 11400000, guid: a75679850b33abe4ea0ce4180790f749, type: 2}
+    count: 16
+    isCircleFormation: 1
+    announcement: HEAVY BRUTE SURGE!
+  - triggerTimeSeconds: 420.5
+    enemyData: {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
+    count: 20
+    isCircleFormation: 1
+    announcement: 
+  - triggerTimeSeconds: 660
+    enemyData: {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
+    count: 40
+    isCircleFormation: 1
+    announcement: MEGA HORDE INCOMING!
+  bosses:
+  - triggerTimeSeconds: 300
+    bossData: {fileID: 11400000, guid: 586fd41d82e2ea04ba5e03797db3e860, type: 2}
+    arenaHalfWidth: 10
+    arenaHalfHeight: 14
+    isFinalBoss: 0
+  - triggerTimeSeconds: 600
+    bossData: {fileID: 11400000, guid: 586fd41d82e2ea04ba5e03797db3e860, type: 2}
+    arenaHalfWidth: 10
+    arenaHalfHeight: 14
+    isFinalBoss: 0
+  - triggerTimeSeconds: 900
+    bossData: {fileID: 11400000, guid: 586fd41d82e2ea04ba5e03797db3e860, type: 2}
+    arenaHalfWidth: 11
+    arenaHalfHeight: 15
+    isFinalBoss: 1

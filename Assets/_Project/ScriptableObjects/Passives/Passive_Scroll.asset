@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8934dbf70fd49e14da49e27fb73a21fb, type: 3}
+  m_Name: Passive_Scroll
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.PassiveDataSO
+  id: 0
+  displayName: Scroll
+  description: Increases all XP gained. Evolves Kunai at Max Level.
+  icon: {fileID: 21300000, guid: f30d5432ebb17bf45a64a0833054a016, type: 3}
+  pairedWeapon: 0
+  levelStats:
+  - primaryValue: 0.1
+    secondaryValue: 0
+    upgradeSummary: '+10% XP Gain (Synergy: Kunai)'
+  - primaryValue: 0.2
+    secondaryValue: 0
+    upgradeSummary: +20% XP Gain
+  - primaryValue: 0.3
+    secondaryValue: 0
+    upgradeSummary: +30% XP Gain
+  - primaryValue: 0.4
+    secondaryValue: 0
+    upgradeSummary: +40% XP Gain
+  - primaryValue: 0.5
+    secondaryValue: 0
+    upgradeSummary: +50% XP Gain

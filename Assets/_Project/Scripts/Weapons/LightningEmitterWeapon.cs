@@ -1,0 +1,173 @@
+using UnityEngine;
+using SurvivorIO.Core;
+
+namespace SurvivorIO.Weapons
+{
+    public sealed class LightningEmitterWeapon : IWeaponController
+    {
+        private const float StrikeSearchRadius = 13f;
+        private const float BaseSplashRadius = 1.45f;
+        private const float DefaultNormalCooldown = 2.6f;
+        private const float DefaultEvoCooldown = 1.25f;
+        private const float RetryNoTargetDelay = 0.25f;
+
+        private readonly IDamageable[] targetBuffer = new IDamageable[16];
+        private readonly Collider2D[] splashBuffer = new Collider2D[24];
+        private ContactFilter2D enemyFilter;
+
+        private IPlayerContext player;
+        private ICombatWorld world;
+        private WeaponLevelStats currentStats;
+        private float cooldownTimer;
+
+        public WeaponDataSO Data { get; private set; }
+        public int CurrentLevel { get; private set; }
+        public bool IsEvolved { get; private set; }
+
+        public void Initialize(WeaponDataSO data, IPlayerContext playerContext, ICombatWorld combatWorld)
+        {
+            Data = data;
+            player = playerContext;
+            world = combatWorld;
+
+            enemyFilter = new ContactFilter2D
+            {
+                useLayerMask = true,
+                layerMask = GameLayers.EnemyMask,
+                useTriggers = true
+            };
+
+            SetLevel(1, false);
+            cooldownTimer = 0.4f;
+        }
+
+        public void SetLevel(int level, bool isEvolved)
+        {
+            CurrentLevel = level;
+            IsEvolved = isEvolved;
+            currentStats = Data != null ? Data.GetStats(level, isEvolved) : default;
+
+            if (isEvolved)
+            {
+                float evoCd = currentStats.cooldown > 0f ? currentStats.cooldown : DefaultEvoCooldown;
+                if (cooldownTimer > evoCd)
+                {
+                    cooldownTimer = evoCd;
+                }
+            }
+        }
+
+        public void TickWeapon(float dt)
+        {
+            if (Data == null || player == null || world == null)
+            {
+                return;
+            }
+
+            cooldownTimer -= dt;
+            if (cooldownTimer > 0f)
+            {
+                return;
+            }
+
+            PlayerStatModifiers mods = player.StatModifiers;
+            int boltCount = Mathf.Clamp(Mathf.Max(1, currentStats.projectileCount), 1, targetBuffer.Length);
+            int found = world.FindRandomEnemiesInRadius(player.Position, StrikeSearchRadius, targetBuffer, boltCount);
+
+            if (found <= 0)
+            {
+                cooldownTimer = RetryNoTargetDelay;
+                return;
+            }
+
+            float directDamage = currentStats.damage * mods.damageMultiplier;
+            float splashDamage = directDamage * (IsEvolved ? 0.75f : 0.55f);
+            float areaScale = (currentStats.areaScale > 0f ? currentStats.areaScale : (IsEvolved ? 1.35f : 1.0f)) * mods.areaMultiplier;
+            float splashRadius = BaseSplashRadius * areaScale;
+            float knockback = currentStats.knockbackForce;
+            Sprite boltSprite = IsEvolved && Data.evoProjectileSprite != null
+                ? Data.evoProjectileSprite
+                : Data.projectileSprite;
+
+            for (int i = 0; i < found; i++)
+            {
+                IDamageable primary = targetBuffer[i];
+                targetBuffer[i] = null;
+
+                if (primary == null || !primary.IsAlive)
+                {
+                    continue;
+                }
+
+                Vector2 strikePos = primary.WorldPosition;
+                primary.TakeDamage(directDamage, Vector2.zero, IsEvolved);
+
+                ApplySplashDamage(strikePos, splashRadius, splashDamage, knockback, primary);
+                SpawnStrikeVfx(strikePos, areaScale, boltSprite);
+            }
+
+            float baseCd = currentStats.cooldown > 0f
+                ? currentStats.cooldown
+                : (IsEvolved ? DefaultEvoCooldown : DefaultNormalCooldown);
+            cooldownTimer = Mathf.Max(0.25f, baseCd * mods.cooldownMultiplier);
+        }
+
+        public void Cleanup()
+        {
+            for (int i = 0; i < targetBuffer.Length; i++)
+            {
+                targetBuffer[i] = null;
+            }
+        }
+
+        private void ApplySplashDamage(Vector2 center, float radius, float splashDamage, float knockback, IDamageable primaryTarget)
+        {
+            int count = Physics2D.OverlapCircle(center, radius, enemyFilter, splashBuffer);
+            for (int i = 0; i < count; i++)
+            {
+                Collider2D col = splashBuffer[i];
+                splashBuffer[i] = null;
+
+                if (col == null || !col.TryGetComponent<IDamageable>(out IDamageable other) || !other.IsAlive)
+                {
+                    continue;
+                }
+
+                if (ReferenceEquals(other, primaryTarget))
+                {
+                    continue;
+                }
+
+                Vector2 kbVec = Vector2.zero;
+                if (knockback > 0f)
+                {
+                    Vector2 delta = other.WorldPosition - center;
+                    if (delta.sqrMagnitude > 0.0001f)
+                    {
+                        kbVec = delta.normalized * knockback;
+                    }
+                }
+
+                other.TakeDamage(splashDamage, kbVec, false);
+            }
+        }
+
+        private void SpawnStrikeVfx(Vector2 strikePos, float areaScale, Sprite boltSprite)
+        {
+            if (Data.projectilePrefab == null)
+            {
+                return;
+            }
+
+            GameObject go = world.SpawnPooled(
+                Data.projectilePrefab,
+                new Vector3(strikePos.x, strikePos.y, 0f),
+                Quaternion.identity);
+
+            if (go != null && go.TryGetComponent<LightningStrikeVFX>(out LightningStrikeVFX vfx))
+            {
+                vfx.Play(world, strikePos, areaScale, boltSprite, IsEvolved);
+            }
+        }
+    }
+}
