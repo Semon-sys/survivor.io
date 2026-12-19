@@ -214,6 +214,7 @@ namespace SurvivorIO.Enemies
 
             isActive = false;
             GameServices.Player?.AddExperience(xpValue);
+            GameEvents.RaiseCombatSfxRequested(CombatSfxId.XpPickup);
 
             if (poolManager != null)
             {

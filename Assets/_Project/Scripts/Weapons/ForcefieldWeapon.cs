@@ -25,6 +25,7 @@ namespace SurvivorIO.Weapons
         private float tickTimer;
         private float pulsePhase;
         private float hitPulseBoost;
+        private float sfxCooldownTimer;
 
         public WeaponDataSO Data { get; private set; }
         public int CurrentLevel { get; private set; }
@@ -65,7 +66,13 @@ namespace SurvivorIO.Weapons
 
             PlayerStatModifiers mods = player.StatModifiers;
             float areaScale = currentStats.areaScale > 0f ? currentStats.areaScale : 1f;
-            float radius = BaseAuraRadius * areaScale * mods.areaMultiplier;
+            float techRadiusMult = 1f + Mathf.Max(0f, mods.techBonuses.forcefieldRadiusBonus);
+            float radius = BaseAuraRadius * areaScale * mods.areaMultiplier * techRadiusMult;
+
+            if (sfxCooldownTimer > 0f)
+            {
+                sfxCooldownTimer -= dt;
+            }
 
             UpdateAuraVisual(dt, radius);
 
@@ -165,13 +172,18 @@ namespace SurvivorIO.Weapons
             }
 
             float dmg = currentStats.damage * mods.damageMultiplier;
-            float slowMult = currentStats.slowMultiplier > 0f
+            float baseSlowMult = currentStats.slowMultiplier > 0f
                 ? currentStats.slowMultiplier
                 : (IsEvolved ? 0.45f : 0.7f);
+            float slowMult = Mathf.Clamp(
+                baseSlowMult - Mathf.Max(0f, mods.techBonuses.forcefieldExtraSlow),
+                0.2f,
+                1f);
             float slowDur = (currentStats.slowDuration > 0f
                 ? currentStats.slowDuration
                 : (IsEvolved ? 1.5f : 1.0f)) * mods.durationMultiplier;
             float kb = currentStats.knockbackForce;
+            bool hitAny = false;
 
             for (int i = 0; i < count; i++)
             {
@@ -195,6 +207,13 @@ namespace SurvivorIO.Weapons
 
                 target.TakeDamage(dmg, kbVec, false);
                 target.ApplySlow(slowMult, slowDur);
+                hitAny = true;
+            }
+
+            if (hitAny && sfxCooldownTimer <= 0f)
+            {
+                sfxCooldownTimer = 0.55f;
+                GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
             }
         }
     }

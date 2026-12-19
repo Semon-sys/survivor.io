@@ -17,13 +17,20 @@ namespace SurvivorIO.Meta.UI
         public const int SubTabGear = 0;
         public const int SubTabTechParts = 1;
         public const int SubTabPets = 2;
+        public const int SubTabSurvivors = 3;
         public const int SubTabCollectibles = 3;
 
         [Header("Paper-Doll & Live Stats")]
         [SerializeField] private MetaItemSlotUI[] equippedSlots = new MetaItemSlotUI[MetaSlotUtility.EquipmentSlotCount];
+        [SerializeField] private Image heroPaperDollImage;
         [SerializeField] private TMP_Text totalAtkText;
         [SerializeField] private TMP_Text totalHpText;
         [SerializeField] private TMP_Text bonusStatsText;
+
+        [Header("Expansion Live Sub-Views (1:TechParts 2:Pets 3:Survivors)")]
+        [SerializeField] private TechPartsSubView techPartsSubView;
+        [SerializeField] private PetsSubView petsSubView;
+        [SerializeField] private SurvivorsSubView survivorsSubView;
 
         [Header("Sub-Tab Switcher (0:Gear 1:TechParts 2:Pets 3:Collectibles)")]
         [SerializeField] private Button[] subTabButtons = new Button[4];
@@ -111,6 +118,21 @@ namespace SurvivorIO.Meta.UI
             if (roadmapDrawerRoot != null)
             {
                 roadmapDrawerRoot.SetActive(false);
+            }
+
+            if (techPartsSubView != null)
+            {
+                techPartsSubView.gameObject.SetActive(false);
+            }
+
+            if (petsSubView != null)
+            {
+                petsSubView.gameObject.SetActive(false);
+            }
+
+            if (survivorsSubView != null)
+            {
+                survivorsSubView.gameObject.SetActive(false);
             }
         }
 
@@ -243,9 +265,34 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
+        public void SetupExpansionSubViews(
+            TechPartsSubView techView,
+            PetsSubView petsView,
+            SurvivorsSubView survivorsView,
+            Image paperDollHeroImg)
+        {
+            techPartsSubView = techView;
+            petsSubView = petsView;
+            survivorsSubView = survivorsView;
+            heroPaperDollImage = paperDollHeroImg;
+
+            if (Application.isPlaying)
+            {
+                SelectSubTab(_activeSubTab);
+                RefreshHeroPaperDoll();
+            }
+            else
+            {
+                if (techPartsSubView != null) techPartsSubView.gameObject.SetActive(false);
+                if (petsSubView != null) petsSubView.gameObject.SetActive(false);
+                if (survivorsSubView != null) survivorsSubView.gameObject.SetActive(false);
+            }
+        }
+
         public void Refresh()
         {
             RefreshStatsHeader();
+            RefreshHeroPaperDoll();
             RefreshEquippedPaperDoll();
             RefreshBagGrid();
             RefreshMergeModePanel();
@@ -253,11 +300,24 @@ namespace SurvivorIO.Meta.UI
             {
                 RefreshInspectorModal();
             }
+
+            if (_activeSubTab == SubTabTechParts && techPartsSubView != null && techPartsSubView.gameObject.activeInHierarchy)
+            {
+                techPartsSubView.Refresh();
+            }
+            else if (_activeSubTab == SubTabPets && petsSubView != null && petsSubView.gameObject.activeInHierarchy)
+            {
+                petsSubView.Refresh();
+            }
+            else if (_activeSubTab == SubTabSurvivors && survivorsSubView != null && survivorsSubView.gameObject.activeInHierarchy)
+            {
+                survivorsSubView.Refresh();
+            }
         }
 
         public void SelectSubTab(int subTabIndex)
         {
-            _activeSubTab = Mathf.Clamp(subTabIndex, SubTabGear, SubTabCollectibles);
+            _activeSubTab = Mathf.Clamp(subTabIndex, SubTabGear, SubTabSurvivors);
 
             if (subTabBackgrounds != null)
             {
@@ -271,19 +331,55 @@ namespace SurvivorIO.Meta.UI
             }
 
             bool isGear = _activeSubTab == SubTabGear;
+            bool showTechLive = _activeSubTab == SubTabTechParts && techPartsSubView != null;
+            bool showPetsLive = _activeSubTab == SubTabPets && petsSubView != null;
+            bool showSurvivorsLive = _activeSubTab == SubTabSurvivors && survivorsSubView != null;
+            bool showRoadmap = !isGear && !showTechLive && !showPetsLive && !showSurvivorsLive;
+
             if (gearContentRoot != null)
             {
                 gearContentRoot.SetActive(isGear);
             }
 
+            if (techPartsSubView != null)
+            {
+                techPartsSubView.gameObject.SetActive(showTechLive);
+            }
+
+            if (petsSubView != null)
+            {
+                petsSubView.gameObject.SetActive(showPetsLive);
+            }
+
+            if (survivorsSubView != null)
+            {
+                survivorsSubView.gameObject.SetActive(showSurvivorsLive);
+            }
+
             if (roadmapDrawerRoot != null)
             {
-                roadmapDrawerRoot.SetActive(!isGear);
+                roadmapDrawerRoot.SetActive(showRoadmap);
             }
 
             if (!isGear)
             {
                 SetMergeMode(false);
+            }
+
+            if (showTechLive)
+            {
+                techPartsSubView.Refresh();
+            }
+            else if (showPetsLive)
+            {
+                petsSubView.Refresh();
+            }
+            else if (showSurvivorsLive)
+            {
+                survivorsSubView.Refresh();
+            }
+            else if (showRoadmap)
+            {
                 PopulateRoadmapDrawer(_activeSubTab);
             }
         }
@@ -522,6 +618,33 @@ namespace SurvivorIO.Meta.UI
                     stats.critChance * 100f,
                     stats.moveSpeedPct * 100f,
                     stats.startingWeaponId);
+            }
+        }
+
+        private void RefreshHeroPaperDoll()
+        {
+            if (heroPaperDollImage == null)
+            {
+                return;
+            }
+
+            ISurvivorService survivors = MetaServices.Survivors;
+            string selectedId = survivors != null ? survivors.SelectedSurvivorId : null;
+            SurvivorDefinitionSO def = null;
+            if (survivors != null && !string.IsNullOrEmpty(selectedId))
+            {
+                def = survivors.GetDefinition(selectedId);
+            }
+
+            if (def == null && MetaServices.Database != null && !string.IsNullOrEmpty(selectedId))
+            {
+                def = MetaServices.Database.FindSurvivor(selectedId);
+            }
+
+            if (def != null && def.portraitIcon != null)
+            {
+                heroPaperDollImage.sprite = def.portraitIcon;
+                heroPaperDollImage.enabled = true;
             }
         }
 
@@ -1057,6 +1180,7 @@ namespace SurvivorIO.Meta.UI
             MetaEvents.OnInventoryChanged += HandleInventoryChanged;
             MetaEvents.OnStatsRecalculated += HandleStatsRecalculated;
             MetaEvents.OnCurrencyChanged += HandleCurrencyChanged;
+            MetaEvents.OnProfileChanged += HandleProfileChanged;
             _subscribed = true;
         }
 
@@ -1070,10 +1194,12 @@ namespace SurvivorIO.Meta.UI
             MetaEvents.OnInventoryChanged -= HandleInventoryChanged;
             MetaEvents.OnStatsRecalculated -= HandleStatsRecalculated;
             MetaEvents.OnCurrencyChanged -= HandleCurrencyChanged;
+            MetaEvents.OnProfileChanged -= HandleProfileChanged;
             _subscribed = false;
         }
 
         private void HandleInventoryChanged() => Refresh();
+        private void HandleProfileChanged() => RefreshHeroPaperDoll();
         private void HandleStatsRecalculated(PlayerMetaStats stats) => RefreshStatsHeader();
         private void HandleCurrencyChanged(CurrencyType type, int amount)
         {

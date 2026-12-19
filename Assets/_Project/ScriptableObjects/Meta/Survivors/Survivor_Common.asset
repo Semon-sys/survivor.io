@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a0b8bab7bf54aea4998ff0eb2a28ad59, type: 3}
+  m_Name: Survivor_Common
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.SurvivorDefinitionSO
+  survivorId: surv_common
+  displayName: Common
+  title: Field Survivor
+  grade: 0
+  innateKind: 0
+  portraitIcon: {fileID: 21300000, guid: 81fdcb1c914e68445b040ef235dab4a4, type: 3}
+  worldSprite: {fileID: 21300000, guid: 0ab0d93ac877d9d45b913edcbf1ab877, type: 3}
+  innateVfxSprite: {fileID: 0}
+  unlockShardCost: 0
+  baseAtk: 20
+  atkPerLevel: 6
+  baseHp: 80
+  hpPerLevel: 20
+  bonusCritChance: 0
+  bonusCritDamage: 0
+  allSurvivorBonusAtkPct: 0.05
+  innateDescription: 'Tactical Boost: Balanced veteran emitting periodic inspiration pulses.'

@@ -281,6 +281,124 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
+        public void BindCustom(
+            string instanceId,
+            ItemRarity rarity,
+            Sprite icon,
+            bool isSGrade,
+            bool isEquipped,
+            string primaryText,
+            string subtitleText,
+            Action onClick = null,
+            bool isSelected = false)
+        {
+            _boundInstanceId = instanceId;
+            _onClickCallback = onClick;
+
+            if (frameImage != null)
+            {
+                frameImage.color = MetaSlotUtility.GetRarityColor(rarity);
+            }
+
+            if (iconImage != null)
+            {
+                iconImage.sprite = icon;
+                iconImage.enabled = icon != null;
+            }
+
+            if (sGradeBadge != null)
+            {
+                sGradeBadge.SetActive(isSGrade);
+            }
+
+            if (equippedBadge != null)
+            {
+                equippedBadge.SetActive(isEquipped);
+            }
+
+            if (selectedHighlight != null)
+            {
+                selectedHighlight.SetActive(isSelected);
+            }
+
+            if (primaryLabel != null)
+            {
+                primaryLabel.text = primaryText ?? string.Empty;
+            }
+
+            if (subtitleLabel != null)
+            {
+                subtitleLabel.text = subtitleText ?? string.Empty;
+            }
+
+            if (button != null)
+            {
+                button.interactable = onClick != null;
+            }
+        }
+
+        public void BindModuleReward(ModuleItemRewardGrant drop, Action onClick = null)
+        {
+            MetaGameDatabaseSO db = MetaServices.Database;
+            Sprite sprite = null;
+            string displayName = drop.itemId ?? string.Empty;
+            string primaryText = MetaUIHelper.GetRarityDisplayName(drop.rarity);
+            bool isSGrade = false;
+
+            if (drop.category == ItemCategory.Pet)
+            {
+                PetDefinitionSO pet = db != null ? db.FindPet(drop.itemId) : MetaServices.Pets?.GetDefinition(drop.itemId);
+                if (pet != null)
+                {
+                    sprite = pet.icon;
+                    if (!string.IsNullOrEmpty(pet.displayName))
+                    {
+                        displayName = pet.displayName;
+                    }
+                }
+            }
+            else if (drop.category == ItemCategory.TechPart)
+            {
+                TechPartDefinitionSO tech = db != null ? db.FindTechPart(drop.itemId) : MetaServices.TechParts?.GetDefinition(drop.itemId);
+                if (tech != null)
+                {
+                    sprite = tech.icon;
+                    if (!string.IsNullOrEmpty(tech.displayName))
+                    {
+                        displayName = tech.displayName;
+                    }
+                }
+            }
+            else
+            {
+                SurvivorDefinitionSO survivor = db != null
+                    ? db.FindSurvivor(drop.itemId)
+                    : MetaServices.Survivors?.GetDefinition(drop.itemId);
+                if (survivor != null)
+                {
+                    sprite = survivor.portraitIcon;
+                    if (!string.IsNullOrEmpty(survivor.displayName))
+                    {
+                        displayName = survivor.displayName;
+                    }
+
+                    isSGrade = survivor.grade == ItemGrade.SGrade;
+                    primaryText = "x" + Mathf.Max(1, drop.quantityOrShards) + " Shards";
+                }
+            }
+
+            BindCustom(
+                drop.grantedInstanceId,
+                drop.rarity,
+                sprite,
+                isSGrade,
+                false,
+                primaryText,
+                displayName,
+                onClick,
+                false);
+        }
+
         public void SetSelected(bool selected)
         {
             if (selectedHighlight != null)

@@ -26,6 +26,7 @@ namespace SurvivorIO.Weapons
         private float orbitAngleRad;
         private float lastConfiguredDamage;
         private float lastConfiguredArea;
+        private float lastConfiguredKnockback;
 
         public WeaponDataSO Data { get; private set; }
         public int CurrentLevel { get; private set; }
@@ -138,6 +139,7 @@ namespace SurvivorIO.Weapons
             stateTimer = Mathf.Max(0.5f, baseDuration * mods.durationMultiplier);
 
             SyncBladeCountAndStats();
+            GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
         }
 
         private void DeactivateBlades()
@@ -217,7 +219,10 @@ namespace SurvivorIO.Weapons
         {
             float dmg = currentStats.damage * mods.damageMultiplier;
             float area = GetEffectiveBladeScale(in mods);
-            if (!Mathf.Approximately(dmg, lastConfiguredDamage) || !Mathf.Approximately(area, lastConfiguredArea))
+            float kb = GetEffectiveKnockback(in mods);
+            if (!Mathf.Approximately(dmg, lastConfiguredDamage)
+                || !Mathf.Approximately(area, lastConfiguredArea)
+                || !Mathf.Approximately(kb, lastConfiguredKnockback))
             {
                 ApplyStatsToAllBlades(in mods);
             }
@@ -227,15 +232,14 @@ namespace SurvivorIO.Weapons
         {
             float dmg = currentStats.damage * mods.damageMultiplier;
             float area = GetEffectiveBladeScale(in mods);
-            float knockback = currentStats.knockbackForce > 0f
-                ? currentStats.knockbackForce
-                : (IsEvolved ? 7.5f : 5.5f);
+            float knockback = GetEffectiveKnockback(in mods);
             Sprite bladeSprite = IsEvolved && Data.evoProjectileSprite != null
                 ? Data.evoProjectileSprite
                 : Data.projectileSprite;
 
             lastConfiguredDamage = dmg;
             lastConfiguredArea = area;
+            lastConfiguredKnockback = knockback;
 
             for (int i = 0; i < activeBlades.Count; i++)
             {
@@ -249,18 +253,32 @@ namespace SurvivorIO.Weapons
             return baseScale * mods.areaMultiplier;
         }
 
-        private float GetAngularSpeedRad()
+        private float GetEffectiveKnockback(in PlayerStatModifiers mods)
+        {
+            float baseKnockback = currentStats.knockbackForce > 0f
+                ? currentStats.knockbackForce
+                : (IsEvolved ? 7.5f : 5.5f);
+            return baseKnockback * (1f + Mathf.Max(0f, mods.techBonuses.guardianKnockbackBonus));
+        }
+
+        private float GetAngularSpeedRad(in PlayerStatModifiers mods)
         {
             float speed = currentStats.projectileSpeed;
+            float baseAngular;
             if (speed > 25f)
             {
-                return speed * Mathf.Deg2Rad;
+                baseAngular = speed * Mathf.Deg2Rad;
             }
-            if (speed > 0f)
+            else if (speed > 0f)
             {
-                return speed;
+                baseAngular = speed;
             }
-            return IsEvolved ? DefaultEvoAngularSpeed : DefaultNormalAngularSpeed;
+            else
+            {
+                baseAngular = IsEvolved ? DefaultEvoAngularSpeed : DefaultNormalAngularSpeed;
+            }
+
+            return baseAngular * (1f + Mathf.Max(0f, mods.techBonuses.guardianSpinBonus));
         }
 
         private void UpdateBladePositions(float dt, float scaleFactor, in PlayerStatModifiers mods)
@@ -271,7 +289,7 @@ namespace SurvivorIO.Weapons
                 return;
             }
 
-            orbitAngleRad += GetAngularSpeedRad() * dt;
+            orbitAngleRad += GetAngularSpeedRad(in mods) * dt;
             if (orbitAngleRad > Mathf.PI * 2f)
             {
                 orbitAngleRad -= Mathf.PI * 2f;

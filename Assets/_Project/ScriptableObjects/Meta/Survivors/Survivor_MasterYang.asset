@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a0b8bab7bf54aea4998ff0eb2a28ad59, type: 3}
+  m_Name: Survivor_MasterYang
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.SurvivorDefinitionSO
+  survivorId: surv_yang
+  displayName: Master Yang
+  title: S-Grade Grandmaster
+  grade: 1
+  innateKind: 3
+  portraitIcon: {fileID: 21300000, guid: 62aeddba191971b44ad3490ba7145b87, type: 3}
+  worldSprite: {fileID: 21300000, guid: 49ecc666811b8cf4a8dc963c5cdca138, type: 3}
+  innateVfxSprite: {fileID: 21300000, guid: ad190f58526f5b947813a06cf41e8faf, type: 3}
+  unlockShardCost: 50
+  baseAtk: 50
+  atkPerLevel: 12
+  baseHp: 150
+  hpPerLevel: 32
+  bonusCritChance: 0.12
+  bonusCritDamage: 0.25
+  allSurvivorBonusAtkPct: 0.08
+  innateDescription: 'Tai Chi Harmony: Orbiting Yin-Yang Ki Orbs damage foes & heal +3 HP every 5s.'

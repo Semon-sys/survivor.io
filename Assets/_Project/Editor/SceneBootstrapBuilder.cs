@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using SurvivorIO.Core;
 using SurvivorIO.Enemies;
+using SurvivorIO.Juice;
 using SurvivorIO.Player;
 using SurvivorIO.Pooling;
 using SurvivorIO.UI;
@@ -50,6 +51,11 @@ namespace SurvivorIO.Editor
             public GameObject kunaiProjectile;
             public GameObject guardianBlade;
             public GameObject lightningStrikeVfx;
+            public GameObject soccerBallProjectile;
+            public GameObject brickProjectile;
+            public GameObject boomerangProjectile;
+            public GameObject fireZoneEffect;
+            public GameObject petProjectile;
 
             public GameObject xpGemSmall;
             public GameObject xpGemMedium;
@@ -58,7 +64,13 @@ namespace SurvivorIO.Editor
             public GameObject pickupMeat;
             public GameObject pickupMagnet;
             public GameObject pickupBomb;
+            public GameObject pickupLuckyChest;
+            public GameObject pickupOverdrive;
+            public GameObject pickupShield;
+            public GameObject pickupGoldPouch;
 
+            public GameObject supplyCrate;
+            public GameObject pooledBurstParticle;
             public GameObject floatingDamageNumber;
             public GameObject groundChunk;
 
@@ -77,11 +89,19 @@ namespace SurvivorIO.Editor
             public WeaponDataSO forcefield;
             public WeaponDataSO guardian;
             public WeaponDataSO lightning;
+            public WeaponDataSO soccerBall;
+            public WeaponDataSO brick;
+            public WeaponDataSO boomerang;
+            public WeaponDataSO molotov;
 
             public PassiveDataSO scroll;
             public PassiveDataSO energyDrink;
             public PassiveDataSO exoBracer;
             public PassiveDataSO energyCube;
+            public PassiveDataSO sportsShoes;
+            public PassiveDataSO fitnessGuide;
+            public PassiveDataSO hiPowerMagnet;
+            public PassiveDataSO heFuel;
 
             public EnemyDataSO zombie;
             public EnemyDataSO runner;
@@ -111,7 +131,7 @@ namespace SurvivorIO.Editor
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
             string summary =
-                "SceneBootstrapBuilder.BuildAll() complete: 17 prefabs, 14 ScriptableObjects (4 weapons, 4 passives, 5 enemies, 1 wave config), and MainGame.unity built & registered at BuildSettings index 0.";
+                "SceneBootstrapBuilder.BuildAll() complete: 28 prefabs, 22 ScriptableObjects (8 weapons, 8 passives, 5 enemies, 1 wave config), and MainGame.unity built & registered at BuildSettings index 0.";
             Debug.Log("[SceneBootstrapBuilder] " + summary);
             return summary;
         }
@@ -217,6 +237,11 @@ namespace SurvivorIO.Editor
             p.kunaiProjectile = BuildKunaiProjectilePrefab();
             p.guardianBlade = BuildGuardianBladePrefab();
             p.lightningStrikeVfx = BuildLightningStrikeVfxPrefab();
+            p.soccerBallProjectile = BuildSoccerBallProjectilePrefab();
+            p.brickProjectile = BuildBrickProjectilePrefab();
+            p.boomerangProjectile = BuildBoomerangProjectilePrefab();
+            p.fireZoneEffect = BuildFireZoneEffectPrefab();
+            p.petProjectile = BuildPetProjectilePrefab();
 
             // XP Gems
             p.xpGemSmall = BuildXPGemPrefab("XPGem_Small", LoadGameplaySprite("spr_gem_small"), 0.45f);
@@ -227,8 +252,14 @@ namespace SurvivorIO.Editor
             p.pickupMeat = BuildPickupPrefab("Pickup_Meat", LoadGameplaySprite("spr_pickup_meat"), PickupKind.HealMeat);
             p.pickupMagnet = BuildPickupPrefab("Pickup_Magnet", LoadGameplaySprite("spr_pickup_magnet"), PickupKind.ScreenMagnet);
             p.pickupBomb = BuildPickupPrefab("Pickup_Bomb", LoadGameplaySprite("spr_pickup_bomb"), PickupKind.ScreenBomb);
+            p.pickupLuckyChest = BuildPickupPrefab("Pickup_LuckyChest", LoadGameplaySprite("spr_pickup_luckychest"), PickupKind.LuckyChest);
+            p.pickupOverdrive = BuildPickupPrefab("Pickup_Overdrive", LoadGameplaySprite("spr_pickup_overdrive"), PickupKind.OverdrivePill);
+            p.pickupShield = BuildPickupPrefab("Pickup_Shield", LoadGameplaySprite("spr_pickup_shield"), PickupKind.EnergyShield);
+            p.pickupGoldPouch = BuildPickupPrefab("Pickup_GoldPouch", LoadGameplaySprite("spr_pickup_goldpouch"), PickupKind.GoldPouch);
 
             // VFX & World
+            p.supplyCrate = BuildSupplyCratePrefab();
+            p.pooledBurstParticle = BuildPooledBurstParticlePrefab();
             p.floatingDamageNumber = BuildFloatingDamageNumberPrefab();
             p.groundChunk = BuildGroundChunkPrefab();
 
@@ -288,6 +319,118 @@ namespace SurvivorIO.Editor
             vfx.SetupReferences(sr);
 
             return SaveTempAsPrefab(go, ProjectilesDir + "/LightningStrikeVFX.prefab");
+        }
+
+        private static GameObject BuildSoccerBallProjectilePrefab()
+        {
+            GameObject go = new GameObject("SoccerBallProjectile");
+            go.layer = GameLayers.PlayerProjectile;
+            go.transform.localScale = new Vector3(0.72f, 0.72f, 1f);
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_proj_soccer");
+            sr.sortingOrder = 16;
+
+            SoccerBallProjectile proj = go.AddComponent<SoccerBallProjectile>();
+            proj.SetupReferences(sr);
+
+            return SaveTempAsPrefab(go, ProjectilesDir + "/SoccerBallProjectile.prefab");
+        }
+
+        private static GameObject BuildBrickProjectilePrefab()
+        {
+            GameObject go = new GameObject("BrickProjectile");
+            go.layer = GameLayers.PlayerProjectile;
+            go.transform.localScale = new Vector3(0.76f, 0.76f, 1f);
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_proj_brick");
+            sr.sortingOrder = 16;
+
+            BrickProjectile proj = go.AddComponent<BrickProjectile>();
+            proj.SetupReferences(sr);
+
+            return SaveTempAsPrefab(go, ProjectilesDir + "/BrickProjectile.prefab");
+        }
+
+        private static GameObject BuildBoomerangProjectilePrefab()
+        {
+            GameObject go = new GameObject("BoomerangProjectile");
+            go.layer = GameLayers.PlayerProjectile;
+            go.transform.localScale = new Vector3(0.78f, 0.78f, 1f);
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_proj_boomerang");
+            sr.sortingOrder = 16;
+
+            BoomerangProjectile proj = go.AddComponent<BoomerangProjectile>();
+            proj.SetupReferences(sr);
+
+            return SaveTempAsPrefab(go, ProjectilesDir + "/BoomerangProjectile.prefab");
+        }
+
+        private static GameObject BuildFireZoneEffectPrefab()
+        {
+            GameObject go = new GameObject("FireZoneEffect");
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_vfx_firepuddle");
+            sr.sortingOrder = -1;
+
+            FireZoneEffect effect = go.AddComponent<FireZoneEffect>();
+            effect.SetupReferences(sr);
+
+            return SaveTempAsPrefab(go, ProjectilesDir + "/FireZoneEffect.prefab");
+        }
+
+        private static GameObject BuildPetProjectilePrefab()
+        {
+            GameObject go = new GameObject("PetProjectile");
+            go.layer = GameLayers.PlayerProjectile;
+            go.transform.localScale = new Vector3(0.72f, 0.72f, 1f);
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_petproj_feather");
+            sr.sortingOrder = 18;
+
+            PetProjectile proj = go.AddComponent<PetProjectile>();
+            proj.SetupReferences(sr);
+
+            return SaveTempAsPrefab(go, ProjectilesDir + "/PetProjectile.prefab");
+        }
+
+        private static GameObject BuildSupplyCratePrefab()
+        {
+            GameObject go = new GameObject("SupplyCrate");
+            go.layer = GameLayers.Enemy;
+            go.transform.localScale = new Vector3(0.92f, 0.92f, 1f);
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_supply_crate");
+            sr.sortingOrder = 7;
+
+            CircleCollider2D col = go.AddComponent<CircleCollider2D>();
+            col.isTrigger = true;
+            col.radius = 0.55f;
+
+            SupplyCrate crate = go.AddComponent<SupplyCrate>();
+            crate.SetupReferences(sr, col);
+
+            return SaveTempAsPrefab(go, WorldDir + "/SupplyCrate.prefab");
+        }
+
+        private static GameObject BuildPooledBurstParticlePrefab()
+        {
+            GameObject go = new GameObject("PooledBurstParticle");
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_vfx_spark");
+            sr.sortingOrder = 30;
+
+            PooledBurstParticle particle = go.AddComponent<PooledBurstParticle>();
+            particle.SetupReferences(sr);
+
+            return SaveTempAsPrefab(go, VfxDir + "/PooledBurstParticle.prefab");
         }
 
         private static GameObject BuildXPGemPrefab(string prefabName, Sprite sprite, float scale)
@@ -463,8 +606,20 @@ namespace SurvivorIO.Editor
             hpFillSr.color = new Color(0.22f, 0.92f, 0.38f, 1f);
             hpFillSr.sortingOrder = 22;
 
+            // Aegis Shield Bubble Visual (starts inactive)
+            GameObject shieldBubble = new GameObject("ShieldBubbleVisual");
+            shieldBubble.transform.SetParent(root.transform, false);
+            shieldBubble.transform.localPosition = Vector3.zero;
+            shieldBubble.transform.localScale = new Vector3(1.35f, 1.35f, 1f);
+            SpriteRenderer shieldSr = shieldBubble.AddComponent<SpriteRenderer>();
+            shieldSr.sprite = LoadGameplaySprite("spr_vfx_shield_bubble");
+            shieldSr.color = new Color(0.55f, 0.92f, 1f, 0.72f);
+            shieldSr.sortingOrder = 22;
+            shieldBubble.SetActive(false);
+
             PlayerController pc = root.AddComponent<PlayerController>();
             pc.SetupReferences(sr, dirPivot.transform, hpFillPivot.transform, 100f, 5.2f, 2.4f);
+            pc.SetupShieldVisual(shieldBubble);
 
             root.AddComponent<WeaponManager>();
 
@@ -484,8 +639,16 @@ namespace SurvivorIO.Editor
                 }
 
                 wm.SetupReferences(
-                    new[] { sos.kunai, sos.forcefield, sos.guardian, sos.lightning },
-                    new[] { sos.scroll, sos.energyDrink, sos.exoBracer, sos.energyCube },
+                    new[]
+                    {
+                        sos.kunai, sos.forcefield, sos.guardian, sos.lightning,
+                        sos.soccerBall, sos.brick, sos.boomerang, sos.molotov
+                    },
+                    new[]
+                    {
+                        sos.scroll, sos.energyDrink, sos.exoBracer, sos.energyCube,
+                        sos.sportsShoes, sos.fitnessGuide, sos.hiPowerMagnet, sos.heFuel
+                    },
                     WeaponId.Kunai);
 
                 PrefabUtility.SaveAsPrefabAsset(contents, prefabPath);
@@ -510,11 +673,19 @@ namespace SurvivorIO.Editor
             sos.forcefield = BuildWeaponForcefield();
             sos.guardian = BuildWeaponGuardian(prefabs.guardianBlade);
             sos.lightning = BuildWeaponLightning(prefabs.lightningStrikeVfx);
+            sos.soccerBall = BuildWeaponSoccerBall(prefabs.soccerBallProjectile);
+            sos.brick = BuildWeaponBrick(prefabs.brickProjectile);
+            sos.boomerang = BuildWeaponBoomerang(prefabs.boomerangProjectile);
+            sos.molotov = BuildWeaponMolotov(prefabs.fireZoneEffect);
 
             sos.scroll = BuildPassiveScroll();
             sos.energyDrink = BuildPassiveEnergyDrink();
             sos.exoBracer = BuildPassiveExoBracer();
             sos.energyCube = BuildPassiveEnergyCube();
+            sos.sportsShoes = BuildPassiveSportsShoes();
+            sos.fitnessGuide = BuildPassiveFitnessGuide();
+            sos.hiPowerMagnet = BuildPassiveHiPowerMagnet();
+            sos.heFuel = BuildPassiveHEFuel();
 
             sos.zombie = BuildEnemyData(
                 EnemiesSoDir + "/Enemy_SwarmZombie.asset",
@@ -702,6 +873,161 @@ namespace SurvivorIO.Editor
             return so;
         }
 
+        private static WeaponDataSO BuildWeaponSoccerBall(GameObject projectilePrefab)
+        {
+            WeaponDataSO so = LoadOrCreateAsset<WeaponDataSO>(WeaponsSoDir + "/Weapon_SoccerBall.asset");
+            so.id = WeaponId.SoccerBall;
+            so.displayName = "Soccer Ball";
+            so.evoDisplayName = "Quantum Ball";
+            so.description = "Kicks high-speed soccer balls that ricochet between enemies and screen walls.";
+            so.evoDescription = "Quantum Balls ricochet with plasma bursts and split into mini-spheres!";
+            so.icon = LoadUISprite("icon_wpn_soccer");
+            so.evoIcon = LoadUISprite("icon_wpn_soccer_evo");
+            so.projectileSprite = LoadGameplaySprite("spr_proj_soccer");
+            so.evoProjectileSprite = LoadGameplaySprite("spr_proj_quantumball_evo");
+            so.projectilePrefab = projectilePrefab;
+            so.pairedPassive = PassiveId.SportsShoes;
+            so.levelStats = new[]
+            {
+                new WeaponLevelStats { damage = 24f, cooldown = 2.60f, areaScale = 1.00f, duration = 3.2f, projectileSpeed = 12.5f, projectileCount = 1, knockbackForce = 4.0f, upgradeSummary = "Launches a bouncing soccer ball at foes." },
+                new WeaponLevelStats { damage = 30f, cooldown = 2.45f, areaScale = 1.05f, duration = 3.6f, projectileSpeed = 13.5f, projectileCount = 2, knockbackForce = 4.5f, upgradeSummary = "+1 Soccer Ball with higher bounce damage." },
+                new WeaponLevelStats { damage = 38f, cooldown = 2.25f, areaScale = 1.10f, duration = 4.0f, projectileSpeed = 14.5f, projectileCount = 2, knockbackForce = 5.0f, upgradeSummary = "Faster balls that stay active longer." },
+                new WeaponLevelStats { damage = 46f, cooldown = 2.05f, areaScale = 1.15f, duration = 4.4f, projectileSpeed = 15.5f, projectileCount = 3, knockbackForce = 5.5f, upgradeSummary = "3 rapid ricocheting soccer balls!" },
+                new WeaponLevelStats { damage = 56f, cooldown = 1.85f, areaScale = 1.22f, duration = 4.8f, projectileSpeed = 16.5f, projectileCount = 4, knockbackForce = 6.0f, upgradeSummary = "4 blazing balls tearing through crowds." }
+            };
+            so.evoStats = new WeaponLevelStats
+            {
+                damage = 88f,
+                cooldown = 1.35f,
+                areaScale = 1.35f,
+                duration = 5.6f,
+                projectileSpeed = 19.5f,
+                projectileCount = 5,
+                knockbackForce = 7.5f,
+                upgradeSummary = "EVO: 5 Quantum Balls bursting into neon shockwaves & split spheres!"
+            };
+
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static WeaponDataSO BuildWeaponBrick(GameObject projectilePrefab)
+        {
+            WeaponDataSO so = LoadOrCreateAsset<WeaponDataSO>(WeaponsSoDir + "/Weapon_Brick.asset");
+            so.id = WeaponId.Brick;
+            so.displayName = "Brick";
+            so.evoDisplayName = "1-Ton Iron";
+            so.description = "Hurls heavy bricks upward in an arc that crush enemies as they fall.";
+            so.evoDescription = "Blasts an unstoppable 360-degree ring of piercing 1-Ton Iron weights!";
+            so.icon = LoadUISprite("icon_wpn_brick");
+            so.evoIcon = LoadUISprite("icon_wpn_brick_evo");
+            so.projectileSprite = LoadGameplaySprite("spr_proj_brick");
+            so.evoProjectileSprite = LoadGameplaySprite("spr_proj_ironweight_evo");
+            so.projectilePrefab = projectilePrefab;
+            so.pairedPassive = PassiveId.FitnessGuide;
+            so.levelStats = new[]
+            {
+                new WeaponLevelStats { damage = 32f, cooldown = 2.40f, areaScale = 1.00f, duration = 2.4f, projectileSpeed = 12.0f, projectileCount = 1, pierceCount = 3, knockbackForce = 6.0f, upgradeSummary = "Tosses a heavy brick with high impact." },
+                new WeaponLevelStats { damage = 42f, cooldown = 2.20f, areaScale = 1.08f, duration = 2.5f, projectileSpeed = 12.5f, projectileCount = 2, pierceCount = 4, knockbackForce = 6.5f, upgradeSummary = "+1 Brick lobbed in a wide upward fan." },
+                new WeaponLevelStats { damage = 54f, cooldown = 2.05f, areaScale = 1.15f, duration = 2.6f, projectileSpeed = 13.0f, projectileCount = 3, pierceCount = 5, knockbackForce = 7.0f, upgradeSummary = "3 heavy bricks smash through crowds." },
+                new WeaponLevelStats { damage = 66f, cooldown = 1.85f, areaScale = 1.22f, duration = 2.7f, projectileSpeed = 13.5f, projectileCount = 4, pierceCount = 6, knockbackForce = 7.5f, upgradeSummary = "4 massive bricks with faster volley." },
+                new WeaponLevelStats { damage = 80f, cooldown = 1.65f, areaScale = 1.30f, duration = 2.8f, projectileSpeed = 14.0f, projectileCount = 5, pierceCount = 8, knockbackForce = 8.5f, upgradeSummary = "5 crushing bricks flatten waves." }
+            };
+            so.evoStats = new WeaponLevelStats
+            {
+                damage = 125f,
+                cooldown = 1.40f,
+                areaScale = 1.48f,
+                duration = 2.6f,
+                projectileSpeed = 13.5f,
+                projectileCount = 8,
+                pierceCount = 999,
+                knockbackForce = 10.5f,
+                upgradeSummary = "EVO: 8 piercing 1-Ton Iron weights launched radially 360°!"
+            };
+
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static WeaponDataSO BuildWeaponBoomerang(GameObject projectilePrefab)
+        {
+            WeaponDataSO so = LoadOrCreateAsset<WeaponDataSO>(WeaponsSoDir + "/Weapon_Boomerang.asset");
+            so.id = WeaponId.Boomerang;
+            so.displayName = "Boomerang";
+            so.evoDisplayName = "Magnetic Dart";
+            so.description = "Throws spinning boomerangs that slice enemies and curve back past you.";
+            so.evoDescription = "Deploys counter-rotating Magnetic Darts spiraling endlessly around you!";
+            so.icon = LoadUISprite("icon_wpn_boomerang");
+            so.evoIcon = LoadUISprite("icon_wpn_boomerang_evo");
+            so.projectileSprite = LoadGameplaySprite("spr_proj_boomerang");
+            so.evoProjectileSprite = LoadGameplaySprite("spr_proj_magdart_evo");
+            so.projectilePrefab = projectilePrefab;
+            so.pairedPassive = PassiveId.HiPowerMagnet;
+            so.levelStats = new[]
+            {
+                new WeaponLevelStats { damage = 22f, cooldown = 2.10f, areaScale = 1.00f, duration = 3.0f, projectileSpeed = 13.5f, projectileCount = 1, pierceCount = 99, knockbackForce = 3.5f, upgradeSummary = "Throws a piercing returning boomerang." },
+                new WeaponLevelStats { damage = 29f, cooldown = 1.95f, areaScale = 1.08f, duration = 3.2f, projectileSpeed = 14.5f, projectileCount = 2, pierceCount = 99, knockbackForce = 4.0f, upgradeSummary = "+1 Boomerang with wider sweeping arc." },
+                new WeaponLevelStats { damage = 36f, cooldown = 1.80f, areaScale = 1.15f, duration = 3.4f, projectileSpeed = 15.5f, projectileCount = 2, pierceCount = 99, knockbackForce = 4.5f, upgradeSummary = "Higher blade speed and slicing power." },
+                new WeaponLevelStats { damage = 44f, cooldown = 1.65f, areaScale = 1.24f, duration = 3.6f, projectileSpeed = 16.5f, projectileCount = 3, pierceCount = 99, knockbackForce = 5.0f, upgradeSummary = "3 wide returning boomerangs." },
+                new WeaponLevelStats { damage = 54f, cooldown = 1.50f, areaScale = 1.32f, duration = 3.8f, projectileSpeed = 17.5f, projectileCount = 4, pierceCount = 99, knockbackForce = 5.5f, upgradeSummary = "4 razor boomerangs carve the arena." }
+            };
+            so.evoStats = new WeaponLevelStats
+            {
+                damage = 78f,
+                cooldown = 1.60f,
+                areaScale = 1.42f,
+                duration = 4.4f,
+                projectileSpeed = 16.0f,
+                projectileCount = 4,
+                pierceCount = 999,
+                knockbackForce = 6.0f,
+                upgradeSummary = "EVO: Twin counter-rotating Magnetic Dart spirals!"
+            };
+
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static WeaponDataSO BuildWeaponMolotov(GameObject fireZonePrefab)
+        {
+            WeaponDataSO so = LoadOrCreateAsset<WeaponDataSO>(WeaponsSoDir + "/Weapon_Molotov.asset");
+            so.id = WeaponId.Molotov;
+            so.displayName = "Molotov";
+            so.evoDisplayName = "Fuel Barrel";
+            so.description = "Shatters Molotov bottles around you, leaving searing rings of fire.";
+            so.evoDescription = "Ignites a dense 360° sea of electric-blue Fuel Barrel napalm that burns and slows!";
+            so.icon = LoadUISprite("icon_wpn_molotov");
+            so.evoIcon = LoadUISprite("icon_wpn_molotov_evo");
+            so.projectileSprite = LoadGameplaySprite("spr_vfx_firepuddle");
+            so.evoProjectileSprite = LoadGameplaySprite("spr_vfx_napalm_evo");
+            so.projectilePrefab = fireZonePrefab;
+            so.pairedPassive = PassiveId.HEFuel;
+            so.levelStats = new[]
+            {
+                new WeaponLevelStats { damage = 14f, cooldown = 3.60f, areaScale = 1.00f, duration = 3.6f, projectileCount = 2, knockbackForce = 0.5f, upgradeSummary = "Creates 2 blazing fire zones nearby." },
+                new WeaponLevelStats { damage = 19f, cooldown = 3.35f, areaScale = 1.10f, duration = 3.9f, projectileCount = 3, knockbackForce = 0.6f, upgradeSummary = "+1 Fire puddle & stronger burn ticks." },
+                new WeaponLevelStats { damage = 25f, cooldown = 3.10f, areaScale = 1.20f, duration = 4.2f, projectileCount = 4, knockbackForce = 0.7f, upgradeSummary = "4 larger pools engulf approaching mobs." },
+                new WeaponLevelStats { damage = 31f, cooldown = 2.85f, areaScale = 1.30f, duration = 4.5f, projectileCount = 5, knockbackForce = 0.8f, upgradeSummary = "5 intense flames with faster refresh." },
+                new WeaponLevelStats { damage = 38f, cooldown = 2.60f, areaScale = 1.42f, duration = 4.8f, projectileCount = 6, knockbackForce = 1.0f, upgradeSummary = "6 roaring fire zones scorch the field." }
+            };
+            so.evoStats = new WeaponLevelStats
+            {
+                damage = 62f,
+                cooldown = 2.20f,
+                areaScale = 1.65f,
+                duration = 5.4f,
+                projectileCount = 8,
+                knockbackForce = 1.2f,
+                slowMultiplier = 0.72f,
+                slowDuration = 0.75f,
+                upgradeSummary = "EVO: 8 blue-flame Fuel Barrel napalm zones that burn & slow!"
+            };
+
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
         private static PassiveDataSO BuildPassiveScroll()
         {
             PassiveDataSO so = LoadOrCreateAsset<PassiveDataSO>(PassivesSoDir + "/Passive_Scroll.asset");
@@ -777,6 +1103,86 @@ namespace SurvivorIO.Editor
                 new PassiveLevelStats { primaryValue = 0.24f, secondaryValue = 0f, upgradeSummary = "-24% Weapon Cooldown" },
                 new PassiveLevelStats { primaryValue = 0.32f, secondaryValue = 0f, upgradeSummary = "-32% Weapon Cooldown" },
                 new PassiveLevelStats { primaryValue = 0.40f, secondaryValue = 0f, upgradeSummary = "-40% Weapon Cooldown" }
+            };
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static PassiveDataSO BuildPassiveSportsShoes()
+        {
+            PassiveDataSO so = LoadOrCreateAsset<PassiveDataSO>(PassivesSoDir + "/Passive_SportsShoes.asset");
+            so.id = PassiveId.SportsShoes;
+            so.displayName = "Sports Shoes";
+            so.description = "Increases movement speed. Evolves Soccer Ball at Max Level.";
+            so.icon = LoadUISprite("icon_pas_shoes");
+            so.pairedWeapon = WeaponId.SoccerBall;
+            so.levelStats = new[]
+            {
+                new PassiveLevelStats { primaryValue = 0.10f, secondaryValue = 0f, upgradeSummary = "+10% Move Speed (Synergy: Soccer Ball)" },
+                new PassiveLevelStats { primaryValue = 0.20f, secondaryValue = 0f, upgradeSummary = "+20% Move Speed" },
+                new PassiveLevelStats { primaryValue = 0.30f, secondaryValue = 0f, upgradeSummary = "+30% Move Speed" },
+                new PassiveLevelStats { primaryValue = 0.40f, secondaryValue = 0f, upgradeSummary = "+40% Move Speed" },
+                new PassiveLevelStats { primaryValue = 0.50f, secondaryValue = 0f, upgradeSummary = "+50% Move Speed" }
+            };
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static PassiveDataSO BuildPassiveFitnessGuide()
+        {
+            PassiveDataSO so = LoadOrCreateAsset<PassiveDataSO>(PassivesSoDir + "/Passive_FitnessGuide.asset");
+            so.id = PassiveId.FitnessGuide;
+            so.displayName = "Fitness Guide";
+            so.description = "Greatly increases Max HP %. Evolves Brick at Max Level.";
+            so.icon = LoadUISprite("icon_pas_fitness");
+            so.pairedWeapon = WeaponId.Brick;
+            so.levelStats = new[]
+            {
+                new PassiveLevelStats { primaryValue = 0.20f, secondaryValue = 0f, upgradeSummary = "+20% Max HP (Synergy: Brick)" },
+                new PassiveLevelStats { primaryValue = 0.40f, secondaryValue = 0f, upgradeSummary = "+40% Max HP" },
+                new PassiveLevelStats { primaryValue = 0.60f, secondaryValue = 0f, upgradeSummary = "+60% Max HP" },
+                new PassiveLevelStats { primaryValue = 0.80f, secondaryValue = 0f, upgradeSummary = "+80% Max HP" },
+                new PassiveLevelStats { primaryValue = 1.00f, secondaryValue = 0f, upgradeSummary = "+100% Max HP" }
+            };
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static PassiveDataSO BuildPassiveHiPowerMagnet()
+        {
+            PassiveDataSO so = LoadOrCreateAsset<PassiveDataSO>(PassivesSoDir + "/Passive_HiPowerMagnet.asset");
+            so.id = PassiveId.HiPowerMagnet;
+            so.displayName = "Hi-Power Magnet";
+            so.description = "Expands XP & item magnet pickup range. Evolves Boomerang.";
+            so.icon = LoadUISprite("icon_pas_magnet");
+            so.pairedWeapon = WeaponId.Boomerang;
+            so.levelStats = new[]
+            {
+                new PassiveLevelStats { primaryValue = 0.8f, secondaryValue = 0f, upgradeSummary = "+0.8m Pickup Magnet Range (Synergy: Boomerang)" },
+                new PassiveLevelStats { primaryValue = 1.6f, secondaryValue = 0f, upgradeSummary = "+1.6m Pickup Magnet Range" },
+                new PassiveLevelStats { primaryValue = 2.4f, secondaryValue = 0f, upgradeSummary = "+2.4m Pickup Magnet Range" },
+                new PassiveLevelStats { primaryValue = 3.2f, secondaryValue = 0f, upgradeSummary = "+3.2m Pickup Magnet Range" },
+                new PassiveLevelStats { primaryValue = 4.0f, secondaryValue = 0f, upgradeSummary = "+4.0m Pickup Magnet Range" }
+            };
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static PassiveDataSO BuildPassiveHEFuel()
+        {
+            PassiveDataSO so = LoadOrCreateAsset<PassiveDataSO>(PassivesSoDir + "/Passive_HEFuel.asset");
+            so.id = PassiveId.HEFuel;
+            so.displayName = "HE Fuel";
+            so.description = "Boosts all weapon attack area & projectile speed. Evolves Molotov.";
+            so.icon = LoadUISprite("icon_pas_hefuel");
+            so.pairedWeapon = WeaponId.Molotov;
+            so.levelStats = new[]
+            {
+                new PassiveLevelStats { primaryValue = 0.10f, secondaryValue = 0.06f, upgradeSummary = "+10% Area, +6% Proj Speed (Synergy: Molotov)" },
+                new PassiveLevelStats { primaryValue = 0.20f, secondaryValue = 0.12f, upgradeSummary = "+20% Area, +12% Proj Speed" },
+                new PassiveLevelStats { primaryValue = 0.30f, secondaryValue = 0.18f, upgradeSummary = "+30% Area, +18% Proj Speed" },
+                new PassiveLevelStats { primaryValue = 0.40f, secondaryValue = 0.24f, upgradeSummary = "+40% Area, +24% Proj Speed" },
+                new PassiveLevelStats { primaryValue = 0.50f, secondaryValue = 0.30f, upgradeSummary = "+50% Area, +30% Proj Speed" }
             };
             EditorUtility.SetDirty(so);
             return so;
@@ -1065,18 +1471,28 @@ namespace SurvivorIO.Editor
                 new PoolPrewarmEntry { prefab = prefabs.enemyBrute, initialSize = 60, maxSize = 200 },
                 new PoolPrewarmEntry { prefab = prefabs.enemyMiniElite, initialSize = 20, maxSize = 64 },
                 new PoolPrewarmEntry { prefab = prefabs.enemyBoss, initialSize = 2, maxSize = 4 },
-                // Projectiles & VFX: 216 prewarmed (>= 200)
+                // Projectiles & VFX: 300+ prewarmed
                 new PoolPrewarmEntry { prefab = prefabs.kunaiProjectile, initialSize = 160, maxSize = 320 },
                 new PoolPrewarmEntry { prefab = prefabs.guardianBlade, initialSize = 16, maxSize = 32 },
                 new PoolPrewarmEntry { prefab = prefabs.lightningStrikeVfx, initialSize = 40, maxSize = 96 },
+                new PoolPrewarmEntry { prefab = prefabs.soccerBallProjectile, initialSize = 24, maxSize = 64 },
+                new PoolPrewarmEntry { prefab = prefabs.brickProjectile, initialSize = 24, maxSize = 64 },
+                new PoolPrewarmEntry { prefab = prefabs.boomerangProjectile, initialSize = 24, maxSize = 64 },
+                new PoolPrewarmEntry { prefab = prefabs.fireZoneEffect, initialSize = 20, maxSize = 48 },
+                new PoolPrewarmEntry { prefab = prefabs.petProjectile, initialSize = 16, maxSize = 48 },
                 // XP Gems: 320 prewarmed (>= 300)
                 new PoolPrewarmEntry { prefab = prefabs.xpGemSmall, initialSize = 200, maxSize = 400 },
                 new PoolPrewarmEntry { prefab = prefabs.xpGemMedium, initialSize = 80, maxSize = 200 },
                 new PoolPrewarmEntry { prefab = prefabs.xpGemLarge, initialSize = 40, maxSize = 100 },
-                // Pickups: 32 prewarmed (>= 30)
+                // Pickups & Crates: 62 prewarmed
                 new PoolPrewarmEntry { prefab = prefabs.pickupMeat, initialSize = 12, maxSize = 32 },
                 new PoolPrewarmEntry { prefab = prefabs.pickupMagnet, initialSize = 10, maxSize = 24 },
-                new PoolPrewarmEntry { prefab = prefabs.pickupBomb, initialSize = 10, maxSize = 24 }
+                new PoolPrewarmEntry { prefab = prefabs.pickupBomb, initialSize = 10, maxSize = 24 },
+                new PoolPrewarmEntry { prefab = prefabs.pickupLuckyChest, initialSize = 6, maxSize = 16 },
+                new PoolPrewarmEntry { prefab = prefabs.pickupOverdrive, initialSize = 6, maxSize = 16 },
+                new PoolPrewarmEntry { prefab = prefabs.pickupShield, initialSize = 6, maxSize = 16 },
+                new PoolPrewarmEntry { prefab = prefabs.pickupGoldPouch, initialSize = 8, maxSize = 24 },
+                new PoolPrewarmEntry { prefab = prefabs.supplyCrate, initialSize = 8, maxSize = 16 }
             };
             poolManager.SetupReferences(
                 cam,
@@ -1087,6 +1503,12 @@ namespace SurvivorIO.Editor
                 prefabs.pickupMagnet,
                 prefabs.pickupBomb,
                 prewarmEntries);
+            poolManager.SetupExpansionPickups(
+                prefabs.pickupLuckyChest,
+                prefabs.pickupOverdrive,
+                prefabs.pickupShield,
+                prefabs.pickupGoldPouch,
+                prefabs.supplyCrate);
 
             WaveDirector waveDirector = managersGo.AddComponent<WaveDirector>();
             waveDirector.SetupReferences(sos.waveConfig, poolManager, cam, arenaRoot);
@@ -1095,8 +1517,16 @@ namespace SurvivorIO.Editor
             DamageNumberManager dmgManager = managersGo.AddComponent<DamageNumberManager>();
             dmgManager.SetupReferences(prefabs.floatingDamageNumber.GetComponent<FloatingDamageNumber>());
 
-            // 8. UI Canvas Hierarchy
-            BuildUICanvas();
+            // 8. UI Canvas Hierarchy (returns full-screen non-raycast ScreenFlashOverlay for CombatJuiceManager)
+            Image screenFlashOverlay = BuildUICanvas();
+
+            CombatJuiceManager juiceManager = managersGo.AddComponent<CombatJuiceManager>();
+            juiceManager.SetupReferences(
+                prefabs.pooledBurstParticle.GetComponent<PooledBurstParticle>(),
+                screenFlashOverlay,
+                cam);
+
+            managersGo.AddComponent<ProceduralAudioManager>();
 
             // 9. EventSystem (New Input System ONLY)
             GameObject eventSystemGo = new GameObject("EventSystem");
@@ -1179,7 +1609,7 @@ namespace SurvivorIO.Editor
         // UI HIERARCHY BUILDER (1080x1920 Portrait)
         // =====================================================================
 
-        private static void BuildUICanvas()
+        private static Image BuildUICanvas()
         {
             Sprite panel9Slice = LoadUISprite("ui_panel_9slice");
             Sprite cardNormal = LoadUISprite("ui_card_normal");
@@ -1252,6 +1682,15 @@ namespace SurvivorIO.Editor
 
             // 5. EndScreenRoot (starts inactive)
             BuildEndScreen(safeRoot, endScreenController, sessionController, panel9Slice, barFill);
+
+            // 6. Full-screen non-raycast ScreenFlashOverlay for CombatJuiceManager
+            RectTransform flashRt = CreateRect("ScreenFlashOverlay", canvasGo.transform);
+            StretchFull(flashRt);
+            Image flashImg = flashRt.gameObject.AddComponent<Image>();
+            flashImg.color = new Color(1f, 1f, 1f, 0f);
+            flashImg.raycastTarget = false;
+            flashImg.enabled = false;
+            return flashImg;
         }
 
         private static void BuildJoystickUI(RectTransform safeRoot, Sprite outerSprite, Sprite knobSprite)
@@ -1427,12 +1866,42 @@ namespace SurvivorIO.Editor
             pauseIconImg.preserveAspect = true;
             pauseIconImg.raycastTarget = false;
 
-            // --- Player HP Bar (centered below top info row, 360x20) ---
+            // --- Buff Status Text (top-center below timer, above Player HP bar) ---
+            TMP_Text buffStatusText = CreateTMP("BuffStatusText", topHud, "", 22f, FontStyles.Bold, new Color(0.55f, 0.94f, 1f, 1f), TextAlignmentOptions.Center);
+            buffStatusText.rectTransform.anchorMin = new Vector2(0.5f, 1f);
+            buffStatusText.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            buffStatusText.rectTransform.pivot = new Vector2(0.5f, 1f);
+            buffStatusText.rectTransform.anchoredPosition = new Vector2(0f, -124f);
+            buffStatusText.rectTransform.sizeDelta = new Vector2(440f, 30f);
+            AddOutlineShadow(buffStatusText.gameObject);
+            buffStatusText.gameObject.SetActive(false);
+
+            // --- Run Gold Text (left under kill counter, above LoadoutTrays) ---
+            TMP_Text runGoldText = CreateTMP("RunGoldText", topHud, "+0g", 24f, FontStyles.Bold, new Color(1f, 0.86f, 0.26f, 1f), TextAlignmentOptions.MidlineLeft);
+            runGoldText.rectTransform.anchorMin = new Vector2(0f, 1f);
+            runGoldText.rectTransform.anchorMax = new Vector2(0f, 1f);
+            runGoldText.rectTransform.pivot = new Vector2(0f, 1f);
+            runGoldText.rectTransform.anchoredPosition = new Vector2(28f, -126f);
+            runGoldText.rectTransform.sizeDelta = new Vector2(210f, 32f);
+            AddOutlineShadow(runGoldText.gameObject);
+            runGoldText.gameObject.SetActive(false);
+
+            // --- Combo Counter Text (right side under pause button) ---
+            TMP_Text comboText = CreateTMP("ComboText", topHud, "", 32f, FontStyles.Bold, new Color(1f, 0.80f, 0.22f, 1f), TextAlignmentOptions.MidlineRight);
+            comboText.rectTransform.anchorMin = new Vector2(1f, 1f);
+            comboText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            comboText.rectTransform.pivot = new Vector2(1f, 1f);
+            comboText.rectTransform.anchoredPosition = new Vector2(-24f, -134f);
+            comboText.rectTransform.sizeDelta = new Vector2(300f, 52f);
+            AddOutlineShadow(comboText.gameObject);
+            comboText.gameObject.SetActive(false);
+
+            // --- Player HP Bar (centered below buff status row, 360x20) ---
             RectTransform hpBarRoot = CreateRect("PlayerHPBar", topHud);
             hpBarRoot.anchorMin = new Vector2(0.5f, 1f);
             hpBarRoot.anchorMax = new Vector2(0.5f, 1f);
             hpBarRoot.pivot = new Vector2(0.5f, 1f);
-            hpBarRoot.anchoredPosition = new Vector2(0f, -134f);
+            hpBarRoot.anchoredPosition = new Vector2(0f, -156f);
             hpBarRoot.sizeDelta = new Vector2(360f, 20f);
 
             Image hpBgImg = hpBarRoot.gameObject.AddComponent<Image>();
@@ -1457,7 +1926,7 @@ namespace SurvivorIO.Editor
             traysRoot.anchorMin = new Vector2(0f, 1f);
             traysRoot.anchorMax = new Vector2(0f, 1f);
             traysRoot.pivot = new Vector2(0f, 1f);
-            traysRoot.anchoredPosition = new Vector2(22f, -166f);
+            traysRoot.anchoredPosition = new Vector2(22f, -186f);
             traysRoot.sizeDelta = new Vector2(480f, 146f);
 
             LoadoutSlotUI[] activeSlots = CreateLoadoutRow("ActiveWeaponRow", traysRoot, 0f, 68f, 10f, 6, slotFrame, starFilled);
@@ -1468,7 +1937,7 @@ namespace SurvivorIO.Editor
             bossRoot.anchorMin = new Vector2(0.5f, 1f);
             bossRoot.anchorMax = new Vector2(0.5f, 1f);
             bossRoot.pivot = new Vector2(0.5f, 1f);
-            bossRoot.anchoredPosition = new Vector2(0f, -326f);
+            bossRoot.anchoredPosition = new Vector2(0f, -346f);
             bossRoot.sizeDelta = new Vector2(760f, 64f);
 
             TMP_Text bossNameText = CreateTMP("BossNameText", bossRoot, "DREAD MECH OVERLORD", 24f, FontStyles.Bold, new Color(1f, 0.85f, 0.35f, 1f), TextAlignmentOptions.Center);
@@ -1510,7 +1979,7 @@ namespace SurvivorIO.Editor
             announceRoot.anchorMin = new Vector2(0.5f, 1f);
             announceRoot.anchorMax = new Vector2(0.5f, 1f);
             announceRoot.pivot = new Vector2(0.5f, 0.5f);
-            announceRoot.anchoredPosition = new Vector2(0f, -320f);
+            announceRoot.anchoredPosition = new Vector2(0f, -350f);
             announceRoot.sizeDelta = new Vector2(780f, 84f);
 
             Image announceBg = announceRoot.gameObject.AddComponent<Image>();
@@ -1548,6 +2017,7 @@ namespace SurvivorIO.Editor
                 passiveSlots,
                 pauseButton,
                 sessionController);
+            hud.SetupPolishReferences(comboText, runGoldText, buffStatusText);
         }
 
         private static LoadoutSlotUI[] CreateLoadoutRow(

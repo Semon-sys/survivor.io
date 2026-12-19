@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f936ee5f2b1ad9940b285201233d55b6, type: 3}
+  m_Name: Chest_PetSupplies
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.ChestConfigSO
+  chestType: 3
+  displayName: Pet Supplies
+  subtitle: Adopt battle companions + Pet Cookies! 1x Free Daily Ad & 10-pull Excellent pity.
+  icon: {fileID: 21300000, guid: dcc3e3874edf0664eac46498ce295876, type: 3}
+  keyCurrency: 12
+  gemCostSingle: 250
+  gemCostTen: 2280
+  allowDailyFreeAd: 1
+  excellentPityInterval: 10
+  sGradePityInterval: 0
+  rarityWeights:
+  - rarity: 0
+    weight: 50
+  - rarity: 1
+    weight: 28
+  - rarity: 2
+    weight: 14
+  - rarity: 3
+    weight: 8
+  sGradePoolItemIds: []

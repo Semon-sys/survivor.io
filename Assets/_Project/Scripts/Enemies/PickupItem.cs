@@ -1,4 +1,5 @@
 using SurvivorIO.Core;
+using SurvivorIO.Player;
 using SurvivorIO.Pooling;
 using UnityEngine;
 
@@ -6,6 +7,12 @@ namespace SurvivorIO.Enemies
 {
     public class PickupItem : MonoBehaviour, IPoolable
     {
+        private const int LuckyChestBonusGold = 100;
+        private const int GoldPouchBonusGold = 200;
+        private const float OverdriveDurationSeconds = 8f;
+        private const int EnergyShieldChargesGranted = 2;
+        private static readonly Color LuckyChestFlashColor = new Color(1f, 0.85f, 0.2f, 0.3f);
+
         [Header("Configuration")]
         [SerializeField] private PickupKind kind = PickupKind.HealMeat;
         [SerializeField] private SpriteRenderer spriteRenderer;
@@ -112,14 +119,66 @@ namespace SurvivorIO.Enemies
                         healInt,
                         false,
                         true);
+                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.PowerupPickup);
                     break;
 
                 case PickupKind.ScreenMagnet:
                     world?.TriggerScreenWideMagnet();
+                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.PowerupPickup);
                     break;
 
                 case PickupKind.ScreenBomb:
-                    world?.TriggerScreenClearBomb(screenBombDamage);
+                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.BombExplosion);
+                    if (world != null)
+                    {
+                        world.TriggerScreenClearBomb(screenBombDamage);
+                    }
+                    else
+                    {
+                        GameEvents.RaiseScreenFlashRequested(Color.white, 0.25f);
+                        GameEvents.RaiseCameraShakeRequested(0.45f, 0.3f);
+                    }
+                    break;
+
+                case PickupKind.LuckyChest:
+                    UpgradeOption opt = default;
+                    bool granted = GameServices.UpgradeProvider != null
+                        && GameServices.UpgradeProvider.GrantInstantRandomUpgrade(out opt);
+                    world?.AddRunBonusGold(LuckyChestBonusGold);
+                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.LuckyChest);
+                    GameEvents.RaiseScreenFlashRequested(LuckyChestFlashColor, 0.22f);
+                    GameEvents.RaiseWaveAnnouncement(
+                        granted && !string.IsNullOrEmpty(opt.title)
+                            ? "LUCKY CHEST: " + opt.title + " +100g!"
+                            : "LUCKY CHEST: +100 GOLD!");
+                    break;
+
+                case PickupKind.OverdrivePill:
+                    if (player is PlayerController overdrivePlayer)
+                    {
+                        overdrivePlayer.ActivateOverdrive(OverdriveDurationSeconds);
+                    }
+                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.PowerupPickup);
+                    GameEvents.RaiseWaveAnnouncement("FRENZY OVERDRIVE!");
+                    break;
+
+                case PickupKind.EnergyShield:
+                    if (player is PlayerController shieldPlayer)
+                    {
+                        shieldPlayer.AddShieldCharges(EnergyShieldChargesGranted);
+                    }
+                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.PowerupPickup);
+                    GameEvents.RaiseWaveAnnouncement("AEGIS SHIELD ACTIVATED!");
+                    break;
+
+                case PickupKind.GoldPouch:
+                    world?.AddRunBonusGold(GoldPouchBonusGold);
+                    world?.SpawnDamageNumber(
+                        new Vector2(player.Position.x, player.Position.y + 0.55f),
+                        GoldPouchBonusGold,
+                        true,
+                        false);
+                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.PowerupPickup);
                     break;
             }
 

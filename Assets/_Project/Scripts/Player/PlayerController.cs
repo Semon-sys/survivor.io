@@ -1,5 +1,6 @@
 using UnityEngine;
 using SurvivorIO.Core;
+using SurvivorIO.Enemies;
 
 namespace SurvivorIO.Player
 {
@@ -14,6 +15,9 @@ namespace SurvivorIO.Player
     public sealed class PlayerController : MonoBehaviour, IDamageable, IPlayerContext
     {
         private const int PickupBufferSize = 32;
+        private const int ShieldKnockbackBufferSize = 16;
+        private const int MaxShieldCharges = 3;
+        private static readonly Color OverdriveTintColor = new Color(1f, 0.85f, 0.3f, 1f);
 
         [Header("Base Stats")]
         [SerializeField] private float baseMaxHp = 100f;
@@ -38,15 +42,27 @@ namespace SurvivorIO.Player
         [SerializeField] private float indicatorTurnSpeed = 720f;
         [SerializeField] private float indicatorAngleOffset;
         [SerializeField] private Transform hpFillBar;
+        [SerializeField] private GameObject shieldVisualRoot;
+
+        [Header("Buffs & Shield Tuning")]
+        [SerializeField] private float shieldBreakInvulnerabilityDuration = 0.5f;
+        [SerializeField] private float shieldKnockbackRadius = 4.0f;
+        [SerializeField] private float shieldKnockbackForce = 12.0f;
 
         private Transform cachedTransform;
         private Rigidbody2D rb;
         private CircleCollider2D bodyCollider;
 
         private PlayerStatModifiers statModifiers = PlayerStatModifiers.Default;
+        private PlayerStatModifiers effectiveStatModifiers = PlayerStatModifiers.Default;
         private float maxHp;
         private float currentHp;
         private bool isAlive = true;
+
+        private float overdriveTimer;
+        private float overdrivePulsePhase;
+        private int lastReportedOverdriveSecond = -1;
+        private int shieldCharges;
 
         private int currentLevel = 1;
         private int currentXp;
@@ -70,7 +86,9 @@ namespace SurvivorIO.Player
 
         private int magnetFrameCounter;
         private ContactFilter2D pickupFilter;
+        private ContactFilter2D enemyFilter;
         private readonly Collider2D[] pickupResultsBuffer = new Collider2D[PickupBufferSize];
+        private readonly Collider2D[] shieldKnockbackBuffer = new Collider2D[ShieldKnockbackBufferSize];
 
         private Vector3 hpBarBaseScale = Vector3.one;
         private bool hasCachedHpBarScale;
@@ -88,13 +106,16 @@ namespace SurvivorIO.Player
         public float CurrentHp => currentHp;
         public float MaxHp => maxHp;
         public int CurrentLevel => currentLevel;
-        public float MagnetRadius => Mathf.Max(0.25f, baseMagnetRadius + statModifiers.magnetRadiusBonus);
-        public PlayerStatModifiers StatModifiers => statModifiers;
+        public float MagnetRadius => Mathf.Max(0.25f, baseMagnetRadius + effectiveStatModifiers.magnetRadiusBonus);
+        public PlayerStatModifiers StatModifiers => effectiveStatModifiers;
 
         // Read-only helpers for HUD/tests
         public int CurrentXp => currentXp;
         public int XpToNextLevel => xpToNext;
         public bool IsBossArenaActive => bossArenaActive;
+        public int ShieldCharges => shieldCharges;
+        public bool IsOverdriveActive => overdriveTimer > 0f;
+        public float OverdriveRemaining => overdriveTimer;
 
         private void Awake()
         {
@@ -121,7 +142,14 @@ namespace SurvivorIO.Player
             CacheHpBarScale();
 
             statModifiers = PlayerStatModifiers.Default;
-            maxHp = Mathf.Max(1f, baseMaxHp + statModifiers.maxHpBonus);
+            overdriveTimer = 0f;
+            overdrivePulsePhase = 0f;
+            lastReportedOverdriveSecond = -1;
+            shieldCharges = 0;
+            RebuildEffectiveStatModifiers();
+            UpdateShieldVisual();
+
+            maxHp = ComputeMaxHp();
             currentHp = maxHp;
             isAlive = true;
 
@@ -137,14 +165,23 @@ namespace SurvivorIO.Player
                 useTriggers = true
             };
 
+            enemyFilter = new ContactFilter2D
+            {
+                useLayerMask = true,
+                layerMask = GameLayers.EnemyMask,
+                useTriggers = true
+            };
+
             GameServices.Player = this;
         }
 
         private void Start()
         {
             UpdateWorldHpBar();
+            UpdateShieldVisual();
             GameEvents.RaisePlayerHPChanged(currentHp, maxHp);
             GameEvents.RaisePlayerXPChanged(currentXp, xpToNext, currentLevel);
+            GameEvents.RaiseBuffStateChanged(overdriveTimer > 0f, overdriveTimer, shieldCharges);
         }
 
         private void OnDestroy()
@@ -183,13 +220,14 @@ namespace SurvivorIO.Player
                 if (hitFlashTimer <= 0f)
                 {
                     hitFlashTimer = 0f;
-                    if (bodySpriteRenderer != null)
+                    if (bodySpriteRenderer != null && overdriveTimer <= 0f)
                     {
                         bodySpriteRenderer.color = baseSpriteColor;
                     }
                 }
             }
 
+            TickOverdrive(dt);
             UpdateDirectionalIndicator(dt);
             TickPassiveRegen(dt);
         }
@@ -240,7 +278,7 @@ namespace SurvivorIO.Player
                 knockbackVelocity = Vector2.zero;
             }
 
-            float effectiveSpeed = baseMoveSpeed * Mathf.Max(0.1f, statModifiers.moveSpeedMultiplier) * currentSlowMultiplier;
+            float effectiveSpeed = baseMoveSpeed * Mathf.Max(0.1f, effectiveStatModifiers.moveSpeedMultiplier) * currentSlowMultiplier;
             Vector2 velocity = moveInput * effectiveSpeed + knockbackVelocity;
 
             if (bossArenaActive)
@@ -262,6 +300,21 @@ namespace SurvivorIO.Player
         {
             if (!isAlive || amount <= 0f || invulnerabilityTimer > 0f)
             {
+                return;
+            }
+
+            if (shieldCharges > 0)
+            {
+                shieldCharges--;
+                UpdateShieldVisual();
+                invulnerabilityTimer = shieldBreakInvulnerabilityDuration;
+
+                TriggerShieldKnockbackBurst();
+
+                GameEvents.RaiseCombatSfxRequested(CombatSfxId.ShieldBreak);
+                GameEvents.RaiseCameraShakeRequested(0.25f, 0.2f);
+                GameEvents.RaiseBurstVfxRequested(WorldPosition, Color.cyan, 10, 1.3f);
+                GameEvents.RaiseBuffStateChanged(overdriveTimer > 0f, overdriveTimer, shieldCharges);
                 return;
             }
 
@@ -379,8 +432,9 @@ namespace SurvivorIO.Player
         {
             float oldMaxHp = maxHp;
             statModifiers = modifiers;
+            RebuildEffectiveStatModifiers();
 
-            maxHp = Mathf.Max(1f, baseMaxHp + statModifiers.maxHpBonus);
+            maxHp = ComputeMaxHp();
             if (isAlive && maxHp > oldMaxHp)
             {
                 currentHp += maxHp - oldMaxHp;
@@ -392,6 +446,55 @@ namespace SurvivorIO.Player
             {
                 UpdateWorldHpBar();
                 GameEvents.RaisePlayerHPChanged(currentHp, maxHp);
+            }
+        }
+
+        public void ActivateOverdrive(float durationSeconds = 8f)
+        {
+            if (!isAlive || durationSeconds <= 0f)
+            {
+                return;
+            }
+
+            overdriveTimer = Mathf.Max(overdriveTimer, durationSeconds);
+            RebuildEffectiveStatModifiers();
+            lastReportedOverdriveSecond = Mathf.CeilToInt(overdriveTimer);
+            GameEvents.RaiseBuffStateChanged(true, overdriveTimer, shieldCharges);
+        }
+
+        public void AddShieldCharges(int charges = 2)
+        {
+            if (!isAlive || charges <= 0)
+            {
+                return;
+            }
+
+            shieldCharges = Mathf.Clamp(shieldCharges + charges, 0, MaxShieldCharges);
+            UpdateShieldVisual();
+            GameEvents.RaiseBuffStateChanged(overdriveTimer > 0f, overdriveTimer, shieldCharges);
+        }
+
+        public void SetupShieldVisual(GameObject visual)
+        {
+            shieldVisualRoot = visual;
+            UpdateShieldVisual();
+        }
+
+        public void SetHeroSprite(Sprite heroSprite)
+        {
+            if (heroSprite == null)
+            {
+                return;
+            }
+
+            if (bodySpriteRenderer == null)
+            {
+                bodySpriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            }
+
+            if (bodySpriteRenderer != null)
+            {
+                bodySpriteRenderer.sprite = heroSprite;
             }
         }
 
@@ -428,9 +531,101 @@ namespace SurvivorIO.Player
             baseMoveSpeed = Mathf.Max(0.5f, moveSpeed);
             baseMagnetRadius = Mathf.Max(0.25f, magnetRadius);
 
-            maxHp = Mathf.Max(1f, baseMaxHp + statModifiers.maxHpBonus);
+            maxHp = ComputeMaxHp();
             currentHp = Mathf.Clamp(currentHp <= 0f && isAlive ? maxHp : currentHp, 0f, maxHp);
             UpdateWorldHpBar();
+        }
+
+        private float ComputeMaxHp()
+        {
+            return Mathf.Max(1f, (baseMaxHp + statModifiers.maxHpBonus) * (1f + Mathf.Max(0f, statModifiers.maxHpPercentBonus)));
+        }
+
+        private void RebuildEffectiveStatModifiers()
+        {
+            effectiveStatModifiers = statModifiers;
+            if (overdriveTimer > 0f)
+            {
+                float baseCooldownMult = effectiveStatModifiers.cooldownMultiplier > 0f
+                    ? effectiveStatModifiers.cooldownMultiplier
+                    : 1f;
+                float baseMoveMult = effectiveStatModifiers.moveSpeedMultiplier > 0f
+                    ? effectiveStatModifiers.moveSpeedMultiplier
+                    : 1f;
+
+                effectiveStatModifiers.cooldownMultiplier = Mathf.Clamp(baseCooldownMult * 0.65f, 0.2f, 5f);
+                effectiveStatModifiers.moveSpeedMultiplier = Mathf.Clamp(baseMoveMult * 1.35f, 0.25f, 3.5f);
+            }
+        }
+
+        private void TickOverdrive(float dt)
+        {
+            if (overdriveTimer <= 0f)
+            {
+                return;
+            }
+
+            overdriveTimer -= dt;
+            if (overdriveTimer <= 0f)
+            {
+                overdriveTimer = 0f;
+                overdrivePulsePhase = 0f;
+                lastReportedOverdriveSecond = -1;
+                RebuildEffectiveStatModifiers();
+
+                if (hitFlashTimer <= 0f && bodySpriteRenderer != null)
+                {
+                    bodySpriteRenderer.color = baseSpriteColor;
+                }
+
+                GameEvents.RaiseBuffStateChanged(false, 0f, shieldCharges);
+                return;
+            }
+
+            if (hitFlashTimer <= 0f && bodySpriteRenderer != null)
+            {
+                overdrivePulsePhase += dt * 10f;
+                float pulse = 0.5f + 0.5f * Mathf.Sin(overdrivePulsePhase);
+                bodySpriteRenderer.color = Color.Lerp(baseSpriteColor, OverdriveTintColor, 0.25f + 0.35f * pulse);
+            }
+
+            int currentCeilSecond = Mathf.CeilToInt(overdriveTimer);
+            if (currentCeilSecond != lastReportedOverdriveSecond)
+            {
+                lastReportedOverdriveSecond = currentCeilSecond;
+                GameEvents.RaiseBuffStateChanged(true, overdriveTimer, shieldCharges);
+            }
+        }
+
+        private void UpdateShieldVisual()
+        {
+            if (shieldVisualRoot != null)
+            {
+                shieldVisualRoot.SetActive(isAlive && shieldCharges > 0);
+            }
+        }
+
+        private void TriggerShieldKnockbackBurst()
+        {
+            Vector2 playerPos = WorldPosition;
+            int count = Physics2D.OverlapCircle(playerPos, shieldKnockbackRadius, enemyFilter, shieldKnockbackBuffer);
+            for (int i = 0; i < count; i++)
+            {
+                Collider2D col = shieldKnockbackBuffer[i];
+                shieldKnockbackBuffer[i] = null;
+
+                if (col == null)
+                {
+                    continue;
+                }
+
+                if (col.TryGetComponent<EnemyController>(out EnemyController enemy) && enemy.IsAlive)
+                {
+                    Vector2 delta = enemy.WorldPosition - playerPos;
+                    Vector2 pushDir = delta.sqrMagnitude > 0.0001f ? delta.normalized : Vector2.right;
+                    enemy.ApplyKnockback(pushDir * shieldKnockbackForce);
+                }
+            }
         }
 
         public static int ComputeXpToNext(int level)
@@ -544,6 +739,11 @@ namespace SurvivorIO.Player
         private void HandleDeath()
         {
             isAlive = false;
+            overdriveTimer = 0f;
+            lastReportedOverdriveSecond = -1;
+            shieldCharges = 0;
+            RebuildEffectiveStatModifiers();
+            UpdateShieldVisual();
             knockbackVelocity = Vector2.zero;
             if (rb != null)
             {
@@ -555,6 +755,7 @@ namespace SurvivorIO.Player
                 bodySpriteRenderer.color = baseSpriteColor;
             }
 
+            GameEvents.RaiseBuffStateChanged(false, 0f, 0);
             GameEvents.RaisePlayerDied();
         }
 

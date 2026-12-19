@@ -241,6 +241,7 @@ namespace SurvivorIO.Meta.Services
                 data.energyPatrol.quickPatrolAdUsedToday = 0;
 
                 data.shop.freeArmyAdUsedToday = false;
+                data.shop.freePetAdUsedToday = false;
                 data.shop.dailyShopRefreshedByAdToday = false;
                 data.shop.adWatchCountsToday.Clear();
                 data.shop.dailyOffers.Clear();

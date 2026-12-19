@@ -39,6 +39,21 @@ namespace SurvivorIO.Weapons
         private readonly List<UpgradeOption> evoCandidates = new List<UpgradeOption>(8);
         private readonly List<UpgradeOption> normalCandidates = new List<UpgradeOption>(24);
         private readonly List<float> normalWeights = new List<float>(24);
+        private readonly List<UpgradeOption> instantUpgradeScratch = new List<UpgradeOption>(3);
+
+        public bool GrantInstantRandomUpgrade(out UpgradeOption grantedOption)
+        {
+            grantedOption = default;
+            int rolled = RollUpgradeOptions(instantUpgradeScratch, 1);
+            if (rolled <= 0)
+            {
+                return false;
+            }
+            grantedOption = instantUpgradeScratch[0];
+            ApplyUpgrade(in grantedOption);
+            GameEvents.RaiseUpgradeChosen(grantedOption);
+            return true;
+        }
 
         private IPlayerContext player;
         private ICombatWorld world;
@@ -254,6 +269,8 @@ namespace SurvivorIO.Weapons
                     if (idx >= 0)
                     {
                         UpgradeWeaponSlot(idx, EvoLevel, true);
+                        GameEvents.RaiseCombatSfxRequested(CombatSfxId.EvoUnlock);
+                        GameEvents.RaiseScreenFlashRequested(new Color(1f, 0.85f, 0.25f, 0.35f), 0.25f);
                     }
                     break;
                 }
@@ -587,6 +604,7 @@ namespace SurvivorIO.Weapons
             if (mods.areaMultiplier <= 0f) mods.areaMultiplier = 1f;
             if (mods.durationMultiplier <= 0f) mods.durationMultiplier = 1f;
             if (mods.xpGainMultiplier <= 0f) mods.xpGainMultiplier = 1f;
+            if (mods.projectileSpeedMultiplier <= 0f) mods.projectileSpeedMultiplier = 1f;
 
             for (int i = 0; i < passiveSlots.Count; i++)
             {
@@ -616,6 +634,23 @@ namespace SurvivorIO.Weapons
                     case PassiveId.EnergyCube:
                         mods.cooldownMultiplier -= stats.primaryValue;
                         break;
+
+                    case PassiveId.SportsShoes:
+                        mods.moveSpeedMultiplier += stats.primaryValue;
+                        break;
+
+                    case PassiveId.FitnessGuide:
+                        mods.maxHpPercentBonus += stats.primaryValue;
+                        break;
+
+                    case PassiveId.HiPowerMagnet:
+                        mods.magnetRadiusBonus += stats.primaryValue;
+                        break;
+
+                    case PassiveId.HEFuel:
+                        mods.areaMultiplier += stats.primaryValue;
+                        mods.projectileSpeedMultiplier += stats.secondaryValue;
+                        break;
                 }
             }
 
@@ -625,6 +660,9 @@ namespace SurvivorIO.Weapons
             mods.areaMultiplier = Mathf.Max(0.25f, mods.areaMultiplier);
             mods.damageMultiplier = Mathf.Max(0.1f, mods.damageMultiplier);
             mods.moveSpeedMultiplier = Mathf.Max(0.25f, mods.moveSpeedMultiplier);
+            mods.projectileSpeedMultiplier = Mathf.Max(0.25f, mods.projectileSpeedMultiplier);
+            mods.maxHpPercentBonus = Mathf.Max(0f, mods.maxHpPercentBonus);
+            mods.magnetRadiusBonus = Mathf.Max(0f, mods.magnetRadiusBonus);
 
             player?.ApplyStatModifiers(in mods);
         }
@@ -641,6 +679,14 @@ namespace SurvivorIO.Weapons
                     return new GuardianWeapon();
                 case WeaponId.LightningEmitter:
                     return new LightningEmitterWeapon();
+                case WeaponId.SoccerBall:
+                    return new SoccerBallWeapon();
+                case WeaponId.Brick:
+                    return new BrickWeapon();
+                case WeaponId.Boomerang:
+                    return new BoomerangWeapon();
+                case WeaponId.Molotov:
+                    return new MolotovWeapon();
                 default:
                     return null;
             }

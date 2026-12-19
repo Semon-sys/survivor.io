@@ -71,7 +71,8 @@ namespace SurvivorIO.Weapons
             }
 
             PlayerStatModifiers mods = player.StatModifiers;
-            int boltCount = Mathf.Clamp(Mathf.Max(1, currentStats.projectileCount), 1, targetBuffer.Length);
+            int totalBolts = Mathf.Max(1, currentStats.projectileCount) + Mathf.Max(0, mods.techBonuses.extraLightningBolts);
+            int boltCount = Mathf.Clamp(totalBolts, 1, targetBuffer.Length);
             int found = world.FindRandomEnemiesInRadius(player.Position, StrikeSearchRadius, targetBuffer, boltCount);
 
             if (found <= 0)
@@ -82,13 +83,15 @@ namespace SurvivorIO.Weapons
 
             float directDamage = currentStats.damage * mods.damageMultiplier;
             float splashDamage = directDamage * (IsEvolved ? 0.75f : 0.55f);
-            float areaScale = (currentStats.areaScale > 0f ? currentStats.areaScale : (IsEvolved ? 1.35f : 1.0f)) * mods.areaMultiplier;
+            float techAreaMult = 1f + Mathf.Max(0f, mods.techBonuses.lightningAreaBonus);
+            float areaScale = (currentStats.areaScale > 0f ? currentStats.areaScale : (IsEvolved ? 1.35f : 1.0f)) * mods.areaMultiplier * techAreaMult;
             float splashRadius = BaseSplashRadius * areaScale;
             float knockback = currentStats.knockbackForce;
             Sprite boltSprite = IsEvolved && Data.evoProjectileSprite != null
                 ? Data.evoProjectileSprite
                 : Data.projectileSprite;
 
+            bool struckAny = false;
             for (int i = 0; i < found; i++)
             {
                 IDamageable primary = targetBuffer[i];
@@ -104,6 +107,12 @@ namespace SurvivorIO.Weapons
 
                 ApplySplashDamage(strikePos, splashRadius, splashDamage, knockback, primary);
                 SpawnStrikeVfx(strikePos, areaScale, boltSprite);
+                struckAny = true;
+            }
+
+            if (struckAny)
+            {
+                GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
             }
 
             float baseCd = currentStats.cooldown > 0f

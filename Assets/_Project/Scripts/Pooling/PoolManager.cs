@@ -36,6 +36,13 @@ namespace SurvivorIO.Pooling
         [SerializeField] private GameObject pickupMeatPrefab;
         [SerializeField] private GameObject pickupMagnetPrefab;
         [SerializeField] private GameObject pickupBombPrefab;
+        [SerializeField] private GameObject pickupLuckyChestPrefab;
+        [SerializeField] private GameObject pickupOverdrivePrefab;
+        [SerializeField] private GameObject pickupShieldPrefab;
+        [SerializeField] private GameObject pickupGoldPouchPrefab;
+
+        [Header("World Prop Prefabs")]
+        [SerializeField] private GameObject supplyCratePrefab;
 
         [Header("Pre-warming Configuration")]
         [SerializeField] private PoolPrewarmEntry[] prewarmEntries;
@@ -45,18 +52,32 @@ namespace SurvivorIO.Pooling
 
         private readonly List<EnemyController> activeEnemies = new List<EnemyController>(512);
         private readonly List<XPGem> activeGems = new List<XPGem>(512);
+        private readonly List<SupplyCrate> activeSupplyCrates = new List<SupplyCrate>(16);
         private readonly int[] randomIndexScratch = new int[512];
         private readonly List<GameObject> prewarmScratch = new List<GameObject>(512);
 
         private Transform poolContainer;
         private int killCount;
+        private int runBonusGold;
         private bool hasPrewarmed;
 
         public Camera GameplayCamera => gameplayCamera;
         public IPlayerContext Player => GameServices.Player;
         public int ActiveEnemyCount => activeEnemies.Count;
         public int ActiveGemCount => activeGems.Count;
+        public int ActiveSupplyCrateCount => activeSupplyCrates.Count;
         public int KillCount => killCount;
+        public int RunBonusGold => runBonusGold;
+
+        public void AddRunBonusGold(int amount)
+        {
+            if (amount <= 0)
+            {
+                return;
+            }
+            runBonusGold += amount;
+            GameEvents.RaiseRunGoldChanged(runBonusGold);
+        }
 
         private void Awake()
         {
@@ -92,6 +113,7 @@ namespace SurvivorIO.Pooling
 
             activeEnemies.Clear();
             activeGems.Clear();
+            activeSupplyCrates.Clear();
             instanceRecords.Clear();
             pools.Clear();
         }
@@ -114,6 +136,20 @@ namespace SurvivorIO.Pooling
             pickupMagnetPrefab = magnetPrefab;
             pickupBombPrefab = bombPrefab;
             prewarmEntries = prewarm;
+        }
+
+        public void SetupExpansionPickups(
+            GameObject luckyChest,
+            GameObject overdrive,
+            GameObject shield,
+            GameObject goldPouch,
+            GameObject supplyCrate)
+        {
+            pickupLuckyChestPrefab = luckyChest;
+            pickupOverdrivePrefab = overdrive;
+            pickupShieldPrefab = shield;
+            pickupGoldPouchPrefab = goldPouch;
+            supplyCratePrefab = supplyCrate;
         }
 
         public void PrewarmAll()
@@ -148,6 +184,11 @@ namespace SurvivorIO.Pooling
             EnsurePrewarmedIfMissing(pickupMeatPrefab, 12, 32);
             EnsurePrewarmedIfMissing(pickupMagnetPrefab, 10, 32);
             EnsurePrewarmedIfMissing(pickupBombPrefab, 10, 32);
+            EnsurePrewarmedIfMissing(pickupLuckyChestPrefab, 4, 16);
+            EnsurePrewarmedIfMissing(pickupOverdrivePrefab, 6, 24);
+            EnsurePrewarmedIfMissing(pickupShieldPrefab, 6, 24);
+            EnsurePrewarmedIfMissing(pickupGoldPouchPrefab, 10, 32);
+            EnsurePrewarmedIfMissing(supplyCratePrefab, 6, 16);
         }
 
         private void EnsurePrewarmedIfMissing(GameObject prefab, int initialSize, int maxSize)
@@ -333,6 +374,43 @@ namespace SurvivorIO.Pooling
             gem.ActiveListIndex = -1;
         }
 
+        public void RegisterSupplyCrate(SupplyCrate crate)
+        {
+            if (crate == null || crate.ActiveListIndex >= 0)
+            {
+                return;
+            }
+
+            crate.ActiveListIndex = activeSupplyCrates.Count;
+            activeSupplyCrates.Add(crate);
+        }
+
+        public void UnregisterSupplyCrate(SupplyCrate crate)
+        {
+            if (crate == null)
+            {
+                return;
+            }
+
+            int idx = crate.ActiveListIndex;
+            int count = activeSupplyCrates.Count;
+            if (idx < 0 || idx >= count || activeSupplyCrates[idx] != crate)
+            {
+                return;
+            }
+
+            int lastIdx = count - 1;
+            if (idx != lastIdx)
+            {
+                SupplyCrate last = activeSupplyCrates[lastIdx];
+                activeSupplyCrates[idx] = last;
+                last.ActiveListIndex = idx;
+            }
+
+            activeSupplyCrates.RemoveAt(lastIdx);
+            crate.ActiveListIndex = -1;
+        }
+
         public IDamageable FindNearestEnemy(Vector2 origin, float maxRange)
         {
             float bestSqrDist = maxRange > 0f ? maxRange * maxRange : float.MaxValue;
@@ -506,6 +584,9 @@ namespace SurvivorIO.Pooling
 
         public void TriggerScreenClearBomb(float damage)
         {
+            GameEvents.RaiseScreenFlashRequested(Color.white, 0.25f);
+            GameEvents.RaiseCameraShakeRequested(0.45f, 0.3f);
+
             for (int i = activeEnemies.Count - 1; i >= 0; i--)
             {
                 if (i >= activeEnemies.Count)
@@ -551,6 +632,23 @@ namespace SurvivorIO.Pooling
             }
         }
 
+        public SupplyCrate SpawnSupplyCrate(Vector2 worldPos)
+        {
+            if (supplyCratePrefab == null)
+            {
+                return null;
+            }
+
+            GameObject go = SpawnPooled(supplyCratePrefab, new Vector3(worldPos.x, worldPos.y, 0f), Quaternion.identity);
+            if (go != null && go.TryGetComponent(out SupplyCrate crate))
+            {
+                crate.Configure(this);
+                return crate;
+            }
+
+            return null;
+        }
+
         public void RegisterKill(bool isBoss, string bossName)
         {
             killCount++;
@@ -585,6 +683,14 @@ namespace SurvivorIO.Pooling
                     return pickupMagnetPrefab;
                 case PickupKind.ScreenBomb:
                     return pickupBombPrefab;
+                case PickupKind.LuckyChest:
+                    return pickupLuckyChestPrefab != null ? pickupLuckyChestPrefab : pickupMeatPrefab;
+                case PickupKind.OverdrivePill:
+                    return pickupOverdrivePrefab != null ? pickupOverdrivePrefab : pickupMeatPrefab;
+                case PickupKind.EnergyShield:
+                    return pickupShieldPrefab != null ? pickupShieldPrefab : pickupMeatPrefab;
+                case PickupKind.GoldPouch:
+                    return pickupGoldPouchPrefab != null ? pickupGoldPouchPrefab : pickupMeatPrefab;
                 default:
                     return pickupMeatPrefab;
             }

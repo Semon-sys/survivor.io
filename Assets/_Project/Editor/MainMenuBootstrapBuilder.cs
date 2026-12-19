@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using SurvivorIO.Core;
 using SurvivorIO.Enemies;
+using SurvivorIO.Juice;
 using SurvivorIO.Meta.Battle;
 using SurvivorIO.Meta.Bridge;
 using SurvivorIO.Meta.Core;
@@ -9,6 +10,7 @@ using SurvivorIO.Meta.Inventory;
 using SurvivorIO.Meta.Misc;
 using SurvivorIO.Meta.Services;
 using SurvivorIO.Meta.Shop;
+using SurvivorIO.Meta.Survivors;
 using SurvivorIO.Meta.UI;
 using SurvivorIO.Player;
 using SurvivorIO.UI;
@@ -40,7 +42,11 @@ namespace SurvivorIO.Editor
         private const string ChaptersSoDir = MetaSoRoot + "/Chapters";
         private const string TalentsSoDir = MetaSoRoot + "/Talents";
         private const string MissionsSoDir = MetaSoRoot + "/Missions";
+        private const string PetsSoDir = MetaSoRoot + "/Pets";
+        private const string SurvivorsSoDir = MetaSoRoot + "/Survivors";
+        private const string TechPartsSoDir = MetaSoRoot + "/TechParts";
         private const string DatabaseAssetPath = MetaSoRoot + "/MetaGameDatabase.asset";
+        private const string PetProjectilePrefabPath = "Assets/_Project/Prefabs/Projectiles/PetProjectile.prefab";
 
         private const string ScenesDir = "Assets/_Project/Scenes";
         public const string MainMenuScenePath = ScenesDir + "/MainMenu.unity";
@@ -62,8 +68,8 @@ namespace SurvivorIO.Editor
             public Sprite navShop, navEquipment, navBattle, navTalents, navTrials;
             public Sprite iconEnergy, iconGold, iconGem, iconSettings, iconMail, iconMission, iconCalendar, iconPatrol, iconAdPlay;
             public Sprite iconRedDot, iconLock, iconSBadge, iconRecycle;
-            public Sprite chestArmy, chestEdf, chestSGrade;
-            public Sprite keyArmy, keyEdf, keySGrade, iconDesign;
+            public Sprite chestArmy, chestEdf, chestSGrade, chestPet, chestTech, chestSurvivor;
+            public Sprite keyArmy, keyEdf, keySGrade, keyPet, keyTech, ticketSurvivor, iconDesign, iconPetCookie, iconEssence;
             public Sprite frameCommon, frameGood, frameBetter, frameExcellent, frameEpic, frameLegend;
             public Sprite panel, card, btnPrimary, btnGreen, btnGold, btnRed, tabActive, tabInactive;
             public Sprite uiBarFill;
@@ -88,12 +94,15 @@ namespace SurvivorIO.Editor
             AssetDatabase.SaveAssets();
 
             string summary = string.Format(
-                "MainMenuBootstrapBuilder.BuildAll OK | Equipment={0} | Chests={1} | Chapters={2} | Talents={3} | Missions={4} | Scenes=[0:MainMenu, 1:MainGame]",
+                "MainMenuBootstrapBuilder.BuildAll OK | Equipment={0} | Chests={1} | Chapters={2} | Talents={3} | Missions={4} | Pets={5} | Survivors={6} | TechParts={7} | Scenes=[0:MainMenu, 1:MainGame]",
                 database.equipmentItems.Length,
                 database.chestConfigs.Length,
                 database.chapterConfigs.Length,
                 database.talentConfigs.Length,
-                database.missionConfigs.Length);
+                database.missionConfigs.Length,
+                database.petDefinitions != null ? database.petDefinitions.Length : 0,
+                database.survivorDefinitions != null ? database.survivorDefinitions.Length : 0,
+                database.techPartDefinitions != null ? database.techPartDefinitions.Length : 0);
             Debug.Log("[MainMenuBootstrapBuilder] " + summary);
             return summary;
         }
@@ -106,6 +115,9 @@ namespace SurvivorIO.Editor
             EnsureFolder(ChaptersSoDir);
             EnsureFolder(TalentsSoDir);
             EnsureFolder(MissionsSoDir);
+            EnsureFolder(PetsSoDir);
+            EnsureFolder(SurvivorsSoDir);
+            EnsureFolder(TechPartsSoDir);
             EnsureFolder(ScenesDir);
         }
 
@@ -140,6 +152,21 @@ namespace SurvivorIO.Editor
             return s;
         }
 
+        private static Sprite LoadGameplaySprite(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+            string path = GameplayArtDir + "/" + name + ".png";
+            Sprite s = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (s == null)
+            {
+                Debug.LogWarning("[MainMenuBootstrapBuilder] Missing Gameplay sprite: " + path);
+            }
+            return s;
+        }
+
         private static MetaSprites LoadAllSprites()
         {
             return new MetaSprites
@@ -165,10 +192,18 @@ namespace SurvivorIO.Editor
                 chestArmy = LoadMetaSprite("chest_army"),
                 chestEdf = LoadMetaSprite("chest_edf"),
                 chestSGrade = LoadMetaSprite("chest_sgrade"),
+                chestPet = LoadMetaSprite("chest_pet"),
+                chestTech = LoadMetaSprite("chest_tech"),
+                chestSurvivor = LoadMetaSprite("chest_survivor"),
                 keyArmy = LoadMetaSprite("icon_key_army"),
                 keyEdf = LoadMetaSprite("icon_key_edf"),
                 keySGrade = LoadMetaSprite("icon_key_sgrade"),
+                keyPet = LoadMetaSprite("icon_key_pet"),
+                keyTech = LoadMetaSprite("icon_key_tech"),
+                ticketSurvivor = LoadMetaSprite("icon_ticket_survivor"),
                 iconDesign = LoadMetaSprite("icon_design"),
+                iconPetCookie = LoadMetaSprite("icon_pet_cookie"),
+                iconEssence = LoadMetaSprite("icon_essence"),
                 frameCommon = LoadMetaSprite("frame_common"),
                 frameGood = LoadMetaSprite("frame_good"),
                 frameBetter = LoadMetaSprite("frame_better"),
@@ -294,7 +329,66 @@ namespace SurvivorIO.Editor
                         new ChestRarityWeight { rarity = ItemRarity.Better, weight = 38f },
                         new ChestRarityWeight { rarity = ItemRarity.Excellent, weight = 12f }
                     },
-                    new string[] { "eq_wpn_lightchaser_s", "eq_suit_eternal_s" })
+                    new string[] { "eq_wpn_lightchaser_s", "eq_suit_eternal_s" }),
+                CreateChest(
+                    "Chest_PetSupplies",
+                    ChestType.PetSupplies,
+                    "Pet Supplies",
+                    "Adopt battle companions + Pet Cookies! 1x Free Daily Ad & 10-pull Excellent pity.",
+                    sprites.chestPet,
+                    CurrencyType.PetKey,
+                    250,
+                    2280,
+                    true,
+                    10,
+                    0,
+                    new ChestRarityWeight[]
+                    {
+                        new ChestRarityWeight { rarity = ItemRarity.Common, weight = 50f },
+                        new ChestRarityWeight { rarity = ItemRarity.Good, weight = 28f },
+                        new ChestRarityWeight { rarity = ItemRarity.Better, weight = 14f },
+                        new ChestRarityWeight { rarity = ItemRarity.Excellent, weight = 8f }
+                    },
+                    Array.Empty<string>()),
+                CreateChest(
+                    "Chest_TechPartCrate",
+                    ChestType.TechPartCrate,
+                    "Tech Part Crate",
+                    "Unlock weapon resonance Tech Parts! Guaranteed Excellent every 10 pulls.",
+                    sprites.chestTech,
+                    CurrencyType.TechKey,
+                    200,
+                    1800,
+                    false,
+                    10,
+                    0,
+                    new ChestRarityWeight[]
+                    {
+                        new ChestRarityWeight { rarity = ItemRarity.Common, weight = 50f },
+                        new ChestRarityWeight { rarity = ItemRarity.Good, weight = 28f },
+                        new ChestRarityWeight { rarity = ItemRarity.Better, weight = 14f },
+                        new ChestRarityWeight { rarity = ItemRarity.Excellent, weight = 8f }
+                    },
+                    Array.Empty<string>()),
+                CreateChest(
+                    "Chest_SurvivorCapsule",
+                    ChestType.SurvivorCapsule,
+                    "Survivor Capsule",
+                    "Recruit playable heroes with Survivor Shards & Essence! 10-pull Rare/S-Grade Jackpot!",
+                    sprites.chestSurvivor,
+                    CurrencyType.SurvivorTicket,
+                    300,
+                    2680,
+                    false,
+                    10,
+                    0,
+                    new ChestRarityWeight[]
+                    {
+                        new ChestRarityWeight { rarity = ItemRarity.Better, weight = 55f },
+                        new ChestRarityWeight { rarity = ItemRarity.Excellent, weight = 33f },
+                        new ChestRarityWeight { rarity = ItemRarity.Epic, weight = 12f }
+                    },
+                    new string[] { "surv_yang" })
             };
 
             ChapterConfigSO[] chapters = new ChapterConfigSO[]
@@ -335,12 +429,87 @@ namespace SurvivorIO.Editor
                 CreateMission("Mission_Weekly_Play3", "weekly_play_3_battles", "Play 3 Survival Battles", true, MissionType.PlayBattle, 3, 30, 1500, 100)
             };
 
+            PetDefinitionSO[] pets = new PetDefinitionSO[]
+            {
+                CreatePet("Pet_Croaky", "pet_croaky", "Croaky", PetArchetype.Croaky,
+                    "icon_pet_croaky", "spr_pet_croaky", "spr_petproj_acid",
+                    22f, 5f, 65f, 15f, 2.4f, 1.35f,
+                    "Launches corrosive acid pools that burn and slow approaching enemies."),
+                CreatePet("Pet_Murica", "pet_murica", "Murica", PetArchetype.Murica,
+                    "icon_pet_murica", "spr_pet_murica", "spr_petproj_feather",
+                    28f, 6f, 55f, 13f, 1.9f, 1.55f,
+                    "Fires rapid piercing eagle feathers directly at the nearest foe."),
+                CreatePet("Pet_Rex", "pet_rex", "Rex", PetArchetype.Rex,
+                    "icon_pet_rex", "spr_pet_rex", "spr_petproj_sonic",
+                    24f, 5.5f, 80f, 18f, 2.5f, 1.45f,
+                    "Unleashes an expanding sonic roar wave that knocks back enemies."),
+                CreatePet("Pet_Cheshire", "pet_cheshire", "Cheshire", PetArchetype.Cheshire,
+                    "icon_pet_cheshire", "spr_pet_cheshire", "spr_petproj_claw",
+                    26f, 6f, 62f, 14f, 2.1f, 1.40f,
+                    "Sends spectral claw waves that slice foes and restore +2 HP on hit.")
+            };
+
+            SurvivorDefinitionSO[] survivors = new SurvivorDefinitionSO[]
+            {
+                CreateSurvivor("Survivor_Common", "surv_common", "Common", "Field Survivor",
+                    ItemGrade.Normal, SurvivorInnateKind.TacticalBoost,
+                    "icon_surv_common", "spr_player", null,
+                    0, 20f, 6f, 80f, 20f, 0f, 0f, 0.05f,
+                    "Tactical Boost: Balanced veteran emitting periodic inspiration pulses."),
+                CreateSurvivor("Survivor_Tsukuyomi", "surv_tsukuyomi", "Tsukuyomi", "Moonlight Ronin",
+                    ItemGrade.Normal, SurvivorInnateKind.MoonshadeSlash,
+                    "icon_surv_tsukuyomi", "spr_hero_tsukuyomi", "spr_vfx_moonshade",
+                    30, 32f, 8f, 95f, 22f, 0.08f, 0f, 0.05f,
+                    "Moonshade Slash: Unleashes a wide piercing violet crescent wave (2.2x DMG)."),
+                CreateSurvivor("Survivor_King", "surv_king", "King", "Deadeye Striker",
+                    ItemGrade.Normal, SurvivorInnateKind.SurvivorInstinct,
+                    "icon_surv_king", "spr_hero_king", null,
+                    30, 30f, 8f, 100f, 24f, 0.25f, 0.50f, 0.05f,
+                    "Survivor Instinct: +25% Crit Chance & +50% Crit Damage with golden aura pulses."),
+                CreateSurvivor("Survivor_MasterYang", "surv_yang", "Master Yang", "S-Grade Grandmaster",
+                    ItemGrade.SGrade, SurvivorInnateKind.TaiChiHarmony,
+                    "icon_surv_yang_s", "spr_hero_yang_s", "spr_vfx_taichi_orb",
+                    50, 50f, 12f, 150f, 32f, 0.12f, 0.25f, 0.08f,
+                    "Tai Chi Harmony: Orbiting Yin-Yang Ki Orbs damage foes & heal +3 HP every 5s.")
+            };
+
+            TechPartDefinitionSO[] techParts = new TechPartDefinitionSO[]
+            {
+                CreateTechPart("Tech_Kunai", "tech_kunai", "Precision Device", true,
+                    WeaponId.Kunai, "tech_kunai", "icon_tech_kunai",
+                    26f, 6f, 0.22f,
+                    "Kunai gains bonus pierce and higher projectile velocity."),
+                CreateTechPart("Tech_Lightning", "tech_lightning", "Phase Converter", true,
+                    WeaponId.LightningEmitter, "tech_lightning", "icon_tech_lightning",
+                    28f, 6f, 0.22f,
+                    "Lightning Emitter fires extra bolts with wider shock AoE."),
+                CreateTechPart("Tech_Soccer", "tech_soccer", "Quantum Polarizer", true,
+                    WeaponId.SoccerBall, "tech_soccer", "icon_tech_soccer",
+                    25f, 6f, 0.25f,
+                    "Soccer Ball deals bonus bounce damage and lasts longer."),
+                CreateTechPart("Tech_Guardian", "tech_guardian", "Exo-Skeleton Core", false,
+                    WeaponId.Guardian, "tech_guardian", "icon_tech_guardian",
+                    75f, 16f, 0.22f,
+                    "Guardian blades spin faster with amplified knockback force."),
+                CreateTechPart("Tech_Forcefield", "tech_forcefield", "Subverter", false,
+                    WeaponId.Forcefield, "tech_forcefield", "icon_tech_forcefield",
+                    80f, 18f, 0.22f,
+                    "Forcefield expands aura radius and deepens enemy slow."),
+                CreateTechPart("Tech_Molotov", "tech_molotov_brick", "Nanobot Fuel Cell", false,
+                    WeaponId.Molotov, "tech_molotov_brick", "icon_tech_molotov",
+                    78f, 17f, 0.24f,
+                    "Molotov & Brick deal bonus damage over a wider blast area.")
+            };
+
             MetaGameDatabaseSO db = LoadOrCreateAsset<MetaGameDatabaseSO>(DatabaseAssetPath);
             db.equipmentItems = equipment;
             db.chestConfigs = chests;
             db.chapterConfigs = chapters;
             db.talentConfigs = talents;
             db.missionConfigs = missions;
+            db.petDefinitions = pets;
+            db.survivorDefinitions = survivors;
+            db.techPartDefinitions = techParts;
             EditorUtility.SetDirty(db);
             return db;
         }
@@ -507,6 +676,110 @@ namespace SurvivorIO.Editor
             return so;
         }
 
+        private static PetDefinitionSO CreatePet(
+            string fileName,
+            string petId,
+            string displayName,
+            PetArchetype archetype,
+            string iconName,
+            string worldSpriteName,
+            string projSpriteName,
+            float baseAtk,
+            float atkPerLevel,
+            float baseHp,
+            float hpPerLevel,
+            float attackCooldown,
+            float skillDmgMult,
+            string skillDesc)
+        {
+            PetDefinitionSO so = LoadOrCreateAsset<PetDefinitionSO>(PetsSoDir + "/" + fileName + ".asset");
+            so.petId = petId;
+            so.displayName = displayName;
+            so.archetype = archetype;
+            so.icon = LoadMetaSprite(iconName);
+            so.worldSprite = LoadGameplaySprite(worldSpriteName);
+            so.projectileSprite = LoadGameplaySprite(projSpriteName);
+            so.baseAtk = baseAtk;
+            so.atkPerLevel = atkPerLevel;
+            so.baseHp = baseHp;
+            so.hpPerLevel = hpPerLevel;
+            so.attackCooldown = attackCooldown;
+            so.skillDamageMultiplier = skillDmgMult;
+            so.skillDescription = skillDesc;
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static SurvivorDefinitionSO CreateSurvivor(
+            string fileName,
+            string survivorId,
+            string displayName,
+            string title,
+            ItemGrade grade,
+            SurvivorInnateKind innateKind,
+            string portraitIconName,
+            string worldSpriteName,
+            string innateVfxName,
+            int unlockShardCost,
+            float baseAtk,
+            float atkPerLevel,
+            float baseHp,
+            float hpPerLevel,
+            float bonusCrit,
+            float bonusCritDamage,
+            float allSurvAtkPct,
+            string innateDesc)
+        {
+            SurvivorDefinitionSO so = LoadOrCreateAsset<SurvivorDefinitionSO>(SurvivorsSoDir + "/" + fileName + ".asset");
+            so.survivorId = survivorId;
+            so.displayName = displayName;
+            so.title = title;
+            so.grade = grade;
+            so.innateKind = innateKind;
+            so.portraitIcon = LoadMetaSprite(portraitIconName);
+            so.worldSprite = LoadGameplaySprite(worldSpriteName);
+            so.innateVfxSprite = LoadGameplaySprite(innateVfxName);
+            so.unlockShardCost = unlockShardCost;
+            so.baseAtk = baseAtk;
+            so.atkPerLevel = atkPerLevel;
+            so.baseHp = baseHp;
+            so.hpPerLevel = hpPerLevel;
+            so.bonusCritChance = bonusCrit;
+            so.bonusCritDamage = bonusCritDamage;
+            so.allSurvivorBonusAtkPct = allSurvAtkPct;
+            so.innateDescription = innateDesc;
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
+        private static TechPartDefinitionSO CreateTechPart(
+            string fileName,
+            string partId,
+            string displayName,
+            bool isAttackSlot,
+            WeaponId targetWeapon,
+            string modifierKey,
+            string iconName,
+            float baseStat,
+            float statPerLevel,
+            float baseEffectMagnitude,
+            string resonanceDesc)
+        {
+            TechPartDefinitionSO so = LoadOrCreateAsset<TechPartDefinitionSO>(TechPartsSoDir + "/" + fileName + ".asset");
+            so.partId = partId;
+            so.displayName = displayName;
+            so.isAttackSlot = isAttackSlot;
+            so.targetWeapon = targetWeapon;
+            so.modifierKey = modifierKey;
+            so.icon = LoadMetaSprite(iconName);
+            so.baseStat = baseStat;
+            so.statPerLevel = statPerLevel;
+            so.baseEffectMagnitude = baseEffectMagnitude;
+            so.resonanceDescription = resonanceDesc;
+            EditorUtility.SetDirty(so);
+            return so;
+        }
+
         // =====================================================================
         // 2. MAIN MENU SCENE (MainMenu.unity)
         // =====================================================================
@@ -543,9 +816,11 @@ namespace SurvivorIO.Editor
             bootGo.AddComponent<MockIAPService>();
             bootGo.AddComponent<EquipmentManager>();
             bootGo.AddComponent<FutureSystemsStubs>();
-            bootGo.AddComponent<PetManagerStub>();
-            bootGo.AddComponent<TechPartManagerStub>();
+            bootGo.AddComponent<PetManager>();
+            bootGo.AddComponent<TechPartManager>();
+            bootGo.AddComponent<SurvivorManager>();
             bootGo.AddComponent<CollectibleManagerStub>();
+            bootGo.AddComponent<ProceduralAudioManager>();
             bootGo.AddComponent<TalentSystem>();
             bootGo.AddComponent<PatrolSystem>();
             bootGo.AddComponent<ChapterManager>();
@@ -922,40 +1197,45 @@ namespace SurvivorIO.Editor
             stageBg.type = Image.Type.Sliced;
             stageBg.color = CardInset;
 
-            if (sprites.playerHero != null)
-            {
-                RectTransform heroRt = CreateRect("HeroPreview", stageBox);
-                heroRt.anchorMin = new Vector2(0.5f, 1f);
-                heroRt.anchorMax = new Vector2(0.5f, 1f);
-                heroRt.pivot = new Vector2(0.5f, 1f);
-                heroRt.anchoredPosition = new Vector2(0f, -26f);
-                heroRt.sizeDelta = new Vector2(148f, 148f);
-                Image heroImg = heroRt.gameObject.AddComponent<Image>();
-                heroImg.sprite = sprites.playerHero;
-                heroImg.preserveAspect = true;
-                heroImg.raycastTarget = false;
-            }
+            RectTransform heroRt = CreateRect("HeroPreview", stageBox);
+            heroRt.anchorMin = new Vector2(0.5f, 1f);
+            heroRt.anchorMax = new Vector2(0.5f, 1f);
+            heroRt.pivot = new Vector2(0.5f, 1f);
+            heroRt.anchoredPosition = new Vector2(0f, -18f);
+            heroRt.sizeDelta = new Vector2(132f, 132f);
+            Image heroPreviewImg = heroRt.gameObject.AddComponent<Image>();
+            heroPreviewImg.sprite = sprites.playerHero;
+            heroPreviewImg.preserveAspect = true;
+            heroPreviewImg.raycastTarget = false;
 
-            TMP_Text chapterSubtitle = CreateTMP("ChapterSubtitleText", stageBox, "Survive the first outbreak in the downtown streets.", 26f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
+            TMP_Text loadoutBadgeText = CreateTMP("LoadoutBadgeText", stageBox, "Hero: Common  |  Pet: Croaky", 22f, FontStyles.Bold, new Color(0.58f, 0.94f, 1f, 1f), TextAlignmentOptions.Center);
+            loadoutBadgeText.rectTransform.anchorMin = new Vector2(0f, 1f);
+            loadoutBadgeText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            loadoutBadgeText.rectTransform.pivot = new Vector2(0.5f, 1f);
+            loadoutBadgeText.rectTransform.anchoredPosition = new Vector2(0f, -156f);
+            loadoutBadgeText.rectTransform.sizeDelta = new Vector2(-32f, 34f);
+
+            TMP_Text chapterSubtitle = CreateTMP("ChapterSubtitleText", stageBox, "Survive the first outbreak in the downtown streets.", 24f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
             chapterSubtitle.textWrappingMode = TextWrappingModes.Normal;
-            chapterSubtitle.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-            chapterSubtitle.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-            chapterSubtitle.rectTransform.anchoredPosition = new Vector2(0f, 0f);
-            chapterSubtitle.rectTransform.sizeDelta = new Vector2(-48f, 84f);
+            chapterSubtitle.rectTransform.anchorMin = new Vector2(0f, 1f);
+            chapterSubtitle.rectTransform.anchorMax = new Vector2(1f, 1f);
+            chapterSubtitle.rectTransform.pivot = new Vector2(0.5f, 1f);
+            chapterSubtitle.rectTransform.anchoredPosition = new Vector2(0f, -196f);
+            chapterSubtitle.rectTransform.sizeDelta = new Vector2(-48f, 72f);
 
-            TMP_Text chapterPreview = CreateTMP("ChapterPreviewText", stageBox, "Enemy HP x1.00  |  Rewards x1.00  |  Patrol 180 Gold/hr", 24f, FontStyles.Bold, new Color(0.55f, 0.88f, 1f, 1f), TextAlignmentOptions.Center);
+            TMP_Text chapterPreview = CreateTMP("ChapterPreviewText", stageBox, "Enemy HP x1.00  |  Rewards x1.00  |  Patrol 180 Gold/hr", 23f, FontStyles.Bold, new Color(0.55f, 0.88f, 1f, 1f), TextAlignmentOptions.Center);
             chapterPreview.textWrappingMode = TextWrappingModes.Normal;
             chapterPreview.rectTransform.anchorMin = new Vector2(0f, 0f);
             chapterPreview.rectTransform.anchorMax = new Vector2(1f, 0f);
             chapterPreview.rectTransform.pivot = new Vector2(0.5f, 0f);
-            chapterPreview.rectTransform.anchoredPosition = new Vector2(0f, 94f);
-            chapterPreview.rectTransform.sizeDelta = new Vector2(-40f, 70f);
+            chapterPreview.rectTransform.anchoredPosition = new Vector2(0f, 84f);
+            chapterPreview.rectTransform.sizeDelta = new Vector2(-40f, 68f);
 
-            TMP_Text chapterBest = CreateTMP("ChapterBestRecordText", stageBox, "Best Time: 00:00", 26f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text chapterBest = CreateTMP("ChapterBestRecordText", stageBox, "Best Time: 00:00", 25f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
             chapterBest.rectTransform.anchorMin = new Vector2(0f, 0f);
             chapterBest.rectTransform.anchorMax = new Vector2(1f, 0f);
             chapterBest.rectTransform.pivot = new Vector2(0.5f, 0f);
-            chapterBest.rectTransform.anchoredPosition = new Vector2(0f, 26f);
+            chapterBest.rectTransform.anchoredPosition = new Vector2(0f, 22f);
             chapterBest.rectTransform.sizeDelta = new Vector2(-40f, 44f);
 
             // Prev / Next Chapter Carousel Buttons
@@ -1145,6 +1425,7 @@ namespace SurvivorIO.Editor
                 missionsModal,
                 mailLoginModal,
                 settingsModal);
+            view.SetupHeroPreviewReferences(heroPreviewImg, loadoutBadgeText);
 
             return root.gameObject;
         }
@@ -1232,13 +1513,16 @@ namespace SurvivorIO.Editor
 
             view.SetupDailyShopReferences(dailyCards, refreshBtn, refreshLbl);
 
-            // SECTION 2: SUPPLY CHESTS
+            // SECTION 2: SUPPLY CHESTS (All 6 Gacha Banners)
             CreateSimpleSectionHeader("SupplyChestsHeader", scrollContent, "SUPPLY CHESTS");
 
-            ShopTabView.ChestCardRefs[] chestRefs = new ShopTabView.ChestCardRefs[3];
+            ShopTabView.ChestCardRefs[] chestRefs = new ShopTabView.ChestCardRefs[6];
             chestRefs[0] = CreateSupplyChestCard("ChestCard_Army", scrollContent, ChestType.ArmyCrate, "Army Crate", sprites.chestArmy, true, sprites);
             chestRefs[1] = CreateSupplyChestCard("ChestCard_EDF", scrollContent, ChestType.EDFSupplies, "EDF Supplies", sprites.chestEdf, false, sprites);
             chestRefs[2] = CreateSupplyChestCard("ChestCard_SGrade", scrollContent, ChestType.SGradeSupplies, "S-Grade Supplies", sprites.chestSGrade, false, sprites);
+            chestRefs[3] = CreateSupplyChestCard("ChestCard_PetSupplies", scrollContent, ChestType.PetSupplies, "Pet Supplies", sprites.chestPet, true, sprites);
+            chestRefs[4] = CreateSupplyChestCard("ChestCard_TechPartCrate", scrollContent, ChestType.TechPartCrate, "Tech Part Crate", sprites.chestTech, false, sprites);
+            chestRefs[5] = CreateSupplyChestCard("ChestCard_SurvivorCapsule", scrollContent, ChestType.SurvivorCapsule, "Survivor Capsule", sprites.chestSurvivor, false, sprites);
             view.SetupSupplyChestReferences(chestRefs);
 
             // SECTION 3: WATCH VIDEO TO EARN
@@ -1346,52 +1630,71 @@ namespace SurvivorIO.Editor
         {
             RectTransform rt = CreateRect(name, parent);
             LayoutElement le = rt.gameObject.AddComponent<LayoutElement>();
-            le.preferredHeight = 256f;
+            le.preferredHeight = 225f;
 
             Image bg = rt.gameObject.AddComponent<Image>();
             bg.sprite = sprites.card;
             bg.type = Image.Type.Sliced;
-            bg.color = chestType == ChestType.SGradeSupplies
-                ? new Color(0.24f, 0.16f, 0.34f, 0.96f)
-                : (chestType == ChestType.EDFSupplies ? new Color(0.14f, 0.22f, 0.34f, 0.96f) : CardSlate);
+            switch (chestType)
+            {
+                case ChestType.SGradeSupplies:
+                    bg.color = new Color(0.24f, 0.16f, 0.34f, 0.96f);
+                    break;
+                case ChestType.EDFSupplies:
+                    bg.color = new Color(0.14f, 0.22f, 0.34f, 0.96f);
+                    break;
+                case ChestType.PetSupplies:
+                    bg.color = new Color(0.12f, 0.26f, 0.24f, 0.96f);
+                    break;
+                case ChestType.TechPartCrate:
+                    bg.color = new Color(0.12f, 0.20f, 0.34f, 0.96f);
+                    break;
+                case ChestType.SurvivorCapsule:
+                    bg.color = new Color(0.28f, 0.15f, 0.22f, 0.96f);
+                    break;
+                default:
+                    bg.color = CardSlate;
+                    break;
+            }
 
             // Chest Icon left
             RectTransform iconRt = CreateRect("ChestIcon", rt);
             iconRt.anchorMin = new Vector2(0f, 1f);
             iconRt.anchorMax = new Vector2(0f, 1f);
             iconRt.pivot = new Vector2(0f, 1f);
-            iconRt.anchoredPosition = new Vector2(22f, -20f);
-            iconRt.sizeDelta = new Vector2(128f, 128f);
+            iconRt.anchoredPosition = new Vector2(20f, -16f);
+            iconRt.sizeDelta = new Vector2(110f, 110f);
             Image iconImg = iconRt.gameObject.AddComponent<Image>();
             iconImg.sprite = chestIcon;
             iconImg.preserveAspect = true;
             iconImg.raycastTarget = false;
 
-            TMP_Text title = CreateTMP("Title", rt, defaultTitle, 32f, FontStyles.Bold, chestType == ChestType.SGradeSupplies ? AccentGold : Color.white, TextAlignmentOptions.MidlineLeft);
+            bool goldTitle = chestType == ChestType.SGradeSupplies || chestType == ChestType.SurvivorCapsule;
+            TMP_Text title = CreateTMP("Title", rt, defaultTitle, 30f, FontStyles.Bold, goldTitle ? AccentGold : Color.white, TextAlignmentOptions.MidlineLeft);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
-            title.rectTransform.offsetMin = new Vector2(170f, -58f);
-            title.rectTransform.offsetMax = new Vector2(-20f, -16f);
+            title.rectTransform.offsetMin = new Vector2(148f, -50f);
+            title.rectTransform.offsetMax = new Vector2(-20f, -12f);
 
-            TMP_Text keyCost = CreateTMP("KeyAndCost", rt, "Keys: 0  |  300 Gems", 24f, FontStyles.Normal, TextMuted, TextAlignmentOptions.MidlineLeft);
+            TMP_Text keyCost = CreateTMP("KeyAndCost", rt, "Keys: 0  |  300 Gems", 22f, FontStyles.Normal, TextMuted, TextAlignmentOptions.MidlineLeft);
             keyCost.rectTransform.anchorMin = new Vector2(0f, 1f);
             keyCost.rectTransform.anchorMax = new Vector2(1f, 1f);
-            keyCost.rectTransform.offsetMin = new Vector2(170f, -102f);
-            keyCost.rectTransform.offsetMax = new Vector2(-20f, -62f);
+            keyCost.rectTransform.offsetMin = new Vector2(148f, -86f);
+            keyCost.rectTransform.offsetMax = new Vector2(-20f, -52f);
 
-            TMP_Text pity = CreateTMP("PityText", rt, "Guaranteed Excellent in 10 pulls", 22f, FontStyles.Bold, new Color(0.95f, 0.78f, 0.32f, 1f), TextAlignmentOptions.MidlineLeft);
+            TMP_Text pity = CreateTMP("PityText", rt, "Guaranteed Excellent in 10 pulls", 20f, FontStyles.Bold, new Color(0.95f, 0.78f, 0.32f, 1f), TextAlignmentOptions.MidlineLeft);
             pity.rectTransform.anchorMin = new Vector2(0f, 1f);
             pity.rectTransform.anchorMax = new Vector2(1f, 1f);
-            pity.rectTransform.offsetMin = new Vector2(170f, -144f);
-            pity.rectTransform.offsetMax = new Vector2(-20f, -106f);
+            pity.rectTransform.offsetMin = new Vector2(148f, -122f);
+            pity.rectTransform.offsetMax = new Vector2(-20f, -88f);
 
             // Bottom buttons row
             RectTransform btnRow = CreateRect("ButtonsRow", rt);
             btnRow.anchorMin = new Vector2(0f, 0f);
             btnRow.anchorMax = new Vector2(1f, 0f);
             btnRow.pivot = new Vector2(0.5f, 0f);
-            btnRow.anchoredPosition = new Vector2(0f, 16f);
-            btnRow.sizeDelta = new Vector2(-40f, 74f);
+            btnRow.anchoredPosition = new Vector2(0f, 14f);
+            btnRow.sizeDelta = new Vector2(-36f, 68f);
             HorizontalLayoutGroup hlg = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 14f;
             hlg.childControlWidth = true;
@@ -1572,18 +1875,15 @@ namespace SurvivorIO.Editor
             heroBoxBg.type = Image.Type.Sliced;
             heroBoxBg.color = PanelSlate;
 
-            if (sprites.playerHero != null)
-            {
-                RectTransform heroImgRt = CreateRect("HeroSprite", heroBox);
-                heroImgRt.anchorMin = new Vector2(0.5f, 0.5f);
-                heroImgRt.anchorMax = new Vector2(0.5f, 0.5f);
-                heroImgRt.anchoredPosition = new Vector2(0f, 18f);
-                heroImgRt.sizeDelta = new Vector2(210f, 210f);
-                Image heroImg = heroImgRt.gameObject.AddComponent<Image>();
-                heroImg.sprite = sprites.playerHero;
-                heroImg.preserveAspect = true;
-                heroImg.raycastTarget = false;
-            }
+            RectTransform heroImgRt = CreateRect("HeroSprite", heroBox);
+            heroImgRt.anchorMin = new Vector2(0.5f, 0.5f);
+            heroImgRt.anchorMax = new Vector2(0.5f, 0.5f);
+            heroImgRt.anchoredPosition = new Vector2(0f, 18f);
+            heroImgRt.sizeDelta = new Vector2(210f, 210f);
+            Image paperDollHeroImg = heroImgRt.gameObject.AddComponent<Image>();
+            paperDollHeroImg.sprite = sprites.playerHero;
+            paperDollHeroImg.preserveAspect = true;
+            paperDollHeroImg.raycastTarget = false;
 
             TMP_Text heroLbl = CreateTMP("HeroCaption", heroBox, "SURVIVOR LOADOUT", 22f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
             heroLbl.rectTransform.anchorMin = new Vector2(0f, 0f);
@@ -1615,7 +1915,7 @@ namespace SurvivorIO.Editor
                 equippedSlots[i] = slotUi;
             }
 
-            // Sub-Tab Switcher Bar (Gear | Tech Parts | Pets | Collectibles)
+            // Sub-Tab Switcher Bar (Gear | Tech Parts | Pets | Survivors)
             RectTransform subTabRow = CreateRect("SubTabBar", root);
             subTabRow.anchorMin = new Vector2(0f, 1f);
             subTabRow.anchorMax = new Vector2(1f, 1f);
@@ -1630,27 +1930,14 @@ namespace SurvivorIO.Editor
             stHlg.childForceExpandWidth = true;
             stHlg.childForceExpandHeight = true;
 
-            string[] subLabels = { "Gear", "Tech", "Pets", "Relics" };
+            string[] subLabels = { "Gear", "Tech Parts", "Pets", "Survivors" };
             Button[] subBtns = new Button[4];
             Image[] subBgs = new Image[4];
             for (int i = 0; i < 4; i++)
             {
-                Button b = CreateFlexButton("SubTab_" + subLabels[i], subTabRow, i == 0 ? sprites.tabActive : sprites.tabInactive, i == 0 ? AccentGold : CardSlate, subLabels[i], 24f, out _);
+                Button b = CreateFlexButton("SubTab_" + subLabels[i].Replace(" ", ""), subTabRow, i == 0 ? sprites.tabActive : sprites.tabInactive, i == 0 ? AccentGold : CardSlate, subLabels[i], 23f, out _);
                 subBtns[i] = b;
                 subBgs[i] = b.GetComponent<Image>();
-                if (i > 0 && sprites.iconLock != null)
-                {
-                    RectTransform lockRt = CreateRect("LockIcon", b.transform);
-                    lockRt.anchorMin = new Vector2(1f, 0.5f);
-                    lockRt.anchorMax = new Vector2(1f, 0.5f);
-                    lockRt.pivot = new Vector2(1f, 0.5f);
-                    lockRt.anchoredPosition = new Vector2(-12f, 0f);
-                    lockRt.sizeDelta = new Vector2(28f, 28f);
-                    Image lImg = lockRt.gameObject.AddComponent<Image>();
-                    lImg.sprite = sprites.iconLock;
-                    lImg.preserveAspect = true;
-                    lImg.raycastTarget = false;
-                }
             }
 
             // Lower Area (fills rest below y=-696)
@@ -1779,6 +2066,11 @@ namespace SurvivorIO.Editor
             Button rmBackBtn = CreateStyledButton("RoadmapBackButton", roadmapRoot, new Vector2(0f, -260f), new Vector2(400f, 88f), sprites.btnPrimary, AccentBlue, "BACK TO GEAR", 30f, out _);
             roadmapRoot.gameObject.SetActive(false);
 
+            // Live Expansion Sub-Views (Tech Parts, Pets, Survivors — start inactive)
+            TechPartsSubView techView = BuildTechPartsSubView(lowerArea, sprites);
+            PetsSubView petsView = BuildPetsSubView(lowerArea, sprites);
+            SurvivorsSubView survivorsView = BuildSurvivorsSubView(lowerArea, sprites);
+
             view.SetupMainReferences(
                 equippedSlots,
                 atkText,
@@ -1802,11 +2094,364 @@ namespace SurvivorIO.Editor
                 mergeStatusLbl,
                 mergeConfirmBtn,
                 mergeCancelBtn);
+            view.SetupExpansionSubViews(techView, petsView, survivorsView, paperDollHeroImg);
 
             // Item Detail Inspector Modal (on modalsLayer)
             BuildItemInspectorModal(modalsLayer, view, sprites);
 
             return root.gameObject;
+        }
+
+        private static TechPartsSubView BuildTechPartsSubView(RectTransform lowerArea, MetaSprites sprites)
+        {
+            RectTransform root = CreateRect("TechPartsSubViewRoot", lowerArea);
+            StretchFull(root);
+            TechPartsSubView view = root.gameObject.AddComponent<TechPartsSubView>();
+
+            // Top Slots Row: ATK TECH (3) | DEF TECH (3)
+            RectTransform slotsContainer = CreateRect("TechSlotsContainer", root);
+            slotsContainer.anchorMin = new Vector2(0f, 1f);
+            slotsContainer.anchorMax = new Vector2(1f, 1f);
+            slotsContainer.pivot = new Vector2(0.5f, 1f);
+            slotsContainer.anchoredPosition = Vector2.zero;
+            slotsContainer.sizeDelta = new Vector2(0f, 186f);
+
+            HorizontalLayoutGroup catHlg = slotsContainer.gameObject.AddComponent<HorizontalLayoutGroup>();
+            catHlg.spacing = 14f;
+            catHlg.childControlWidth = true;
+            catHlg.childControlHeight = true;
+            catHlg.childForceExpandWidth = true;
+            catHlg.childForceExpandHeight = true;
+
+            MetaItemSlotUI[] atkSlots = CreateTechSlotCategoryBox("AttackTechBox", slotsContainer, "ATTACK TECH (ATK)", new Color(1f, 0.56f, 0.36f, 1f), sprites);
+            MetaItemSlotUI[] defSlots = CreateTechSlotCategoryBox("DefenseTechBox", slotsContainer, "DEFENSE TECH (HP)", AccentGreen, sprites);
+
+            // Middle Resonance Summary + Merge All Bar
+            RectTransform resBar = CreateRect("ResonanceBar", root);
+            resBar.anchorMin = new Vector2(0f, 1f);
+            resBar.anchorMax = new Vector2(1f, 1f);
+            resBar.pivot = new Vector2(0.5f, 1f);
+            resBar.anchoredPosition = new Vector2(0f, -196f);
+            resBar.sizeDelta = new Vector2(0f, 102f);
+            Image resBg = resBar.gameObject.AddComponent<Image>();
+            resBg.sprite = sprites.card;
+            resBg.type = Image.Type.Sliced;
+            resBg.color = PanelSlate;
+
+            TMP_Text resText = CreateTMP("ResonanceSummaryText", resBar, "Resonance: Equip Tech Parts to enhance weapons.", 20f, FontStyles.Normal, new Color(0.70f, 0.90f, 1f, 1f), TextAlignmentOptions.MidlineLeft);
+            resText.textWrappingMode = TextWrappingModes.Normal;
+            resText.rectTransform.anchorMin = new Vector2(0f, 0f);
+            resText.rectTransform.anchorMax = new Vector2(1f, 1f);
+            resText.rectTransform.offsetMin = new Vector2(18f, 8f);
+            resText.rectTransform.offsetMax = new Vector2(-286f, -8f);
+
+            Button mergeAllBtn = CreateStyledButton("MergeAllTechButton", resBar, Vector2.zero, new Vector2(260f, 70f), sprites.btnGold, AccentGold, "MERGE ALL", 24f, out TMP_Text mergeAllLbl);
+            RectTransform mRt = mergeAllBtn.GetComponent<RectTransform>();
+            mRt.anchorMin = new Vector2(1f, 0.5f);
+            mRt.anchorMax = new Vector2(1f, 0.5f);
+            mRt.pivot = new Vector2(1f, 0.5f);
+            mRt.anchoredPosition = new Vector2(-14f, 0f);
+
+            // Bottom Tech Bag ScrollView
+            RectTransform bagScrollRt = CreateRect("TechBagScrollView", root);
+            StretchFull(bagScrollRt, 0f, 0f, 0f, 308f);
+            Image bagBg = bagScrollRt.gameObject.AddComponent<Image>();
+            bagBg.sprite = sprites.panel;
+            bagBg.type = Image.Type.Sliced;
+            bagBg.color = CardInset;
+
+            ScrollRect scroll = bagScrollRt.gameObject.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.scrollSensitivity = 30f;
+
+            RectTransform viewport = CreateRect("Viewport", bagScrollRt);
+            StretchFull(viewport, 12f, 12f, 12f, 12f);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            scroll.viewport = viewport;
+
+            RectTransform bagContent = CreateRect("TechBagGridContent", viewport);
+            bagContent.anchorMin = new Vector2(0f, 1f);
+            bagContent.anchorMax = new Vector2(1f, 1f);
+            bagContent.pivot = new Vector2(0.5f, 1f);
+            bagContent.anchoredPosition = Vector2.zero;
+            bagContent.sizeDelta = Vector2.zero;
+
+            GridLayoutGroup grid = bagContent.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(188f, 198f);
+            grid.spacing = new Vector2(14f, 14f);
+            grid.padding = new RectOffset(8, 8, 8, 16);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 5;
+            grid.childAlignment = TextAnchor.UpperLeft;
+
+            ContentSizeFitter csf = bagContent.gameObject.AddComponent<ContentSizeFitter>();
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            scroll.content = bagContent;
+
+            MetaItemSlotUI template = CreateItemSlotWidget("TechBagSlotTemplate", bagContent, new Vector2(188f, 198f), sprites);
+            template.gameObject.SetActive(false);
+
+            view.SetupReferences(atkSlots, defSlots, resText, mergeAllBtn, bagContent, template, mergeAllLbl);
+            root.gameObject.SetActive(false);
+            return view;
+        }
+
+        private static MetaItemSlotUI[] CreateTechSlotCategoryBox(string name, RectTransform parent, string title, Color titleColor, MetaSprites sprites)
+        {
+            RectTransform box = CreateRect(name, parent);
+            Image bg = box.gameObject.AddComponent<Image>();
+            bg.sprite = sprites.panel;
+            bg.type = Image.Type.Sliced;
+            bg.color = CardInset;
+
+            TMP_Text header = CreateTMP("Header", box, title, 20f, FontStyles.Bold, titleColor, TextAlignmentOptions.Center);
+            header.rectTransform.anchorMin = new Vector2(0f, 1f);
+            header.rectTransform.anchorMax = new Vector2(1f, 1f);
+            header.rectTransform.pivot = new Vector2(0.5f, 1f);
+            header.rectTransform.anchoredPosition = new Vector2(0f, -6f);
+            header.rectTransform.sizeDelta = new Vector2(-16f, 28f);
+
+            RectTransform row = CreateRect("SlotsRow", box);
+            StretchFull(row, 10f, 10f, 10f, 36f);
+            HorizontalLayoutGroup hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 8f;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = true;
+            hlg.childForceExpandHeight = true;
+
+            MetaItemSlotUI[] slots = new MetaItemSlotUI[TechPartsSubView.SlotsPerCategory];
+            for (int i = 0; i < slots.Length; i++)
+            {
+                slots[i] = CreateItemSlotWidget("Slot_" + i, row, new Vector2(150f, 136f), sprites);
+            }
+            return slots;
+        }
+
+        private static PetsSubView BuildPetsSubView(RectTransform lowerArea, MetaSprites sprites)
+        {
+            RectTransform root = CreateRect("PetsSubViewRoot", lowerArea);
+            StretchFull(root);
+            PetsSubView view = root.gameObject.AddComponent<PetsSubView>();
+
+            // Top Equipped Companion Showcase Card
+            RectTransform showcase = CreateRect("EquippedPetShowcase", root);
+            showcase.anchorMin = new Vector2(0f, 1f);
+            showcase.anchorMax = new Vector2(1f, 1f);
+            showcase.pivot = new Vector2(0.5f, 1f);
+            showcase.anchoredPosition = Vector2.zero;
+            showcase.sizeDelta = new Vector2(0f, 308f);
+            Image scBg = showcase.gameObject.AddComponent<Image>();
+            scBg.sprite = sprites.panel;
+            scBg.type = Image.Type.Sliced;
+            scBg.color = PanelSlate;
+
+            // Pet Rarity Frame + Icon (left)
+            RectTransform frameRt = CreateRect("EquippedRarityFrame", showcase);
+            frameRt.anchorMin = new Vector2(0f, 1f);
+            frameRt.anchorMax = new Vector2(0f, 1f);
+            frameRt.pivot = new Vector2(0f, 1f);
+            frameRt.anchoredPosition = new Vector2(22f, -20f);
+            frameRt.sizeDelta = new Vector2(176f, 176f);
+            Image frameImg = frameRt.gameObject.AddComponent<Image>();
+            frameImg.sprite = sprites.frameCommon;
+            frameImg.type = Image.Type.Sliced;
+
+            RectTransform iconRt = CreateRect("EquippedPetIcon", frameRt);
+            StretchFull(iconRt, 18f, 18f, 18f, 18f);
+            Image petIconImg = iconRt.gameObject.AddComponent<Image>();
+            petIconImg.preserveAspect = true;
+            petIconImg.raycastTarget = false;
+
+            TMP_Text petNameLbl = CreateTMP("PetNameText", showcase, "Croaky", 34f, FontStyles.Bold, Color.white, TextAlignmentOptions.MidlineLeft);
+            petNameLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
+            petNameLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
+            petNameLbl.rectTransform.offsetMin = new Vector2(218f, -58f);
+            petNameLbl.rectTransform.offsetMax = new Vector2(-20f, -16f);
+
+            TMP_Text rarityLevelLbl = CreateTMP("PetRarityLevelText", showcase, "Common  |  Lv.1  |  0★", 23f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            rarityLevelLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
+            rarityLevelLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
+            rarityLevelLbl.rectTransform.offsetMin = new Vector2(218f, -92f);
+            rarityLevelLbl.rectTransform.offsetMax = new Vector2(-20f, -60f);
+
+            TMP_Text statsLbl = CreateTMP("PetStatsText", showcase, "ATK +22  |  HP +65", 24f, FontStyles.Bold, AccentGreen, TextAlignmentOptions.MidlineLeft);
+            statsLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
+            statsLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
+            statsLbl.rectTransform.offsetMin = new Vector2(218f, -128f);
+            statsLbl.rectTransform.offsetMax = new Vector2(-20f, -94f);
+
+            TMP_Text skillLbl = CreateTMP("PetSkillText", showcase, "Launches acid pools at nearby enemies.", 20f, FontStyles.Normal, TextMuted, TextAlignmentOptions.TopLeft);
+            skillLbl.textWrappingMode = TextWrappingModes.Normal;
+            skillLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
+            skillLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
+            skillLbl.rectTransform.offsetMin = new Vector2(218f, -206f);
+            skillLbl.rectTransform.offsetMax = new Vector2(-20f, -132f);
+
+            // Bottom Action Buttons Row (Feed/Level Up + Merge All Pets)
+            RectTransform btnRow = CreateRect("PetActionsRow", showcase);
+            btnRow.anchorMin = new Vector2(0f, 0f);
+            btnRow.anchorMax = new Vector2(1f, 0f);
+            btnRow.pivot = new Vector2(0.5f, 0f);
+            btnRow.anchoredPosition = new Vector2(0f, 16f);
+            btnRow.sizeDelta = new Vector2(-44f, 74f);
+            HorizontalLayoutGroup bHlg = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            bHlg.spacing = 16f;
+            bHlg.childControlWidth = true;
+            bHlg.childControlHeight = true;
+            bHlg.childForceExpandWidth = true;
+            bHlg.childForceExpandHeight = true;
+
+            Button feedBtn = CreateFlexButton("FeedLevelUpButton", btnRow, sprites.btnGreen, AccentGreen, "FEED / LEVEL UP", 24f, out TMP_Text feedBtnLbl);
+            Button mergeAllBtn = CreateFlexButton("MergeAllPetsButton", btnRow, sprites.btnGold, AccentGold, "MERGE ALL PETS", 24f, out TMP_Text mergeAllLbl);
+
+            // Owned Pets Grid ScrollView
+            RectTransform gridScrollRt = CreateRect("OwnedPetsScrollView", root);
+            StretchFull(gridScrollRt, 0f, 0f, 0f, 320f);
+            Image gridBg = gridScrollRt.gameObject.AddComponent<Image>();
+            gridBg.sprite = sprites.panel;
+            gridBg.type = Image.Type.Sliced;
+            gridBg.color = CardInset;
+
+            ScrollRect scroll = gridScrollRt.gameObject.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.scrollSensitivity = 30f;
+
+            RectTransform viewport = CreateRect("Viewport", gridScrollRt);
+            StretchFull(viewport, 12f, 12f, 12f, 12f);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            scroll.viewport = viewport;
+
+            RectTransform gridContent = CreateRect("OwnedPetsGridContent", viewport);
+            gridContent.anchorMin = new Vector2(0f, 1f);
+            gridContent.anchorMax = new Vector2(1f, 1f);
+            gridContent.pivot = new Vector2(0.5f, 1f);
+            gridContent.anchoredPosition = Vector2.zero;
+            gridContent.sizeDelta = Vector2.zero;
+
+            GridLayoutGroup glg = gridContent.gameObject.AddComponent<GridLayoutGroup>();
+            glg.cellSize = new Vector2(188f, 198f);
+            glg.spacing = new Vector2(14f, 14f);
+            glg.padding = new RectOffset(8, 8, 8, 16);
+            glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            glg.constraintCount = 5;
+            glg.childAlignment = TextAnchor.UpperLeft;
+
+            ContentSizeFitter csf = gridContent.gameObject.AddComponent<ContentSizeFitter>();
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            scroll.content = gridContent;
+
+            MetaItemSlotUI template = CreateItemSlotWidget("PetSlotTemplate", gridContent, new Vector2(188f, 198f), sprites);
+            template.gameObject.SetActive(false);
+
+            view.SetupReferences(
+                frameImg,
+                petIconImg,
+                petNameLbl,
+                rarityLevelLbl,
+                statsLbl,
+                skillLbl,
+                feedBtn,
+                feedBtnLbl,
+                mergeAllBtn,
+                gridContent,
+                template,
+                mergeAllLbl);
+            root.gameObject.SetActive(false);
+            return view;
+        }
+
+        private static SurvivorsSubView BuildSurvivorsSubView(RectTransform lowerArea, MetaSprites sprites)
+        {
+            RectTransform root = CreateRect("SurvivorsSubViewRoot", lowerArea);
+            StretchFull(root);
+            SurvivorsSubView view = root.gameObject.AddComponent<SurvivorsSubView>();
+
+            // Top Active Hero Upgrade Bar
+            RectTransform activeBar = CreateRect("ActiveSurvivorBar", root);
+            activeBar.anchorMin = new Vector2(0f, 1f);
+            activeBar.anchorMax = new Vector2(1f, 1f);
+            activeBar.pivot = new Vector2(0.5f, 1f);
+            activeBar.anchoredPosition = Vector2.zero;
+            activeBar.sizeDelta = new Vector2(0f, 236f);
+            Image barBg = activeBar.gameObject.AddComponent<Image>();
+            barBg.sprite = sprites.panel;
+            barBg.type = Image.Type.Sliced;
+            barBg.color = PanelSlate;
+
+            RectTransform portraitFrame = CreateRect("ActivePortraitFrame", activeBar);
+            portraitFrame.anchorMin = new Vector2(0f, 1f);
+            portraitFrame.anchorMax = new Vector2(0f, 1f);
+            portraitFrame.pivot = new Vector2(0f, 1f);
+            portraitFrame.anchoredPosition = new Vector2(20f, -16f);
+            portraitFrame.sizeDelta = new Vector2(124f, 124f);
+            Image pfBg = portraitFrame.gameObject.AddComponent<Image>();
+            pfBg.sprite = sprites.card;
+            pfBg.type = Image.Type.Sliced;
+            pfBg.color = CardInset;
+
+            RectTransform portraitRt = CreateRect("ActivePortraitImage", portraitFrame);
+            StretchFull(portraitRt, 10f, 10f, 10f, 10f);
+            Image activePortraitImg = portraitRt.gameObject.AddComponent<Image>();
+            activePortraitImg.sprite = sprites.playerHero;
+            activePortraitImg.preserveAspect = true;
+            activePortraitImg.raycastTarget = false;
+
+            TMP_Text activeHeaderLbl = CreateTMP("ActiveHeroHeader", activeBar, "Common — Lv.1 (1★)", 30f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            activeHeaderLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
+            activeHeaderLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
+            activeHeaderLbl.rectTransform.offsetMin = new Vector2(162f, -60f);
+            activeHeaderLbl.rectTransform.offsetMax = new Vector2(-20f, -16f);
+
+            TMP_Text activeStatsLbl = CreateTMP("ActiveHeroStats", activeBar, "ATK +20  |  HP +80  |  Crit +0%", 22f, FontStyles.Normal, Color.white, TextAlignmentOptions.TopLeft);
+            activeStatsLbl.textWrappingMode = TextWrappingModes.Normal;
+            activeStatsLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
+            activeStatsLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
+            activeStatsLbl.rectTransform.offsetMin = new Vector2(162f, -138f);
+            activeStatsLbl.rectTransform.offsetMax = new Vector2(-20f, -64f);
+
+            RectTransform upgradeRow = CreateRect("ActiveHeroButtonsRow", activeBar);
+            upgradeRow.anchorMin = new Vector2(0f, 0f);
+            upgradeRow.anchorMax = new Vector2(1f, 0f);
+            upgradeRow.pivot = new Vector2(0.5f, 0f);
+            upgradeRow.anchoredPosition = new Vector2(0f, 14f);
+            upgradeRow.sizeDelta = new Vector2(-40f, 72f);
+            HorizontalLayoutGroup uHlg = upgradeRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            uHlg.spacing = 16f;
+            uHlg.childControlWidth = true;
+            uHlg.childControlHeight = true;
+            uHlg.childForceExpandWidth = true;
+            uHlg.childForceExpandHeight = true;
+
+            Button levelUpBtn = CreateFlexButton("SurvivorLevelUpButton", upgradeRow, sprites.btnGreen, AccentGreen, "LEVEL UP", 22f, out TMP_Text levelUpLbl);
+            Button starUpBtn = CreateFlexButton("SurvivorStarUpButton", upgradeRow, sprites.btnGold, AccentGold, "STAR UP", 22f, out TMP_Text starUpLbl);
+
+            // Roster List ScrollView
+            RectTransform rosterScrollArea = CreateRect("SurvivorRosterScrollArea", root);
+            StretchFull(rosterScrollArea, 0f, 0f, 0f, 248f);
+            Image rosterBg = rosterScrollArea.gameObject.AddComponent<Image>();
+            rosterBg.sprite = sprites.panel;
+            rosterBg.type = Image.Type.Sliced;
+            rosterBg.color = CardInset;
+
+            RectTransform rosterContent = CreateVerticalScrollView("SurvivorRosterScroll", rosterScrollArea, 12f, 12f);
+            MetaCardRowUI heroCardTemplate = CreateHorizontalCardRow("SurvivorCardTemplate", rosterContent, 158f, sprites, sprites.playerHero);
+            heroCardTemplate.gameObject.SetActive(false);
+
+            view.SetupReferences(
+                rosterContent,
+                heroCardTemplate,
+                activeHeaderLbl,
+                activeStatsLbl,
+                levelUpBtn,
+                levelUpLbl,
+                starUpBtn,
+                starUpLbl,
+                activePortraitImg);
+            root.gameObject.SetActive(false);
+            return view;
         }
 
         private static void BuildItemInspectorModal(RectTransform modalsLayer, EquipmentTabView equipView, MetaSprites sprites)
@@ -2617,6 +3262,8 @@ namespace SurvivorIO.Editor
                 bridge = bridgeGo.AddComponent<GameplayMetaBridge>();
             }
             bridge.SetupReferences(player, weaponManager, waveDirector, joystick, endScreen, session);
+            GameObject petProjPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PetProjectilePrefabPath);
+            bridge.SetupExpansionReferences(petProjPrefab);
             EditorUtility.SetDirty(bridge);
 
             // 2. Add QuitToMenuButton to PauseOverlayRoot/PauseCard (idempotent)

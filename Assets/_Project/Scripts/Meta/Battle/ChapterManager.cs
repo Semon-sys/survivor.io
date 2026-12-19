@@ -286,6 +286,10 @@ namespace SurvivorIO.Meta.Battle
                 : PlayerMetaStats.CreateDefault();
 
             string equippedWeaponName = ResolveEquippedWeaponName();
+            string selectedSurvivorId = MetaServices.Survivors != null && !string.IsNullOrEmpty(MetaServices.Survivors.SelectedSurvivorId)
+                ? MetaServices.Survivors.SelectedSurvivorId
+                : (!string.IsNullOrEmpty(statsSnapshot.activeSurvivorId) ? statsSnapshot.activeSurvivorId : "surv_common");
+            FutureModuleItemSave equippedPet = MetaServices.Pets != null ? MetaServices.Pets.GetEquippedPet() : null;
 
             MetaServices.ActiveRun = new ActiveRunPayload
             {
@@ -296,7 +300,12 @@ namespace SurvivorIO.Meta.Battle
                 enemySpeedMultiplier = Mathf.Max(0.1f, chapter.difficultySpeedMult),
                 rewardMultiplier = Mathf.Max(0.1f, chapter.rewardMultiplier),
                 metaStats = statsSnapshot,
-                equippedWeaponName = equippedWeaponName
+                equippedWeaponName = equippedWeaponName,
+                selectedSurvivorId = selectedSurvivorId,
+                equippedPetId = equippedPet != null ? equippedPet.itemId : statsSnapshot.activePetId,
+                equippedPetRarity = equippedPet != null ? equippedPet.rarity : ItemRarity.Common,
+                equippedPetLevel = equippedPet != null ? Mathf.Max(1, equippedPet.level) : 1,
+                equippedPetStars = equippedPet != null ? Mathf.Max(0, equippedPet.stars) : 0
             };
 
             MetaServices.Missions?.ReportProgress(MissionType.PlayBattle, 1);

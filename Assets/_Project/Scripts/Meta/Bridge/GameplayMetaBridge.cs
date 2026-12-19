@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using System.Text;
 using SurvivorIO.Core;
 using SurvivorIO.Enemies;
+using SurvivorIO.Juice;
 using SurvivorIO.Meta.Core;
 using SurvivorIO.Player;
 using SurvivorIO.UI;
@@ -29,6 +31,9 @@ namespace SurvivorIO.Meta.Bridge
         [SerializeField] private EndScreenController endScreenController;
         [SerializeField] private GameSessionController gameSessionController;
 
+        [Header("Expansion References")]
+        [SerializeField] private GameObject petProjectilePrefab;
+
         private bool _isMetaRun;
         private bool _subscribed;
         private bool _runRecorded;
@@ -56,6 +61,11 @@ namespace SurvivorIO.Meta.Bridge
             gameSessionController = session;
         }
 
+        public void SetupExpansionReferences(GameObject petProjPrefab)
+        {
+            petProjectilePrefab = petProjPrefab;
+        }
+
         private void Awake()
         {
             _isMetaRun = MetaServices.IsBootstrapped
@@ -76,6 +86,8 @@ namespace SurvivorIO.Meta.Bridge
             _metaModifiers.maxHpBonus = _metaStats.GameplayMaxHpBonus;
             _metaModifiers.moveSpeedMultiplier = Mathf.Max(0.25f, 1f + _metaStats.moveSpeedPct);
             _metaModifiers.critChance = Mathf.Clamp01(_metaStats.critChance);
+            _metaModifiers.critDamageMultiplier = 2.0f + Mathf.Max(0f, _metaStats.critDamageBonus);
+            _metaModifiers.techBonuses = BuildTechBonuses(_metaStats.skillModifiers);
 
             ResolveSceneReferencesIfMissing();
 
@@ -119,6 +131,7 @@ namespace SurvivorIO.Meta.Bridge
             {
                 playerController.ApplyStatModifiers(in _metaModifiers);
                 playerController.Heal(99999f);
+                ConfigureSurvivorAndPet();
             }
 
             if (weaponManager != null)
@@ -241,6 +254,17 @@ namespace SurvivorIO.Meta.Bridge
                 ? MetaServices.Chapters.RecordRunResult(chapterIdx, _runElapsedSeconds, _runKills, victory)
                 : null;
 
+            int bonusGold = GameServices.CombatWorld != null ? GameServices.CombatWorld.RunBonusGold : 0;
+            if (bonusGold > 0)
+            {
+                MetaServices.Save?.AddCurrency(CurrencyType.Gold, bonusGold);
+                if (rewards == null)
+                {
+                    rewards = new RewardBundle { sourceTitle = "Run Rewards" };
+                }
+                rewards.AddCurrency(CurrencyType.Gold, bonusGold);
+            }
+
             string lootSummary = FormatConciseLootSummary(rewards);
 
             if (endScreenController != null)
@@ -251,11 +275,17 @@ namespace SurvivorIO.Meta.Bridge
 
         private void HandleQuitToMenu()
         {
-            if (_isMetaRun && !_runRecorded && (_runElapsedSeconds >= 5f || _runKills > 0))
+            int bonusGold = GameServices.CombatWorld != null ? GameServices.CombatWorld.RunBonusGold : 0;
+            if (_isMetaRun && !_runRecorded && (_runElapsedSeconds >= 5f || _runKills > 0 || bonusGold > 0))
             {
                 _runRecorded = true;
                 int chapterIdx = _activeRun != null ? _activeRun.chapterIndex : 1;
-                MetaServices.Chapters?.RecordRunResult(chapterIdx, _runElapsedSeconds, _runKills, false);
+                RewardBundle rewards = MetaServices.Chapters?.RecordRunResult(chapterIdx, _runElapsedSeconds, _runKills, false);
+                if (bonusGold > 0)
+                {
+                    MetaServices.Save?.AddCurrency(CurrencyType.Gold, bonusGold);
+                    rewards?.AddCurrency(CurrencyType.Gold, bonusGold);
+                }
             }
 
             ReturnToMainMenu();
@@ -294,6 +324,110 @@ namespace SurvivorIO.Meta.Bridge
             _subscribed = false;
         }
 
+        private void ConfigureSurvivorAndPet()
+        {
+            if (playerController == null || _activeRun == null)
+            {
+                return;
+            }
+
+            MetaGameDatabaseSO db = MetaServices.Database;
+            if (db == null)
+            {
+                return;
+            }
+
+            SurvivorDefinitionSO survivorDef = db.FindSurvivor(_activeRun.selectedSurvivorId);
+            if (survivorDef != null)
+            {
+                if (survivorDef.worldSprite != null)
+                {
+                    playerController.SetHeroSprite(survivorDef.worldSprite);
+                }
+
+                SurvivorInnateSkillController innate = playerController.GetComponent<SurvivorInnateSkillController>();
+                if (innate == null)
+                {
+                    innate = playerController.gameObject.AddComponent<SurvivorInnateSkillController>();
+                }
+                innate.Configure(survivorDef, petProjectilePrefab);
+            }
+
+            if (!string.IsNullOrEmpty(_activeRun.equippedPetId))
+            {
+                PetDefinitionSO petDef = db.FindPet(_activeRun.equippedPetId);
+                if (petDef != null)
+                {
+                    Vector3 spawnPos = playerController.transform.position + new Vector3(-1.2f, 0.85f, 0f);
+                    GameObject petGo = new GameObject("CompanionPet");
+                    petGo.transform.position = spawnPos;
+
+                    SpriteRenderer petSr = petGo.AddComponent<SpriteRenderer>();
+                    petSr.sortingOrder = 19;
+
+                    PetCompanionController petCtrl = petGo.AddComponent<PetCompanionController>();
+                    petCtrl.SetupReferences(petSr, petProjectilePrefab);
+                    petCtrl.Configure(
+                        petDef,
+                        _activeRun.equippedPetRarity,
+                        _activeRun.equippedPetLevel,
+                        _activeRun.equippedPetStars,
+                        petProjectilePrefab);
+                    petSr.sortingOrder = 19;
+                }
+            }
+        }
+
+        private static WeaponTechBonuses BuildTechBonuses(List<MetaSkillModifier> skillModifiers)
+        {
+            WeaponTechBonuses bonuses = default;
+            if (skillModifiers == null || skillModifiers.Count == 0)
+            {
+                return bonuses;
+            }
+
+            for (int i = 0; i < skillModifiers.Count; i++)
+            {
+                MetaSkillModifier mod = skillModifiers[i];
+                string key = !string.IsNullOrEmpty(mod.modifierKey) ? mod.modifierKey : mod.sourceId;
+                if (string.IsNullOrEmpty(key))
+                {
+                    continue;
+                }
+
+                float mag = Mathf.Max(0f, mod.magnitude);
+                switch (key)
+                {
+                    case "tech_kunai":
+                        bonuses.extraKunaiPierce = Mathf.Max(bonuses.extraKunaiPierce, Mathf.Max(1, Mathf.RoundToInt(1f + mag)));
+                        bonuses.kunaiSpeedBonus = Mathf.Max(bonuses.kunaiSpeedBonus, mag);
+                        break;
+                    case "tech_lightning":
+                        bonuses.extraLightningBolts = Mathf.Max(bonuses.extraLightningBolts, Mathf.Max(1, Mathf.RoundToInt(1f + mag * 2f)));
+                        bonuses.lightningAreaBonus = Mathf.Max(bonuses.lightningAreaBonus, mag);
+                        break;
+                    case "tech_soccer":
+                        bonuses.soccerDamageBonus = Mathf.Max(bonuses.soccerDamageBonus, mag);
+                        bonuses.soccerDurationBonus = Mathf.Max(bonuses.soccerDurationBonus, 1.5f * (1f + mag));
+                        break;
+                    case "tech_guardian":
+                        bonuses.guardianSpinBonus = Mathf.Max(bonuses.guardianSpinBonus, mag * 1.5f);
+                        bonuses.guardianKnockbackBonus = Mathf.Max(bonuses.guardianKnockbackBonus, mag * 1.5f);
+                        break;
+                    case "tech_forcefield":
+                        bonuses.forcefieldRadiusBonus = Mathf.Max(bonuses.forcefieldRadiusBonus, mag);
+                        bonuses.forcefieldExtraSlow = Mathf.Max(bonuses.forcefieldExtraSlow, Mathf.Min(0.25f, mag * 0.5f));
+                        break;
+                    case "tech_molotov_brick":
+                        bonuses.fireAndBrickDamageBonus = Mathf.Max(bonuses.fireAndBrickDamageBonus, mag);
+                        bonuses.fireAndBrickAreaBonus = Mathf.Max(bonuses.fireAndBrickAreaBonus, mag);
+                        break;
+                }
+            }
+
+            return bonuses;
+        }
+
         private static string FormatConciseLootSummary(RewardBundle rewards)
         {
             if (rewards == null || rewards.IsEmpty)
@@ -328,6 +462,9 @@ namespace SurvivorIO.Meta.Bridge
                         case CurrencyType.ArmyKey:
                         case CurrencyType.EDFKey:
                         case CurrencyType.SGradeKey:
+                        case CurrencyType.PetKey:
+                        case CurrencyType.TechKey:
+                        case CurrencyType.SurvivorTicket:
                             totalKeys += c.amount;
                             break;
                         case CurrencyType.DesignWeapon:

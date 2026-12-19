@@ -373,7 +373,13 @@ namespace SurvivorIO.Meta.UI
 
             IRedDotRegistry dots = MetaServices.RedDots;
             SetTabDot(TabShop, dots != null && dots.HasRedDot(RedDotCategory.Shop));
-            SetTabDot(TabEquipment, dots != null && dots.HasRedDot(RedDotCategory.Equipment));
+
+            bool equipDot = dots != null && (
+                dots.HasRedDot(RedDotCategory.Equipment)
+                || dots.HasRedDot(RedDotCategory.Pets)
+                || dots.HasRedDot(RedDotCategory.TechParts)
+                || dots.HasRedDot(RedDotCategory.Survivors));
+            SetTabDot(TabEquipment, equipDot);
 
             bool battleDot = dots != null && (
                 dots.HasRedDot(RedDotCategory.Battle)
@@ -646,6 +652,21 @@ namespace SurvivorIO.Meta.UI
 
                     MetaItemSlotUI slot = GetOrCreateRewardSlot(slotCursor++);
                     slot.BindEquipmentReward(drop, def);
+                }
+            }
+
+            if (bundle.moduleDrops != null)
+            {
+                for (int i = 0; i < bundle.moduleDrops.Count; i++)
+                {
+                    ModuleItemRewardGrant drop = bundle.moduleDrops[i];
+                    if (string.IsNullOrEmpty(drop.itemId))
+                    {
+                        continue;
+                    }
+
+                    MetaItemSlotUI slot = GetOrCreateRewardSlot(slotCursor++);
+                    slot.BindModuleReward(drop);
                 }
             }
 

@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aaaa74d29d8e9ad44a5a11469b87cdd9, type: 3}
+  m_Name: Weapon_Molotov
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.WeaponDataSO
+  id: 7
+  displayName: Molotov
+  evoDisplayName: Fuel Barrel
+  description: Shatters Molotov bottles around you, leaving searing rings of fire.
+  evoDescription: "Ignites a dense 360\xB0 sea of electric-blue Fuel Barrel napalm that burns and slows!"
+  icon: {fileID: 21300000, guid: be70c34b47ef8a34096c63727ae7e8b5, type: 3}
+  evoIcon: {fileID: 21300000, guid: 47f43785034a6114586103b0f7a7891e, type: 3}
+  projectileSprite: {fileID: 21300000, guid: 7d5072201104f454a80095501026fabd, type: 3}
+  evoProjectileSprite: {fileID: 21300000, guid: d0655f2ac4b4d484ab39f894ea76357b, type: 3}
+  projectilePrefab: {fileID: 2270643292471184387, guid: c85b5f852e7df7e46a08986185ed6190, type: 3}
+  pairedPassive: 7
+  levelStats:
+  - damage: 14
+    cooldown: 3.6
+    areaScale: 1
+    duration: 3.6
+    projectileSpeed: 0
+    projectileCount: 2
+    pierceCount: 0
+    knockbackForce: 0.5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: Creates 2 blazing fire zones nearby.
+  - damage: 19
+    cooldown: 3.35
+    areaScale: 1.1
+    duration: 3.9
+    projectileSpeed: 0
+    projectileCount: 3
+    pierceCount: 0
+    knockbackForce: 0.6
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: +1 Fire puddle & stronger burn ticks.
+  - damage: 25
+    cooldown: 3.1
+    areaScale: 1.2
+    duration: 4.2
+    projectileSpeed: 0
+    projectileCount: 4
+    pierceCount: 0
+    knockbackForce: 0.7
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 4 larger pools engulf approaching mobs.
+  - damage: 31
+    cooldown: 2.85
+    areaScale: 1.3
+    duration: 4.5
+    projectileSpeed: 0
+    projectileCount: 5
+    pierceCount: 0
+    knockbackForce: 0.8
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 5 intense flames with faster refresh.
+  - damage: 38
+    cooldown: 2.6
+    areaScale: 1.42
+    duration: 4.8
+    projectileSpeed: 0
+    projectileCount: 6
+    pierceCount: 0
+    knockbackForce: 1
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 6 roaring fire zones scorch the field.
+  evoStats:
+    damage: 62
+    cooldown: 2.2
+    areaScale: 1.65
+    duration: 5.4
+    projectileSpeed: 0
+    projectileCount: 8
+    pierceCount: 0
+    knockbackForce: 1.2
+    slowMultiplier: 0.72
+    slowDuration: 0.75
+    upgradeSummary: 'EVO: 8 blue-flame Fuel Barrel napalm zones that burn & slow!'

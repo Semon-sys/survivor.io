@@ -18,7 +18,12 @@ namespace SurvivorIO.Meta.Core
         DesignGloves = 8,
         DesignSuit = 9,
         DesignBelt = 10,
-        DesignBoots = 11
+        DesignBoots = 11,
+        PetKey = 12,
+        TechKey = 13,
+        SurvivorTicket = 14,
+        PetCookie = 15,
+        EnergyEssence = 16
     }
 
     public enum EquipmentSlot
@@ -61,7 +66,10 @@ namespace SurvivorIO.Meta.Core
     {
         ArmyCrate = 0,
         EDFSupplies = 1,
-        SGradeSupplies = 2
+        SGradeSupplies = 2,
+        PetSupplies = 3,
+        TechPartCrate = 4,
+        SurvivorCapsule = 5
     }
 
     public enum TalentStatType
@@ -93,7 +101,10 @@ namespace SurvivorIO.Meta.Core
         Missions = 4,
         Mail = 5,
         Login = 6,
-        Talents = 7
+        Talents = 7,
+        Pets = 8,
+        TechParts = 9,
+        Survivors = 10
     }
 
     public enum EquipmentSortMode
@@ -192,9 +203,12 @@ namespace SurvivorIO.Meta.Core
         public float pctHp;
         public float moveSpeedPct;
         public float critChance;
+        public float critDamageBonus;
         public float healOnLevelUp;
         public float patrolYieldBonusPct;
         public WeaponId startingWeaponId;
+        public string activeSurvivorId;
+        public string activePetId;
         public List<MetaSkillModifier> skillModifiers;
 
         public float TotalAtk => Mathf.Max(1f, (ReferenceBaseAtk + flatAtk) * (1f + pctAtk));
@@ -220,9 +234,12 @@ namespace SurvivorIO.Meta.Core
                 pctHp = 0f,
                 moveSpeedPct = 0f,
                 critChance = 0f,
+                critDamageBonus = 0f,
                 healOnLevelUp = 0f,
                 patrolYieldBonusPct = 0f,
                 startingWeaponId = WeaponId.Kunai,
+                activeSurvivorId = "surv_common",
+                activePetId = null,
                 skillModifiers = new List<MetaSkillModifier>(8)
             };
         }
@@ -257,16 +274,62 @@ namespace SurvivorIO.Meta.Core
     }
 
     [Serializable]
+    public struct ModuleItemRewardGrant
+    {
+        public ItemCategory category;
+        public string itemId;
+        public ItemRarity rarity;
+        public int quantityOrShards;
+        public string grantedInstanceId;
+
+        public ModuleItemRewardGrant(
+            ItemCategory category,
+            string itemId,
+            ItemRarity rarity,
+            int quantityOrShards = 1,
+            string grantedInstanceId = null)
+        {
+            this.category = category;
+            this.itemId = itemId;
+            this.rarity = rarity;
+            this.quantityOrShards = quantityOrShards;
+            this.grantedInstanceId = grantedInstanceId;
+        }
+    }
+
+    [Serializable]
     public class RewardBundle
     {
         public string sourceTitle;
         public int accountXp;
         public List<CurrencyAmount> currencies = new List<CurrencyAmount>();
         public List<EquipmentRewardGrant> equipmentDrops = new List<EquipmentRewardGrant>();
+        public List<ModuleItemRewardGrant> moduleDrops = new List<ModuleItemRewardGrant>();
 
         public bool IsEmpty => accountXp <= 0
             && (currencies == null || currencies.Count == 0)
-            && (equipmentDrops == null || equipmentDrops.Count == 0);
+            && (equipmentDrops == null || equipmentDrops.Count == 0)
+            && (moduleDrops == null || moduleDrops.Count == 0);
+
+        public void AddModuleDrop(
+            ItemCategory category,
+            string itemId,
+            ItemRarity rarity,
+            int quantityOrShards = 1,
+            string grantedInstanceId = null)
+        {
+            if (string.IsNullOrEmpty(itemId))
+            {
+                return;
+            }
+
+            if (moduleDrops == null)
+            {
+                moduleDrops = new List<ModuleItemRewardGrant>();
+            }
+
+            moduleDrops.Add(new ModuleItemRewardGrant(category, itemId, rarity, quantityOrShards, grantedInstanceId));
+        }
 
         public void AddCurrency(CurrencyType type, int amount)
         {
@@ -328,10 +391,11 @@ namespace SurvivorIO.Meta.Core
         public TalentSave talents = new TalentSave();
         public SettingsSave settings = new SettingsSave();
 
-        // Reserved future-proof containers (Pets, Tech Parts, Collectibles)
+        // Reserved future-proof containers (Pets, Tech Parts, Collectibles, Survivors)
         public PetModuleSave petModule = new PetModuleSave();
         public TechPartModuleSave techPartModule = new TechPartModuleSave();
         public CollectibleModuleSave collectibleModule = new CollectibleModuleSave();
+        public SurvivorModuleSave survivorModule = new SurvivorModuleSave();
     }
 
     [Serializable]
@@ -421,7 +485,11 @@ namespace SurvivorIO.Meta.Core
         public int edfPityCounter;
         public int sGradeExcellentPityCounter;
         public int sGradeGuaranteedPityCounter;
+        public int petExcellentPityCounter;
+        public int techExcellentPityCounter;
+        public int survivorGuaranteedPityCounter;
         public bool freeArmyAdUsedToday;
+        public bool freePetAdUsedToday;
         public bool dailyShopRefreshedByAdToday;
         public List<DailyShopSlotState> dailyOffers = new List<DailyShopSlotState>();
         public List<string> purchasedFirstTimeIapIds = new List<string>();
@@ -500,6 +568,8 @@ namespace SurvivorIO.Meta.Core
         public ItemRarity rarity;
         public int level = 1;
         public int stars = 0;
+        public int investedGold = 0;
+        public int investedMaterials = 0;
     }
 
     [Serializable]
@@ -526,6 +596,23 @@ namespace SurvivorIO.Meta.Core
         public List<FutureModuleItemSave> ownedCollectibles = new List<FutureModuleItemSave>();
     }
 
+    [Serializable]
+    public class SurvivorSaveEntry
+    {
+        public string survivorId;
+        public bool unlocked;
+        public int level = 1;
+        public int stars = 1;
+        public int shards = 0;
+    }
+
+    [Serializable]
+    public class SurvivorModuleSave
+    {
+        public string selectedSurvivorId = "surv_common";
+        public List<SurvivorSaveEntry> ownedSurvivors = new List<SurvivorSaveEntry>();
+    }
+
     // -------------------------------------------------------------------------
     // Active Run Handoff Payload (MainMenu -> MainGame -> MainMenu)
     // -------------------------------------------------------------------------
@@ -541,6 +628,11 @@ namespace SurvivorIO.Meta.Core
         public float rewardMultiplier = 1f;
         public PlayerMetaStats metaStats = PlayerMetaStats.CreateDefault();
         public string equippedWeaponName = "Kunai";
+        public string selectedSurvivorId = "surv_common";
+        public string equippedPetId;
+        public ItemRarity equippedPetRarity = ItemRarity.Common;
+        public int equippedPetLevel = 1;
+        public int equippedPetStars = 0;
     }
 
     // -------------------------------------------------------------------------
@@ -719,10 +811,15 @@ namespace SurvivorIO.Meta.Core
         int EdfPullsUntilExcellent { get; }
         int SGradePullsUntilExcellent { get; }
         int SGradePullsUntilSGrade { get; }
+        int PetPullsUntilExcellent { get; }
+        int TechPullsUntilExcellent { get; }
+        int SurvivorPullsUntilGuaranteed { get; }
         bool CanWatchFreeArmyAdToday { get; }
+        bool CanWatchFreePetAdToday { get; }
         ChestConfigSO GetChestConfig(ChestType type);
         bool TryOpenChest(ChestType type, int count, out RewardBundle rewards, out string failReason);
         void OpenFreeArmyChestWithAd(Action<RewardBundle> onComplete);
+        void OpenFreePetChestWithAd(Action<RewardBundle> onComplete);
     }
 
     public interface IDailyShopService
@@ -750,6 +847,63 @@ namespace SurvivorIO.Meta.Core
         void RefreshAll();
     }
 
+    public interface IPetService : IStatProvider, IRedDotProvider
+    {
+        IReadOnlyList<FutureModuleItemSave> OwnedPets { get; }
+        FutureModuleItemSave GetEquippedPet();
+        FutureModuleItemSave GetPetByInstanceId(string instanceId);
+        PetDefinitionSO GetDefinition(string petId);
+        FutureModuleItemSave AddPet(string petId, ItemRarity rarity, bool autoEquipIfEmpty = true);
+        bool EquipPet(string instanceId);
+        bool IsEquipped(string instanceId);
+        int GetUpgradeGoldCost(FutureModuleItemSave pet);
+        int GetUpgradeCookieCost(FutureModuleItemSave pet);
+        bool CanUpgradePet(string instanceId);
+        bool TryUpgradePet(string instanceId);
+        bool CanMergePet(string primaryId, string fodderAId, string fodderBId);
+        bool TryMergePet(string primaryId, string fodderAId, string fodderBId, out int refundedGold, out int refundedCookies);
+        int MergeAllPets(out int totalRefundedGold, out int totalRefundedCookies);
+        float ComputePetAtk(FutureModuleItemSave pet);
+        float ComputePetHp(FutureModuleItemSave pet);
+    }
+
+    public interface ITechPartService : IStatProvider, IRedDotProvider
+    {
+        IReadOnlyList<FutureModuleItemSave> OwnedParts { get; }
+        FutureModuleItemSave GetSlottedPart(bool isAttackSlot, int slotIndex);
+        FutureModuleItemSave GetPartByInstanceId(string instanceId);
+        TechPartDefinitionSO GetDefinition(string partId);
+        FutureModuleItemSave AddTechPart(string partId, ItemRarity rarity, bool autoEquipIfSlotFree = true);
+        bool EquipTechPart(string instanceId);
+        bool UnequipTechPart(bool isAttackSlot, int slotIndex);
+        bool IsSlotted(string instanceId);
+        bool TryMergeTechPart(string primaryId, string fodderAId, string fodderBId);
+        int MergeAllTechParts();
+        float ComputePartStat(FutureModuleItemSave part);
+        float ComputePartResonanceMagnitude(FutureModuleItemSave part);
+    }
+
+    public interface ISurvivorService : IStatProvider, IRedDotProvider
+    {
+        string SelectedSurvivorId { get; }
+        SurvivorDefinitionSO GetDefinition(string survivorId);
+        SurvivorSaveEntry GetSaveEntry(string survivorId);
+        IReadOnlyList<SurvivorDefinitionSO> AllDefinitions { get; }
+        void AddSurvivorShards(string survivorId, int shards);
+        bool CanUnlock(string survivorId);
+        bool TryUnlockSurvivor(string survivorId);
+        bool SelectSurvivor(string survivorId);
+        int GetUpgradeGoldCost(string survivorId);
+        int GetUpgradeEssenceCost(string survivorId);
+        bool CanUpgradeLevel(string survivorId);
+        bool TryUpgradeLevel(string survivorId);
+        int GetStarUpShardCost(string survivorId);
+        bool CanStarUp(string survivorId);
+        bool TryStarUp(string survivorId);
+        float ComputeSurvivorAtk(string survivorId);
+        float ComputeSurvivorHp(string survivorId);
+    }
+
     /// <summary>
     /// Persistent service locator populated by AppBootstrap (DontDestroyOnLoad).
     /// All scene-scoped MainMenu UI views resolve services here rather than Inspector links to AppBootstrap.
@@ -763,6 +917,9 @@ namespace SurvivorIO.Meta.Core
         public static IIAPService IAP { get; set; }
         public static IStatAggregator Stats { get; set; }
         public static IEquipmentService Equipment { get; set; }
+        public static IPetService Pets { get; set; }
+        public static ITechPartService TechParts { get; set; }
+        public static ISurvivorService Survivors { get; set; }
         public static IPatrolService Patrol { get; set; }
         public static IChapterService Chapters { get; set; }
         public static IMissionService Missions { get; set; }

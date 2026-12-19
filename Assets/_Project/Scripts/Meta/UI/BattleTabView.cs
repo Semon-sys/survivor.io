@@ -23,6 +23,10 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Button prevChapterButton;
         [SerializeField] private Button nextChapterButton;
 
+        [Header("Active Hero & Companion Preview")]
+        [SerializeField] private Image activeHeroPreviewImage;
+        [SerializeField] private TMP_Text activeLoadoutBadgeText;
+
         [Header("Survival Milestone Chests (5m, 10m, 15m)")]
         [SerializeField] private Button[] milestoneButtons = new Button[3];
         [SerializeField] private TMP_Text[] milestoneLabels = new TMP_Text[3];
@@ -162,9 +166,21 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
+        public void SetupHeroPreviewReferences(Image heroImg, TMP_Text loadoutBadge)
+        {
+            activeHeroPreviewImage = heroImg;
+            activeLoadoutBadgeText = loadoutBadge;
+
+            if (Application.isPlaying)
+            {
+                RefreshHeroPreview();
+            }
+        }
+
         public void Refresh()
         {
             RefreshChapterCard();
+            RefreshHeroPreview();
             RefreshMilestones();
             RefreshStartButton();
             RefreshRedDots();
@@ -385,6 +401,57 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
+        private void RefreshHeroPreview()
+        {
+            string heroName = "Common";
+            Sprite heroSprite = null;
+
+            ISurvivorService survivors = MetaServices.Survivors;
+            string selectedId = survivors != null ? survivors.SelectedSurvivorId : null;
+            SurvivorDefinitionSO survDef = null;
+            if (survivors != null && !string.IsNullOrEmpty(selectedId))
+            {
+                survDef = survivors.GetDefinition(selectedId);
+            }
+
+            if (survDef == null && MetaServices.Database != null && !string.IsNullOrEmpty(selectedId))
+            {
+                survDef = MetaServices.Database.FindSurvivor(selectedId);
+            }
+
+            if (survDef != null)
+            {
+                if (!string.IsNullOrEmpty(survDef.displayName))
+                {
+                    heroName = survDef.displayName;
+                }
+                heroSprite = survDef.portraitIcon;
+            }
+
+            if (activeHeroPreviewImage != null && heroSprite != null)
+            {
+                activeHeroPreviewImage.sprite = heroSprite;
+                activeHeroPreviewImage.enabled = true;
+            }
+
+            if (activeLoadoutBadgeText != null)
+            {
+                string petName = "None";
+                IPetService pets = MetaServices.Pets;
+                FutureModuleItemSave equippedPet = pets != null ? pets.GetEquippedPet() : null;
+                if (equippedPet != null)
+                {
+                    PetDefinitionSO petDef = pets.GetDefinition(equippedPet.itemId)
+                        ?? (MetaServices.Database != null ? MetaServices.Database.FindPet(equippedPet.itemId) : null);
+                    petName = petDef != null && !string.IsNullOrEmpty(petDef.displayName)
+                        ? petDef.displayName
+                        : equippedPet.itemId;
+                }
+
+                activeLoadoutBadgeText.text = string.Format("Hero: {0}  |  Pet: {1}", heroName, petName);
+            }
+        }
+
         private void RefreshMilestones()
         {
             IChapterService chapters = MetaServices.Chapters;
@@ -492,6 +559,8 @@ namespace SurvivorIO.Meta.UI
             }
 
             MetaEvents.OnProfileChanged += HandleRefreshEvent;
+            MetaEvents.OnInventoryChanged += HandleRefreshEvent;
+            MetaEvents.OnStatsRecalculated += HandleStatsRecalculated;
             MetaEvents.OnRedDotsUpdated += HandleRedDotsUpdated;
             MetaEvents.OnCurrencyChanged += HandleCurrencyChanged;
             _subscribed = true;
@@ -505,12 +574,15 @@ namespace SurvivorIO.Meta.UI
             }
 
             MetaEvents.OnProfileChanged -= HandleRefreshEvent;
+            MetaEvents.OnInventoryChanged -= HandleRefreshEvent;
+            MetaEvents.OnStatsRecalculated -= HandleStatsRecalculated;
             MetaEvents.OnRedDotsUpdated -= HandleRedDotsUpdated;
             MetaEvents.OnCurrencyChanged -= HandleCurrencyChanged;
             _subscribed = false;
         }
 
         private void HandleRefreshEvent() => Refresh();
+        private void HandleStatsRecalculated(PlayerMetaStats stats) => RefreshHeroPreview();
         private void HandleRedDotsUpdated() => RefreshRedDots();
         private void HandleCurrencyChanged(CurrencyType type, int amount)
         {

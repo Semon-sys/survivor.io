@@ -27,6 +27,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 778b412a87c61c341aeca6a6e2f03433, type: 2}
   - {fileID: 11400000, guid: ab19dcb5e9788774d8a5ba1c18f6efdf, type: 2}
   - {fileID: 11400000, guid: 7358ac8c3a4f7b6479e933c3f8d9c029, type: 2}
+  - {fileID: 11400000, guid: 39e22f11860fe1f44b6082efed721424, type: 2}
+  - {fileID: 11400000, guid: 3d9c7fdcaf4f4a442bdca1e34bebbce5, type: 2}
+  - {fileID: 11400000, guid: d01b620223e4e8c44952217b2bf5273d, type: 2}
   chapterConfigs:
   - {fileID: 11400000, guid: ee75c27b7c63bc44ea2ca990e6dac01c, type: 2}
   - {fileID: 11400000, guid: 9808f951c1772f1459583f5f7971b184, type: 2}
@@ -50,3 +53,20 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 127d6031a21ef5444bee5b85b324771d, type: 2}
   - {fileID: 11400000, guid: 7bbf3e4fa44afb04492dafd36b9bceb5, type: 2}
   - {fileID: 11400000, guid: d97d0652172d10c4ba62bc1b7c856c7e, type: 2}
+  petDefinitions:
+  - {fileID: 11400000, guid: d885b3a3c31160a4c9eec1f911af94d5, type: 2}
+  - {fileID: 11400000, guid: 219b240ab5668334a93617a49801ffdc, type: 2}
+  - {fileID: 11400000, guid: 7f286219b7276a3439f16af2e3defdbe, type: 2}
+  - {fileID: 11400000, guid: 9c239f86dc8136549810aaf44d158777, type: 2}
+  survivorDefinitions:
+  - {fileID: 11400000, guid: 812621fa5246dae41a7808677644f2ee, type: 2}
+  - {fileID: 11400000, guid: 41d1756c4ff06b04cba0602e38b603f8, type: 2}
+  - {fileID: 11400000, guid: 792574fa7a9069d4d90c069300db2de4, type: 2}
+  - {fileID: 11400000, guid: 523f3ddc36e84c640a68217f77fb74dd, type: 2}
+  techPartDefinitions:
+  - {fileID: 11400000, guid: 7cbdde4dd0d74d3418aaae33a002f3ad, type: 2}
+  - {fileID: 11400000, guid: bbbcfe13436e263489b2be5e9dbef784, type: 2}
+  - {fileID: 11400000, guid: 8ae5016d1e0d06e47a3e844c19239390, type: 2}
+  - {fileID: 11400000, guid: 21402730b9b8636458248df226450a5f, type: 2}
+  - {fileID: 11400000, guid: b9efc8dfb1935bf448bbe87860b41fdc, type: 2}
+  - {fileID: 11400000, guid: c302515ed0a90e941bcc1f8afdd6d587, type: 2}

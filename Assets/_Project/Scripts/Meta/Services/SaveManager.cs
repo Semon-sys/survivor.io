@@ -19,6 +19,9 @@ namespace SurvivorIO.Meta.Services
         private const string ObfuscatedPrefix = "SV1:";
         private const string StarterWeaponItemId = "eq_wpn_kunai";
         private const string StarterSuitItemId = "eq_suit_tactical";
+        private const string StarterPetItemId = "pet_croaky";
+        private const string StarterTechPartItemId = "tech_kunai";
+        private const string StarterSurvivorId = "surv_common";
         private const string WelcomeMailId = "mail_welcome_v1";
 
         private static readonly byte[] ObfuscationKey = Encoding.UTF8.GetBytes("SurvivorIO_MetaSave_v1_Key_2026");
@@ -84,6 +87,11 @@ namespace SurvivorIO.Meta.Services
         /// </summary>
         public void Initialize()
         {
+            if (MetaServices.Save is MonoBehaviour existing && existing != null && !ReferenceEquals(existing, this))
+            {
+                return;
+            }
+
             MetaServices.Save = this;
             if (!isLoaded)
             {
@@ -458,6 +466,88 @@ namespace SurvivorIO.Meta.Services
                 }
             }
 
+            if (bundle.moduleDrops != null && bundle.moduleDrops.Count > 0)
+            {
+                bool grantedModuleFallbackDirectly = false;
+                for (int i = 0; i < bundle.moduleDrops.Count; i++)
+                {
+                    ModuleItemRewardGrant drop = bundle.moduleDrops[i];
+                    if (string.IsNullOrEmpty(drop.itemId) || !string.IsNullOrEmpty(drop.grantedInstanceId))
+                    {
+                        continue;
+                    }
+
+                    if (drop.category == ItemCategory.Pet)
+                    {
+                        if (MetaServices.Pets != null)
+                        {
+                            FutureModuleItemSave addedPet = MetaServices.Pets.AddPet(drop.itemId, drop.rarity, true);
+                            if (addedPet != null)
+                            {
+                                drop.grantedInstanceId = addedPet.instanceId;
+                                bundle.moduleDrops[i] = drop;
+                            }
+                        }
+                        else
+                        {
+                            FutureModuleItemSave fallbackPet = CreateModuleItemInstance(drop.itemId, drop.rarity);
+                            Data.petModule.unlocked = true;
+                            Data.petModule.ownedPets.Add(fallbackPet);
+                            if (string.IsNullOrEmpty(Data.petModule.equippedPetInstanceId))
+                            {
+                                Data.petModule.equippedPetInstanceId = fallbackPet.instanceId;
+                            }
+
+                            drop.grantedInstanceId = fallbackPet.instanceId;
+                            bundle.moduleDrops[i] = drop;
+                            grantedModuleFallbackDirectly = true;
+                        }
+                    }
+                    else if (drop.category == ItemCategory.TechPart)
+                    {
+                        if (MetaServices.TechParts != null)
+                        {
+                            FutureModuleItemSave addedPart = MetaServices.TechParts.AddTechPart(drop.itemId, drop.rarity, true);
+                            if (addedPart != null)
+                            {
+                                drop.grantedInstanceId = addedPart.instanceId;
+                                bundle.moduleDrops[i] = drop;
+                            }
+                        }
+                        else
+                        {
+                            FutureModuleItemSave fallbackPart = CreateModuleItemInstance(drop.itemId, drop.rarity);
+                            Data.techPartModule.unlocked = true;
+                            Data.techPartModule.ownedParts.Add(fallbackPart);
+                            drop.grantedInstanceId = fallbackPart.instanceId;
+                            bundle.moduleDrops[i] = drop;
+                            grantedModuleFallbackDirectly = true;
+                        }
+                    }
+                    else if (MetaServices.Database != null && MetaServices.Database.FindSurvivor(drop.itemId) != null)
+                    {
+                        int shardCount = Mathf.Max(1, drop.quantityOrShards);
+                        if (MetaServices.Survivors != null)
+                        {
+                            MetaServices.Survivors.AddSurvivorShards(drop.itemId, shardCount);
+                        }
+                        else
+                        {
+                            AddSurvivorShardsFallback(Data, drop.itemId, shardCount);
+                            grantedModuleFallbackDirectly = true;
+                        }
+
+                        drop.grantedInstanceId = "shards_granted";
+                        bundle.moduleDrops[i] = drop;
+                    }
+                }
+
+                if (grantedModuleFallbackDirectly)
+                {
+                    MetaEvents.RaiseInventoryChanged();
+                }
+            }
+
             SaveNow();
 
             if (MetaServices.RedDots != null)
@@ -501,6 +591,11 @@ namespace SurvivorIO.Meta.Services
             fresh.wallet.balances.Add(new CurrencyAmount(CurrencyType.ArmyKey, 1));
             fresh.wallet.balances.Add(new CurrencyAmount(CurrencyType.DesignWeapon, 5));
             fresh.wallet.balances.Add(new CurrencyAmount(CurrencyType.DesignSuit, 5));
+            fresh.wallet.balances.Add(new CurrencyAmount(CurrencyType.PetKey, 2));
+            fresh.wallet.balances.Add(new CurrencyAmount(CurrencyType.TechKey, 2));
+            fresh.wallet.balances.Add(new CurrencyAmount(CurrencyType.SurvivorTicket, 3));
+            fresh.wallet.balances.Add(new CurrencyAmount(CurrencyType.PetCookie, 25));
+            fresh.wallet.balances.Add(new CurrencyAmount(CurrencyType.EnergyEssence, 25));
 
             // Energy & Patrol (backdate Patrol by 45 minutes so player immediately sees live loot)
             fresh.energyPatrol.lastEnergyRegenUtc = nowUtc;
@@ -543,6 +638,29 @@ namespace SurvivorIO.Meta.Services
             fresh.inventory.equippedInstanceIds[(int)EquipmentSlot.Weapon] = starterWeapon.instanceId;
             fresh.inventory.equippedInstanceIds[(int)EquipmentSlot.Suit] = starterSuit.instanceId;
 
+            // Starter Pet (Croaky Common Lv1, equipped), Tech Part (Kunai Common Lv1, Attack Slot 0), & Survivor (Common Lv1 1★)
+            FutureModuleItemSave starterPet = CreateModuleItemInstance(StarterPetItemId, ItemRarity.Common);
+            fresh.petModule.unlocked = true;
+            fresh.petModule.ownedPets.Add(starterPet);
+            fresh.petModule.equippedPetInstanceId = starterPet.instanceId;
+
+            FutureModuleItemSave starterTech = CreateModuleItemInstance(StarterTechPartItemId, ItemRarity.Common);
+            fresh.techPartModule.unlocked = true;
+            fresh.techPartModule.attackSlotIds = new string[3];
+            fresh.techPartModule.defenseSlotIds = new string[3];
+            fresh.techPartModule.ownedParts.Add(starterTech);
+            fresh.techPartModule.attackSlotIds[0] = starterTech.instanceId;
+
+            fresh.survivorModule.selectedSurvivorId = StarterSurvivorId;
+            fresh.survivorModule.ownedSurvivors.Add(new SurvivorSaveEntry
+            {
+                survivorId = StarterSurvivorId,
+                unlocked = true,
+                level = 1,
+                stars = 1,
+                shards = 0
+            });
+
             // Pre-seeded Welcome Mail & Login state
             fresh.mailAndLogin.loginDaysClaimed = 0;
             fresh.mailAndLogin.lastLoginClaimUtcDay = -1;
@@ -551,7 +669,7 @@ namespace SurvivorIO.Meta.Services
             {
                 mailId = WelcomeMailId,
                 title = "Welcome Survivor!",
-                body = "Welcome to the city defense force! Claim this starter care package of Gems, S-Grade Keys, and Gold to power up your gear and unlock supply crates.",
+                body = "Welcome to the city defense force! Claim this starter care package of Gems, S-Grade Keys, Pet & Tech Keys, Survivor Tickets, and Gold to power up your squad.",
                 sentUtc = nowUtc,
                 isRead = false,
                 isClaimed = false,
@@ -559,7 +677,10 @@ namespace SurvivorIO.Meta.Services
                 {
                     new CurrencyAmount(CurrencyType.Gems, 1500),
                     new CurrencyAmount(CurrencyType.SGradeKey, 5),
-                    new CurrencyAmount(CurrencyType.Gold, 5000)
+                    new CurrencyAmount(CurrencyType.Gold, 5000),
+                    new CurrencyAmount(CurrencyType.PetKey, 2),
+                    new CurrencyAmount(CurrencyType.TechKey, 2),
+                    new CurrencyAmount(CurrencyType.SurvivorTicket, 3)
                 }
             };
             fresh.mailAndLogin.inbox.Add(welcomeMail);
@@ -694,6 +815,227 @@ namespace SurvivorIO.Meta.Services
 
             if (target.collectibleModule == null) target.collectibleModule = new CollectibleModuleSave();
             if (target.collectibleModule.ownedCollectibles == null) target.collectibleModule.ownedCollectibles = new List<FutureModuleItemSave>();
+
+            EnsureExpansionSaveDefaults(target);
+        }
+
+        /// <summary>
+        /// Auto-heals v1 saves created before Pets, Tech Parts, and Survivors went live
+        /// without wiping any existing player progress.
+        /// </summary>
+        public static void EnsureExpansionSaveDefaults(SaveData data)
+        {
+            if (data == null)
+            {
+                return;
+            }
+
+            // Pets module
+            if (data.petModule == null) data.petModule = new PetModuleSave();
+            if (data.petModule.ownedPets == null) data.petModule.ownedPets = new List<FutureModuleItemSave>();
+            data.petModule.unlocked = true;
+
+            for (int i = 0; i < data.petModule.ownedPets.Count; i++)
+            {
+                FutureModuleItemSave pet = data.petModule.ownedPets[i];
+                if (pet == null)
+                {
+                    continue;
+                }
+
+                if (string.IsNullOrEmpty(pet.instanceId)) pet.instanceId = Guid.NewGuid().ToString("N");
+                if (pet.level < 1) pet.level = 1;
+            }
+
+            if (data.petModule.ownedPets.Count == 0)
+            {
+                FutureModuleItemSave starterPet = CreateModuleItemInstance(StarterPetItemId, ItemRarity.Common);
+                data.petModule.ownedPets.Add(starterPet);
+                data.petModule.equippedPetInstanceId = starterPet.instanceId;
+            }
+            else if (string.IsNullOrEmpty(data.petModule.equippedPetInstanceId)
+                || !ContainsModuleInstance(data.petModule.ownedPets, data.petModule.equippedPetInstanceId))
+            {
+                for (int i = 0; i < data.petModule.ownedPets.Count; i++)
+                {
+                    if (data.petModule.ownedPets[i] != null && !string.IsNullOrEmpty(data.petModule.ownedPets[i].instanceId))
+                    {
+                        data.petModule.equippedPetInstanceId = data.petModule.ownedPets[i].instanceId;
+                        break;
+                    }
+                }
+            }
+
+            // Tech Parts module
+            if (data.techPartModule == null) data.techPartModule = new TechPartModuleSave();
+            if (data.techPartModule.ownedParts == null) data.techPartModule.ownedParts = new List<FutureModuleItemSave>();
+            if (data.techPartModule.attackSlotIds == null || data.techPartModule.attackSlotIds.Length != 3)
+            {
+                string[] resizedAtk = new string[3];
+                if (data.techPartModule.attackSlotIds != null)
+                {
+                    int len = Mathf.Min(3, data.techPartModule.attackSlotIds.Length);
+                    Array.Copy(data.techPartModule.attackSlotIds, resizedAtk, len);
+                }
+                data.techPartModule.attackSlotIds = resizedAtk;
+            }
+            if (data.techPartModule.defenseSlotIds == null || data.techPartModule.defenseSlotIds.Length != 3)
+            {
+                string[] resizedDef = new string[3];
+                if (data.techPartModule.defenseSlotIds != null)
+                {
+                    int len = Mathf.Min(3, data.techPartModule.defenseSlotIds.Length);
+                    Array.Copy(data.techPartModule.defenseSlotIds, resizedDef, len);
+                }
+                data.techPartModule.defenseSlotIds = resizedDef;
+            }
+            data.techPartModule.unlocked = true;
+
+            for (int i = 0; i < data.techPartModule.ownedParts.Count; i++)
+            {
+                FutureModuleItemSave part = data.techPartModule.ownedParts[i];
+                if (part == null)
+                {
+                    continue;
+                }
+
+                if (string.IsNullOrEmpty(part.instanceId)) part.instanceId = Guid.NewGuid().ToString("N");
+                if (part.level < 1) part.level = 1;
+            }
+
+            if (data.techPartModule.ownedParts.Count == 0)
+            {
+                FutureModuleItemSave starterTech = CreateModuleItemInstance(StarterTechPartItemId, ItemRarity.Common);
+                data.techPartModule.ownedParts.Add(starterTech);
+                if (string.IsNullOrEmpty(data.techPartModule.attackSlotIds[0]))
+                {
+                    data.techPartModule.attackSlotIds[0] = starterTech.instanceId;
+                }
+            }
+
+            // Survivors module
+            if (data.survivorModule == null) data.survivorModule = new SurvivorModuleSave();
+            if (data.survivorModule.ownedSurvivors == null) data.survivorModule.ownedSurvivors = new List<SurvivorSaveEntry>();
+
+            SurvivorSaveEntry commonEntry = null;
+            for (int i = 0; i < data.survivorModule.ownedSurvivors.Count; i++)
+            {
+                SurvivorSaveEntry entry = data.survivorModule.ownedSurvivors[i];
+                if (entry == null)
+                {
+                    continue;
+                }
+
+                if (entry.level < 1) entry.level = 1;
+                if (entry.stars < 1) entry.stars = 1;
+                if (entry.shards < 0) entry.shards = 0;
+
+                if (string.Equals(entry.survivorId, StarterSurvivorId, StringComparison.Ordinal))
+                {
+                    commonEntry = entry;
+                }
+            }
+
+            if (commonEntry == null)
+            {
+                commonEntry = new SurvivorSaveEntry
+                {
+                    survivorId = StarterSurvivorId,
+                    unlocked = true,
+                    level = 1,
+                    stars = 1,
+                    shards = 0
+                };
+                data.survivorModule.ownedSurvivors.Add(commonEntry);
+            }
+            else
+            {
+                commonEntry.unlocked = true;
+            }
+
+            bool selectedValid = false;
+            if (!string.IsNullOrEmpty(data.survivorModule.selectedSurvivorId))
+            {
+                for (int i = 0; i < data.survivorModule.ownedSurvivors.Count; i++)
+                {
+                    SurvivorSaveEntry entry = data.survivorModule.ownedSurvivors[i];
+                    if (entry != null
+                        && entry.unlocked
+                        && string.Equals(entry.survivorId, data.survivorModule.selectedSurvivorId, StringComparison.Ordinal))
+                    {
+                        selectedValid = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!selectedValid)
+            {
+                data.survivorModule.selectedSurvivorId = StarterSurvivorId;
+            }
+        }
+
+        private static FutureModuleItemSave CreateModuleItemInstance(string itemId, ItemRarity rarity)
+        {
+            return new FutureModuleItemSave
+            {
+                instanceId = Guid.NewGuid().ToString("N"),
+                itemId = itemId,
+                rarity = rarity,
+                level = 1,
+                stars = 0,
+                investedGold = 0,
+                investedMaterials = 0
+            };
+        }
+
+        private static bool ContainsModuleInstance(List<FutureModuleItemSave> list, string instanceId)
+        {
+            if (list == null || string.IsNullOrEmpty(instanceId))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] != null && string.Equals(list[i].instanceId, instanceId, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static void AddSurvivorShardsFallback(SaveData data, string survivorId, int shards)
+        {
+            if (data == null || string.IsNullOrEmpty(survivorId) || shards <= 0)
+            {
+                return;
+            }
+
+            if (data.survivorModule == null) data.survivorModule = new SurvivorModuleSave();
+            if (data.survivorModule.ownedSurvivors == null) data.survivorModule.ownedSurvivors = new List<SurvivorSaveEntry>();
+
+            for (int i = 0; i < data.survivorModule.ownedSurvivors.Count; i++)
+            {
+                SurvivorSaveEntry entry = data.survivorModule.ownedSurvivors[i];
+                if (entry != null && string.Equals(entry.survivorId, survivorId, StringComparison.Ordinal))
+                {
+                    long sum = (long)Mathf.Max(0, entry.shards) + shards;
+                    entry.shards = sum > int.MaxValue ? int.MaxValue : (int)sum;
+                    return;
+                }
+            }
+
+            data.survivorModule.ownedSurvivors.Add(new SurvivorSaveEntry
+            {
+                survivorId = survivorId,
+                unlocked = string.Equals(survivorId, StarterSurvivorId, StringComparison.Ordinal),
+                level = 1,
+                stars = 1,
+                shards = shards
+            });
         }
 
         private static bool TryReadAndParseSaveFile(string path, out SaveData parsed)

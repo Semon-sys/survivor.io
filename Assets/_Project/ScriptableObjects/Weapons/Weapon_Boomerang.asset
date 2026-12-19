@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aaaa74d29d8e9ad44a5a11469b87cdd9, type: 3}
+  m_Name: Weapon_Boomerang
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.WeaponDataSO
+  id: 6
+  displayName: Boomerang
+  evoDisplayName: Magnetic Dart
+  description: Throws spinning boomerangs that slice enemies and curve back past you.
+  evoDescription: Deploys counter-rotating Magnetic Darts spiraling endlessly around you!
+  icon: {fileID: 21300000, guid: b5326044ced7a504081b29f92c84bf55, type: 3}
+  evoIcon: {fileID: 21300000, guid: 2aada656677fce042ac33ae8cf8b71ef, type: 3}
+  projectileSprite: {fileID: 21300000, guid: ce6b711563bc69944bba9affb8c96de2, type: 3}
+  evoProjectileSprite: {fileID: 21300000, guid: fda289bb0915d864fad38351054f01c9, type: 3}
+  projectilePrefab: {fileID: 5164516183942020342, guid: 123cc9089174a0e498fec387d9146e77, type: 3}
+  pairedPassive: 6
+  levelStats:
+  - damage: 22
+    cooldown: 2.1
+    areaScale: 1
+    duration: 3
+    projectileSpeed: 13.5
+    projectileCount: 1
+    pierceCount: 99
+    knockbackForce: 3.5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: Throws a piercing returning boomerang.
+  - damage: 29
+    cooldown: 1.95
+    areaScale: 1.08
+    duration: 3.2
+    projectileSpeed: 14.5
+    projectileCount: 2
+    pierceCount: 99
+    knockbackForce: 4
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: +1 Boomerang with wider sweeping arc.
+  - damage: 36
+    cooldown: 1.8
+    areaScale: 1.15
+    duration: 3.4
+    projectileSpeed: 15.5
+    projectileCount: 2
+    pierceCount: 99
+    knockbackForce: 4.5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: Higher blade speed and slicing power.
+  - damage: 44
+    cooldown: 1.65
+    areaScale: 1.24
+    duration: 3.6
+    projectileSpeed: 16.5
+    projectileCount: 3
+    pierceCount: 99
+    knockbackForce: 5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 3 wide returning boomerangs.
+  - damage: 54
+    cooldown: 1.5
+    areaScale: 1.32
+    duration: 3.8
+    projectileSpeed: 17.5
+    projectileCount: 4
+    pierceCount: 99
+    knockbackForce: 5.5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 4 razor boomerangs carve the arena.
+  evoStats:
+    damage: 78
+    cooldown: 1.6
+    areaScale: 1.42
+    duration: 4.4
+    projectileSpeed: 16
+    projectileCount: 4
+    pierceCount: 999
+    knockbackForce: 6
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 'EVO: Twin counter-rotating Magnetic Dart spirals!'

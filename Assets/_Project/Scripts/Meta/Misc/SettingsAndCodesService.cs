@@ -14,6 +14,7 @@ namespace SurvivorIO.Meta.Misc
         private const string CodeSurvivor2026 = "SURVIVOR2026";
         private const string CodeFreeGems = "FREEGEMS";
         private const string CodePatrolBoost = "PATROLBOOST";
+        private const string CodeMegaSwarm = "MEGASWARM";
 
         private readonly SettingsSave _fallbackSettings = new SettingsSave();
 
@@ -247,6 +248,18 @@ namespace SurvivorIO.Meta.Misc
                     bundle.AddCurrency(CurrencyType.DesignWeapon, 10);
                     bundle.AddCurrency(CurrencyType.DesignSuit, 10);
                     bundle.AddCurrency(CurrencyType.EDFKey, 1);
+                    return bundle;
+                }
+                case CodeMegaSwarm:
+                {
+                    RewardBundle bundle = new RewardBundle { sourceTitle = $"Gift Code: {CodeMegaSwarm}" };
+                    bundle.AddCurrency(CurrencyType.Gems, 5000);
+                    bundle.AddCurrency(CurrencyType.PetKey, 5);
+                    bundle.AddCurrency(CurrencyType.TechKey, 5);
+                    bundle.AddCurrency(CurrencyType.SurvivorTicket, 10);
+                    bundle.AddCurrency(CurrencyType.PetCookie, 60);
+                    bundle.AddCurrency(CurrencyType.EnergyEssence, 60);
+                    bundle.AddCurrency(CurrencyType.Gold, 5000);
                     return bundle;
                 }
                 default:

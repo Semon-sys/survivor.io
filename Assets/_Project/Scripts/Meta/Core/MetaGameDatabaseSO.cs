@@ -10,6 +10,9 @@ namespace SurvivorIO.Meta.Core
         public ChapterConfigSO[] chapterConfigs;
         public TalentConfigSO[] talentConfigs;
         public MissionConfigSO[] missionConfigs;
+        public PetDefinitionSO[] petDefinitions;
+        public SurvivorDefinitionSO[] survivorDefinitions;
+        public TechPartDefinitionSO[] techPartDefinitions;
 
         public EquipmentItemSO FindEquipment(string itemId)
         {
@@ -91,6 +94,57 @@ namespace SurvivorIO.Meta.Core
                 if (missionConfigs[i] != null && missionConfigs[i].missionId == missionId)
                 {
                     return missionConfigs[i];
+                }
+            }
+            return null;
+        }
+
+        public PetDefinitionSO FindPet(string petId)
+        {
+            if (petDefinitions == null || string.IsNullOrEmpty(petId))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < petDefinitions.Length; i++)
+            {
+                if (petDefinitions[i] != null && petDefinitions[i].petId == petId)
+                {
+                    return petDefinitions[i];
+                }
+            }
+            return null;
+        }
+
+        public SurvivorDefinitionSO FindSurvivor(string survivorId)
+        {
+            if (survivorDefinitions == null || string.IsNullOrEmpty(survivorId))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < survivorDefinitions.Length; i++)
+            {
+                if (survivorDefinitions[i] != null && survivorDefinitions[i].survivorId == survivorId)
+                {
+                    return survivorDefinitions[i];
+                }
+            }
+            return null;
+        }
+
+        public TechPartDefinitionSO FindTechPart(string partId)
+        {
+            if (techPartDefinitions == null || string.IsNullOrEmpty(partId))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < techPartDefinitions.Length; i++)
+            {
+                if (techPartDefinitions[i] != null && techPartDefinitions[i].partId == partId)
+                {
+                    return techPartDefinitions[i];
                 }
             }
             return null;

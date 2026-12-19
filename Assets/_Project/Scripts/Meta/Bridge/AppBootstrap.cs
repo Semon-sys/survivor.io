@@ -1,9 +1,11 @@
+using SurvivorIO.Juice;
 using SurvivorIO.Meta.Battle;
 using SurvivorIO.Meta.Core;
 using SurvivorIO.Meta.Inventory;
 using SurvivorIO.Meta.Misc;
 using SurvivorIO.Meta.Services;
 using SurvivorIO.Meta.Shop;
+using SurvivorIO.Meta.Survivors;
 using UnityEngine;
 
 namespace SurvivorIO.Meta.Bridge
@@ -93,6 +95,11 @@ namespace SurvivorIO.Meta.Bridge
 
             FutureSystemsStubs futureStubs = GetOrAdd<FutureSystemsStubs>();
             futureStubs.InitializeAll();
+
+            SurvivorManager survivorManager = GetOrAdd<SurvivorManager>();
+            survivorManager.Initialize();
+
+            GetOrAdd<ProceduralAudioManager>();
 
             TalentSystem talentSystem = GetOrAdd<TalentSystem>();
             talentSystem.Initialize();

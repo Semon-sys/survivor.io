@@ -64,8 +64,8 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Button dailyAdRefreshButton;
         [SerializeField] private TMP_Text dailyAdRefreshButtonText;
 
-        [Header("Section 2: Supply Chests (Army, EDF, S-Grade)")]
-        [SerializeField] private ChestCardRefs[] chestCards = new ChestCardRefs[3];
+        [Header("Section 2: Supply Chests (Army, EDF, S-Grade, Pet, Tech, Survivor)")]
+        [SerializeField] private ChestCardRefs[] chestCards = new ChestCardRefs[6];
 
         [Header("Section 3: Watch Video to Earn")]
         [SerializeField] private Button adFreeGemsButton;
@@ -88,6 +88,7 @@ namespace SurvivorIO.Meta.UI
         private readonly List<MetaItemSlotUI> _pooledRevealCards = new List<MetaItemSlotUI>(10);
         private UnityEngine.Events.UnityAction[] _chest1xActions;
         private UnityEngine.Events.UnityAction[] _chest10xActions;
+        private UnityEngine.Events.UnityAction[] _chestFreeAdActions;
         private bool _subscribed;
         private bool _listenersWired;
 
@@ -302,6 +303,30 @@ namespace SurvivorIO.Meta.UI
             });
         }
 
+        public void OpenFreePetChestAd()
+        {
+            IChestGachaService chests = MetaServices.Chests;
+            if (chests == null)
+            {
+                return;
+            }
+
+            if (!chests.CanWatchFreePetAdToday)
+            {
+                MetaEvents.RaiseToastRequested("Daily Free Pet Supplies ad already claimed today!");
+                return;
+            }
+
+            chests.OpenFreePetChestWithAd(rewards =>
+            {
+                if (rewards != null && !rewards.IsEmpty)
+                {
+                    ShowChestRevealModal(rewards);
+                }
+                Refresh();
+            });
+        }
+
         public void WatchAdFreeGems()
         {
             MetaServices.GemStore?.WatchAdForReward("ad_free_gems", CurrencyType.Gems, 50, 3, _ => Refresh());
@@ -341,6 +366,8 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
+        public void ShowChestReveal(RewardBundle bundle) => ShowChestRevealModal(bundle);
+
         public void ShowChestRevealModal(RewardBundle bundle)
         {
             if (bundle == null || bundle.IsEmpty)
@@ -369,6 +396,21 @@ namespace SurvivorIO.Meta.UI
 
                         MetaItemSlotUI card = GetOrCreateRevealCard(slotIdx++);
                         card.BindEquipmentReward(drop, def);
+                    }
+                }
+
+                if (bundle.moduleDrops != null)
+                {
+                    for (int i = 0; i < bundle.moduleDrops.Count; i++)
+                    {
+                        ModuleItemRewardGrant drop = bundle.moduleDrops[i];
+                        if (string.IsNullOrEmpty(drop.itemId))
+                        {
+                            continue;
+                        }
+
+                        MetaItemSlotUI card = GetOrCreateRevealCard(slotIdx++);
+                        card.BindModuleReward(drop);
                     }
                 }
 
@@ -489,20 +531,21 @@ namespace SurvivorIO.Meta.UI
                 }
 
                 ChestConfigSO cfg = chests != null ? chests.GetChestConfig(card.chestType) : null;
-                int keys = cfg != null && save != null ? save.GetCurrency(cfg.keyCurrency) : 0;
-                int gemSingle = cfg != null ? cfg.gemCostSingle : 80;
-                int gemTen = cfg != null ? cfg.gemCostTen : 720;
+                CurrencyType keyCurr = cfg != null ? cfg.keyCurrency : GetFallbackKeyCurrency(card.chestType);
+                int keys = save != null ? save.GetCurrency(keyCurr) : 0;
+                int gemSingle = cfg != null ? cfg.gemCostSingle : GetFallbackGemCost(card.chestType, false);
+                int gemTen = cfg != null ? cfg.gemCostTen : GetFallbackGemCost(card.chestType, true);
 
                 if (card.titleText != null)
                 {
                     card.titleText.text = cfg != null && !string.IsNullOrEmpty(cfg.displayName)
                         ? cfg.displayName
-                        : card.chestType.ToString();
+                        : GetFallbackChestTitle(card.chestType);
                 }
 
                 if (card.keyAndCostText != null)
                 {
-                    string keyName = cfg != null ? MetaUIHelper.GetCurrencyShortName(cfg.keyCurrency) : "Key";
+                    string keyName = MetaUIHelper.GetCurrencyShortName(keyCurr);
                     card.keyAndCostText.text = string.Format("Keys: {0} ({1})  |  1x: {2} Gems  |  10x: {3} Gems", keys, keyName, gemSingle, gemTen);
                 }
 
@@ -513,25 +556,29 @@ namespace SurvivorIO.Meta.UI
 
                 if (card.open1xButtonText != null)
                 {
+                    string unit1 = keyCurr == CurrencyType.SurvivorTicket ? "1 TKT" : "1 KEY";
                     card.open1xButtonText.text = keys >= 1
-                        ? "OPEN 1x (1 KEY)"
+                        ? "OPEN 1x (" + unit1 + ")"
                         : "OPEN 1x (" + gemSingle + " Gems)";
                 }
 
                 if (card.open10xButtonText != null)
                 {
+                    string unit10 = keyCurr == CurrencyType.SurvivorTicket ? "10 TKTS" : "10 KEYS";
                     card.open10xButtonText.text = keys >= 10
-                        ? "OPEN 10x (10 KEYS)"
+                        ? "OPEN 10x (" + unit10 + ")"
                         : "OPEN 10x (" + gemTen + " Gems)";
                 }
 
                 if (card.freeAdButton != null)
                 {
-                    bool allowAd = card.chestType == ChestType.ArmyCrate && (cfg == null || cfg.allowDailyFreeAd);
+                    bool isArmyAd = card.chestType == ChestType.ArmyCrate && (cfg == null || cfg.allowDailyFreeAd);
+                    bool isPetAd = card.chestType == ChestType.PetSupplies && (cfg == null || cfg.allowDailyFreeAd);
+                    bool allowAd = isArmyAd || isPetAd;
                     card.freeAdButton.gameObject.SetActive(allowAd);
                     if (allowAd)
                     {
-                        bool canAd = chests != null && chests.CanWatchFreeArmyAdToday;
+                        bool canAd = chests != null && (isArmyAd ? chests.CanWatchFreeArmyAdToday : chests.CanWatchFreePetAdToday);
                         card.freeAdButton.interactable = canAd;
                         if (card.freeAdButtonText != null)
                         {
@@ -557,8 +604,56 @@ namespace SurvivorIO.Meta.UI
                     return string.Format("{0} pulls to guaranteed Excellent", chests.EdfPullsUntilExcellent);
                 case ChestType.SGradeSupplies:
                     return string.Format("{0} pulls to Excellent  |  {1} pulls to S-Grade!", chests.SGradePullsUntilExcellent, chests.SGradePullsUntilSGrade);
+                case ChestType.PetSupplies:
+                    return string.Format("{0} pulls to guaranteed Excellent Pet", chests.PetPullsUntilExcellent);
+                case ChestType.TechPartCrate:
+                    return string.Format("{0} pulls to guaranteed Excellent Tech", chests.TechPullsUntilExcellent);
+                case ChestType.SurvivorCapsule:
+                    return string.Format("{0} pulls to Rare/S-Grade Jackpot!", chests.SurvivorPullsUntilGuaranteed);
                 default:
                     return string.Empty;
+            }
+        }
+
+        private static CurrencyType GetFallbackKeyCurrency(ChestType type)
+        {
+            switch (type)
+            {
+                case ChestType.ArmyCrate: return CurrencyType.ArmyKey;
+                case ChestType.EDFSupplies: return CurrencyType.EDFKey;
+                case ChestType.SGradeSupplies: return CurrencyType.SGradeKey;
+                case ChestType.PetSupplies: return CurrencyType.PetKey;
+                case ChestType.TechPartCrate: return CurrencyType.TechKey;
+                case ChestType.SurvivorCapsule: return CurrencyType.SurvivorTicket;
+                default: return CurrencyType.ArmyKey;
+            }
+        }
+
+        private static int GetFallbackGemCost(ChestType type, bool isTenPull)
+        {
+            switch (type)
+            {
+                case ChestType.ArmyCrate: return isTenPull ? 720 : 80;
+                case ChestType.EDFSupplies: return isTenPull ? 2680 : 300;
+                case ChestType.SGradeSupplies: return isTenPull ? 2680 : 300;
+                case ChestType.PetSupplies: return isTenPull ? 2280 : 250;
+                case ChestType.TechPartCrate: return isTenPull ? 1800 : 200;
+                case ChestType.SurvivorCapsule: return isTenPull ? 2680 : 300;
+                default: return isTenPull ? 720 : 80;
+            }
+        }
+
+        private static string GetFallbackChestTitle(ChestType type)
+        {
+            switch (type)
+            {
+                case ChestType.ArmyCrate: return "Army Crate";
+                case ChestType.EDFSupplies: return "EDF Supplies";
+                case ChestType.SGradeSupplies: return "S-Grade Supplies";
+                case ChestType.PetSupplies: return "Pet Supplies";
+                case ChestType.TechPartCrate: return "Tech Part Crate";
+                case ChestType.SurvivorCapsule: return "Survivor Capsule";
+                default: return type.ToString();
             }
         }
 
@@ -702,6 +797,7 @@ namespace SurvivorIO.Meta.UI
             {
                 _chest1xActions = new UnityEngine.Events.UnityAction[chestCards.Length];
                 _chest10xActions = new UnityEngine.Events.UnityAction[chestCards.Length];
+                _chestFreeAdActions = new UnityEngine.Events.UnityAction[chestCards.Length];
                 for (int i = 0; i < chestCards.Length; i++)
                 {
                     ChestCardRefs card = chestCards[i];
@@ -727,7 +823,11 @@ namespace SurvivorIO.Meta.UI
 
                     if (card.freeAdButton != null)
                     {
-                        card.freeAdButton.onClick.AddListener(OpenFreeArmyChestAd);
+                        UnityEngine.Events.UnityAction freeAd = capturedType == ChestType.PetSupplies
+                            ? (UnityEngine.Events.UnityAction)OpenFreePetChestAd
+                            : OpenFreeArmyChestAd;
+                        _chestFreeAdActions[i] = freeAd;
+                        card.freeAdButton.onClick.AddListener(freeAd);
                     }
                 }
             }
@@ -787,9 +887,9 @@ namespace SurvivorIO.Meta.UI
                         card.open10xButton.onClick.RemoveListener(_chest10xActions[i]);
                     }
 
-                    if (card.freeAdButton != null)
+                    if (card.freeAdButton != null && _chestFreeAdActions != null && i < _chestFreeAdActions.Length && _chestFreeAdActions[i] != null)
                     {
-                        card.freeAdButton.onClick.RemoveListener(OpenFreeArmyChestAd);
+                        card.freeAdButton.onClick.RemoveListener(_chestFreeAdActions[i]);
                     }
                 }
             }

@@ -21,6 +21,11 @@ namespace SurvivorIO.UI
         [SerializeField] private TMP_Text timerText;
         [SerializeField] private TMP_Text killCountText;
 
+        [Header("Gameplay Polish (Combo, Gold, Active Buffs)")]
+        [SerializeField] private TMP_Text comboText;
+        [SerializeField] private TMP_Text runGoldText;
+        [SerializeField] private TMP_Text buffStatusText;
+
         [Header("Player HP")]
         [SerializeField] private Image playerHpFill;
         [SerializeField] private Color hpHighColor = new Color(0.18f, 0.88f, 0.42f, 1f);
@@ -51,6 +56,9 @@ namespace SurvivorIO.UI
         private readonly char[] _levelBuffer = new char[12];
         private readonly char[] _timerBuffer = new char[5];
         private readonly char[] _killBuffer = new char[12];
+        private readonly char[] _comboBuffer = new char[20];
+        private readonly char[] _runGoldBuffer = new char[16];
+        private readonly char[] _buffBuffer = new char[40];
 
         private readonly List<OwnedSlotView> _cachedActive = new List<OwnedSlotView>(6);
         private readonly List<OwnedSlotView> _cachedPassive = new List<OwnedSlotView>(6);
@@ -58,6 +66,11 @@ namespace SurvivorIO.UI
         private int _lastLevel = -1;
         private int _lastTimerSecond = -1;
         private int _lastKills = -1;
+        private int _lastCombo = -1;
+        private int _lastRunGold = -1;
+        private bool _lastOverdriveActive;
+        private int _lastOverdriveSeconds = -1;
+        private int _lastShieldCharges = -1;
 
         private bool _announcementActive;
         private float _announcementElapsed;
@@ -73,6 +86,9 @@ namespace SurvivorIO.UI
             GameEvents.OnBossDefeated += HandleBossDefeated;
             GameEvents.OnLoadoutChanged += HandleLoadoutChanged;
             GameEvents.OnWaveAnnouncement += HandleWaveAnnouncement;
+            GameEvents.OnComboUpdated += HandleComboUpdated;
+            GameEvents.OnRunGoldChanged += HandleRunGoldChanged;
+            GameEvents.OnBuffStateChanged += HandleBuffStateChanged;
 
             if (pauseButton != null)
             {
@@ -91,6 +107,9 @@ namespace SurvivorIO.UI
             GameEvents.OnBossDefeated -= HandleBossDefeated;
             GameEvents.OnLoadoutChanged -= HandleLoadoutChanged;
             GameEvents.OnWaveAnnouncement -= HandleWaveAnnouncement;
+            GameEvents.OnComboUpdated -= HandleComboUpdated;
+            GameEvents.OnRunGoldChanged -= HandleRunGoldChanged;
+            GameEvents.OnBuffStateChanged -= HandleBuffStateChanged;
 
             if (pauseButton != null)
             {
@@ -123,6 +142,22 @@ namespace SurvivorIO.UI
             if (_lastKills < 0)
             {
                 HandleKillCountChanged(0);
+            }
+
+            if (_lastCombo < 0)
+            {
+                HandleComboUpdated(0);
+            }
+
+            if (_lastRunGold < 0)
+            {
+                int initialGold = GameServices.CombatWorld != null ? GameServices.CombatWorld.RunBonusGold : 0;
+                HandleRunGoldChanged(initialGold);
+            }
+
+            if (_lastOverdriveSeconds < 0 && _lastShieldCharges < 0)
+            {
+                HandleBuffStateChanged(false, 0f, 0);
             }
 
             IPlayerContext player = GameServices.Player;
@@ -247,6 +282,27 @@ namespace SurvivorIO.UI
             }
         }
 
+        public void SetupPolishReferences(TMP_Text comboLabel, TMP_Text goldLabel, TMP_Text buffLabel)
+        {
+            comboText = comboLabel;
+            runGoldText = goldLabel;
+            buffStatusText = buffLabel;
+
+            _lastCombo = -1;
+            _lastRunGold = -1;
+            _lastOverdriveActive = false;
+            _lastOverdriveSeconds = -1;
+            _lastShieldCharges = -1;
+
+            if (Application.isPlaying)
+            {
+                HandleComboUpdated(0);
+                int initialGold = GameServices.CombatWorld != null ? GameServices.CombatWorld.RunBonusGold : 0;
+                HandleRunGoldChanged(initialGold);
+                HandleBuffStateChanged(false, 0f, 0);
+            }
+        }
+
         public void RefreshLoadout()
         {
             IUpgradeProvider provider = GameServices.UpgradeProvider;
@@ -326,6 +382,157 @@ namespace SurvivorIO.UI
             _lastKills = totalKills;
             int len = FastCharFormatter.WriteInt(_killBuffer, 0, totalKills);
             killCountText.SetCharArray(_killBuffer, 0, len);
+        }
+
+        private void HandleComboUpdated(int comboCount)
+        {
+            if (comboText == null)
+            {
+                return;
+            }
+
+            if (comboCount < 3)
+            {
+                _lastCombo = comboCount;
+                if (comboText.gameObject.activeSelf)
+                {
+                    comboText.gameObject.SetActive(false);
+                }
+                return;
+            }
+
+            if (!comboText.gameObject.activeSelf)
+            {
+                comboText.gameObject.SetActive(true);
+            }
+
+            if (comboCount == _lastCombo)
+            {
+                return;
+            }
+
+            _lastCombo = comboCount;
+            int len = FastCharFormatter.WritePrefixInt(_comboBuffer, "COMBO x", comboCount);
+            comboText.SetCharArray(_comboBuffer, 0, len);
+        }
+
+        private void HandleRunGoldChanged(int totalRunGold)
+        {
+            if (runGoldText == null)
+            {
+                return;
+            }
+
+            int clamped = Mathf.Max(0, totalRunGold);
+            if (clamped <= 0)
+            {
+                _lastRunGold = 0;
+                if (runGoldText.gameObject.activeSelf)
+                {
+                    runGoldText.gameObject.SetActive(false);
+                }
+                return;
+            }
+
+            if (!runGoldText.gameObject.activeSelf)
+            {
+                runGoldText.gameObject.SetActive(true);
+            }
+
+            if (clamped == _lastRunGold)
+            {
+                return;
+            }
+
+            _lastRunGold = clamped;
+            int pos = FastCharFormatter.WritePrefixInt(_runGoldBuffer, "+", clamped);
+            if (pos < _runGoldBuffer.Length)
+            {
+                _runGoldBuffer[pos++] = 'g';
+            }
+
+            runGoldText.SetCharArray(_runGoldBuffer, 0, pos);
+        }
+
+        private void HandleBuffStateChanged(bool overdriveActive, float overdriveRemaining, int shieldCharges)
+        {
+            if (buffStatusText == null)
+            {
+                return;
+            }
+
+            int clampedShield = Mathf.Max(0, shieldCharges);
+            int overdriveSecs = overdriveActive ? Mathf.Max(1, Mathf.CeilToInt(overdriveRemaining)) : 0;
+            bool showAny = overdriveActive || clampedShield > 0;
+
+            if (!showAny)
+            {
+                _lastOverdriveActive = false;
+                _lastOverdriveSeconds = 0;
+                _lastShieldCharges = 0;
+                if (buffStatusText.gameObject.activeSelf)
+                {
+                    buffStatusText.gameObject.SetActive(false);
+                }
+                return;
+            }
+
+            if (!buffStatusText.gameObject.activeSelf)
+            {
+                buffStatusText.gameObject.SetActive(true);
+            }
+
+            if (_lastOverdriveActive == overdriveActive
+                && _lastOverdriveSeconds == overdriveSecs
+                && _lastShieldCharges == clampedShield)
+            {
+                return;
+            }
+
+            _lastOverdriveActive = overdriveActive;
+            _lastOverdriveSeconds = overdriveSecs;
+            _lastShieldCharges = clampedShield;
+
+            int pos = 0;
+            if (overdriveActive)
+            {
+                pos = WriteLiteral(_buffBuffer, pos, "OVERDRIVE ");
+                pos = FastCharFormatter.WriteInt(_buffBuffer, pos, overdriveSecs);
+                if (pos < _buffBuffer.Length)
+                {
+                    _buffBuffer[pos++] = 's';
+                }
+            }
+
+            if (clampedShield > 0)
+            {
+                if (pos > 0)
+                {
+                    pos = WriteLiteral(_buffBuffer, pos, "  |  ");
+                }
+
+                pos = WriteLiteral(_buffBuffer, pos, "SHIELD x");
+                pos = FastCharFormatter.WriteInt(_buffBuffer, pos, clampedShield);
+            }
+
+            buffStatusText.SetCharArray(_buffBuffer, 0, pos);
+        }
+
+        private static int WriteLiteral(char[] buffer, int startIndex, string literal)
+        {
+            if (buffer == null || string.IsNullOrEmpty(literal))
+            {
+                return startIndex;
+            }
+
+            int pos = startIndex;
+            int count = literal.Length;
+            for (int i = 0; i < count && pos < buffer.Length; i++)
+            {
+                buffer[pos++] = literal[i];
+            }
+
+            return pos;
         }
 
         private void HandleBossSpawned(string bossName, float currentHp, float maxHp)

@@ -63,6 +63,11 @@ namespace SurvivorIO.Meta.UI
                 case CurrencyType.DesignSuit: return "Suit Design";
                 case CurrencyType.DesignBelt: return "Belt Design";
                 case CurrencyType.DesignBoots: return "Boots Design";
+                case CurrencyType.PetKey: return "Pet Key";
+                case CurrencyType.TechKey: return "Tech Key";
+                case CurrencyType.SurvivorTicket: return "Survivor Ticket";
+                case CurrencyType.PetCookie: return "Pet Cookie";
+                case CurrencyType.EnergyEssence: return "Energy Essence";
                 default: return type.ToString();
             }
         }
@@ -83,6 +88,11 @@ namespace SurvivorIO.Meta.UI
                 case CurrencyType.DesignSuit: return "Suit Design";
                 case CurrencyType.DesignBelt: return "Belt Design";
                 case CurrencyType.DesignBoots: return "Boot Design";
+                case CurrencyType.PetKey: return "Pet Key";
+                case CurrencyType.TechKey: return "Tech Key";
+                case CurrencyType.SurvivorTicket: return "Hero Tkt";
+                case CurrencyType.PetCookie: return "Cookie";
+                case CurrencyType.EnergyEssence: return "Essence";
                 default: return type.ToString();
             }
         }
@@ -97,6 +107,11 @@ namespace SurvivorIO.Meta.UI
                 case CurrencyType.ArmyKey: return new Color(0.32f, 0.78f, 0.42f, 1f);
                 case CurrencyType.EDFKey: return new Color(0.28f, 0.62f, 0.98f, 1f);
                 case CurrencyType.SGradeKey: return new Color(0.96f, 0.34f, 0.72f, 1f);
+                case CurrencyType.PetKey: return new Color(0.30f, 0.86f, 0.56f, 1f);
+                case CurrencyType.TechKey: return new Color(0.26f, 0.72f, 0.98f, 1f);
+                case CurrencyType.SurvivorTicket: return new Color(0.98f, 0.68f, 0.22f, 1f);
+                case CurrencyType.PetCookie: return new Color(0.86f, 0.60f, 0.32f, 1f);
+                case CurrencyType.EnergyEssence: return new Color(0.58f, 0.44f, 0.98f, 1f);
                 default: return new Color(0.70f, 0.75f, 0.85f, 1f);
             }
         }
@@ -199,6 +214,59 @@ namespace SurvivorIO.Meta.UI
                     sb.Append(GetRarityDisplayName(drop.rarity))
                       .Append(' ')
                       .Append(itemName);
+                    hasLine = true;
+                }
+            }
+
+            if (bundle.moduleDrops != null)
+            {
+                MetaGameDatabaseSO db = MetaServices.Database;
+                for (int i = 0; i < bundle.moduleDrops.Count; i++)
+                {
+                    ModuleItemRewardGrant drop = bundle.moduleDrops[i];
+                    if (string.IsNullOrEmpty(drop.itemId))
+                    {
+                        continue;
+                    }
+
+                    if (hasLine)
+                    {
+                        sb.Append(separator);
+                    }
+
+                    if (drop.category == ItemCategory.Pet)
+                    {
+                        PetDefinitionSO pet = db != null ? db.FindPet(drop.itemId) : MetaServices.Pets?.GetDefinition(drop.itemId);
+                        string petName = pet != null && !string.IsNullOrEmpty(pet.displayName) ? pet.displayName : drop.itemId;
+                        sb.Append(GetRarityDisplayName(drop.rarity)).Append(" Pet: ").Append(petName);
+                    }
+                    else if (drop.category == ItemCategory.TechPart)
+                    {
+                        TechPartDefinitionSO tech = db != null ? db.FindTechPart(drop.itemId) : MetaServices.TechParts?.GetDefinition(drop.itemId);
+                        string techName = tech != null && !string.IsNullOrEmpty(tech.displayName) ? tech.displayName : drop.itemId;
+                        sb.Append(GetRarityDisplayName(drop.rarity)).Append(" Tech: ").Append(techName);
+                    }
+                    else
+                    {
+                        SurvivorDefinitionSO surv = db != null ? db.FindSurvivor(drop.itemId) : MetaServices.Survivors?.GetDefinition(drop.itemId);
+                        if (surv != null)
+                        {
+                            if (surv.grade == ItemGrade.SGrade)
+                            {
+                                sb.Append("[S] ");
+                            }
+
+                            sb.Append(string.IsNullOrEmpty(surv.displayName) ? drop.itemId : surv.displayName)
+                              .Append(" x")
+                              .Append(Mathf.Max(1, drop.quantityOrShards))
+                              .Append(" Shards");
+                        }
+                        else
+                        {
+                            sb.Append(GetRarityDisplayName(drop.rarity)).Append(' ').Append(drop.itemId);
+                        }
+                    }
+
                     hasLine = true;
                 }
             }

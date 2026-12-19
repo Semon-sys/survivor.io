@@ -21,11 +21,16 @@ namespace SurvivorIO.Enemies
         [SerializeField] private Transform arenaWallRight;
         [SerializeField] private float arenaWallThickness = 0.5f;
 
+        [Header("Supply Crate Spawning")]
+        [SerializeField] private float supplyCrateSpawnInterval = 18f;
+        [SerializeField] private int maxActiveSupplyCrates = 5;
+
         private bool[] surgeTriggered;
         private bool[] bossTriggered;
 
         private float elapsedTime;
         private float spawnTimer;
+        private float supplyCrateTimer;
         private int lastReportedSecond = -1;
         private int activeBossCount;
         private bool activeBossIsFinal;
@@ -143,6 +148,7 @@ namespace SurvivorIO.Enemies
 
             elapsedTime = 0f;
             spawnTimer = 0.25f;
+            supplyCrateTimer = Mathf.Max(1f, supplyCrateSpawnInterval);
             lastReportedSecond = 0;
             activeBossCount = 0;
             activeBossIsFinal = false;
@@ -199,6 +205,9 @@ namespace SurvivorIO.Enemies
 
             // Process timed boss events
             TickBossEvents(stageHpMult, stageSpeedMult, player);
+
+            // Process periodic world supply crates
+            TickSupplyCrateSpawning(dt, player.Position);
 
             // Check time-based victory when no final boss is alive/pending
             if (elapsedTime >= totalDuration && activeBossCount <= 0 && !hasAnyFinalBossConfigured)
@@ -380,8 +389,36 @@ namespace SurvivorIO.Enemies
             }
 
             float bossMaxHp = boss != null ? boss.MaxHp : bossEvent.bossData.maxHp * hpMult;
+            GameEvents.RaiseCombatSfxRequested(CombatSfxId.BossAlert);
+            GameEvents.RaiseCameraShakeRequested(0.35f, 0.35f);
             GameEvents.RaiseWaveAnnouncement(BossApproachingText);
             GameEvents.RaiseBossSpawned(bossEvent.bossData.displayName, bossMaxHp, bossMaxHp);
+        }
+
+        private void TickSupplyCrateSpawning(float dt, Vector2 playerPos)
+        {
+            if (supplyCrateSpawnInterval <= 0f || maxActiveSupplyCrates <= 0)
+            {
+                return;
+            }
+
+            supplyCrateTimer -= dt;
+            if (supplyCrateTimer > 0f)
+            {
+                return;
+            }
+
+            supplyCrateTimer = supplyCrateSpawnInterval;
+
+            if (poolManager.ActiveSupplyCrateCount >= maxActiveSupplyCrates)
+            {
+                return;
+            }
+
+            GetViewportBounds(playerPos, out Vector2 center, out float halfW, out float halfH);
+            float padding = waveConfig != null && waveConfig.spawnRingPadding > 0f ? waveConfig.spawnRingPadding : 2.0f;
+            Vector2 spawnPos = GetOffscreenRingPosition(center, halfW, halfH, padding);
+            poolManager.SpawnSupplyCrate(spawnPos);
         }
 
         private void HandleBossDefeated(string bossName)

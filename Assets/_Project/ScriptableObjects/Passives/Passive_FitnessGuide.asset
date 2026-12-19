@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8934dbf70fd49e14da49e27fb73a21fb, type: 3}
+  m_Name: Passive_FitnessGuide
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.PassiveDataSO
+  id: 5
+  displayName: Fitness Guide
+  description: Greatly increases Max HP %. Evolves Brick at Max Level.
+  icon: {fileID: 21300000, guid: a9c8f793297e9524f866d893f306a48b, type: 3}
+  pairedWeapon: 5
+  levelStats:
+  - primaryValue: 0.2
+    secondaryValue: 0
+    upgradeSummary: '+20% Max HP (Synergy: Brick)'
+  - primaryValue: 0.4
+    secondaryValue: 0
+    upgradeSummary: +40% Max HP
+  - primaryValue: 0.6
+    secondaryValue: 0
+    upgradeSummary: +60% Max HP
+  - primaryValue: 0.8
+    secondaryValue: 0
+    upgradeSummary: +80% Max HP
+  - primaryValue: 1
+    secondaryValue: 0
+    upgradeSummary: +100% Max HP

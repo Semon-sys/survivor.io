@@ -24,7 +24,11 @@ namespace SurvivorIO.Core
         Kunai = 0,
         Forcefield = 1,
         Guardian = 2,
-        LightningEmitter = 3
+        LightningEmitter = 3,
+        SoccerBall = 4,
+        Brick = 5,
+        Boomerang = 6,
+        Molotov = 7
     }
 
     public enum PassiveId
@@ -32,7 +36,11 @@ namespace SurvivorIO.Core
         Scroll = 0,
         EnergyDrink = 1,
         ExoBracer = 2,
-        EnergyCube = 3
+        EnergyCube = 3,
+        SportsShoes = 4,
+        FitnessGuide = 5,
+        HiPowerMagnet = 6,
+        HEFuel = 7
     }
 
     public enum EnemyArchetype
@@ -48,7 +56,30 @@ namespace SurvivorIO.Core
     {
         HealMeat = 0,
         ScreenMagnet = 1,
-        ScreenBomb = 2
+        ScreenBomb = 2,
+        LuckyChest = 3,
+        OverdrivePill = 4,
+        EnergyShield = 5,
+        GoldPouch = 6
+    }
+
+    public enum CombatSfxId
+    {
+        WeaponFire = 0,
+        EnemyHit = 1,
+        CritHit = 2,
+        EnemyDeath = 3,
+        XpPickup = 4,
+        PowerupPickup = 5,
+        LuckyChest = 6,
+        LevelUp = 7,
+        EvoUnlock = 8,
+        ShieldBreak = 9,
+        CrateBreak = 10,
+        BombExplosion = 11,
+        BossAlert = 12,
+        UiClick = 13,
+        GachaReveal = 14
     }
 
     public enum XPGemTier
@@ -77,6 +108,23 @@ namespace SurvivorIO.Core
     }
 
     [Serializable]
+    public struct WeaponTechBonuses
+    {
+        public int extraKunaiPierce;
+        public float kunaiSpeedBonus;
+        public int extraLightningBolts;
+        public float lightningAreaBonus;
+        public float soccerDamageBonus;
+        public float soccerDurationBonus;
+        public float guardianSpinBonus;
+        public float guardianKnockbackBonus;
+        public float forcefieldRadiusBonus;
+        public float forcefieldExtraSlow;
+        public float fireAndBrickDamageBonus;
+        public float fireAndBrickAreaBonus;
+    }
+
+    [Serializable]
     public struct PlayerStatModifiers
     {
         public float moveSpeedMultiplier;
@@ -89,6 +137,10 @@ namespace SurvivorIO.Core
         public float hpRegenPerSecond;
         public float magnetRadiusBonus;
         public float critChance;
+        public float critDamageMultiplier;
+        public float projectileSpeedMultiplier;
+        public float maxHpPercentBonus;
+        public WeaponTechBonuses techBonuses;
 
         public static PlayerStatModifiers Default => new PlayerStatModifiers
         {
@@ -101,7 +153,11 @@ namespace SurvivorIO.Core
             maxHpBonus = 0f,
             hpRegenPerSecond = 0f,
             magnetRadiusBonus = 0f,
-            critChance = 0f
+            critChance = 0f,
+            critDamageMultiplier = 2.0f,
+            projectileSpeedMultiplier = 1.0f,
+            maxHpPercentBonus = 0f,
+            techBonuses = default
         };
     }
 
@@ -249,6 +305,8 @@ namespace SurvivorIO.Core
         void SpawnXPGem(Vector2 worldPos, XPGemTier tier, int xpValue);
         void SpawnPickup(Vector2 worldPos, PickupKind kind);
         void RegisterKill(bool isBoss, string bossName);
+        int RunBonusGold { get; }
+        void AddRunBonusGold(int amount);
     }
 
     public interface IWeaponController
@@ -269,6 +327,7 @@ namespace SurvivorIO.Core
         int RollUpgradeOptions(List<UpgradeOption> results, int maxCount);
         void ApplyUpgrade(in UpgradeOption option);
         void GetOwnedLoadout(List<OwnedSlotView> activeOut, List<OwnedSlotView> passiveOut);
+        bool GrantInstantRandomUpgrade(out UpgradeOption grantedOption);
     }
 
     public interface IDamageNumberSpawner
@@ -315,6 +374,13 @@ namespace SurvivorIO.Core
         public static event Action<UpgradeOption> OnUpgradeChosen;
         public static event Action OnRestartRequested;
         public static event Action<string> OnWaveAnnouncement;
+        public static event Action<int> OnRunGoldChanged;
+        public static event Action<int> OnComboUpdated;
+        public static event Action<bool, float, int> OnBuffStateChanged;
+        public static event Action<float, float> OnCameraShakeRequested;
+        public static event Action<Color, float> OnScreenFlashRequested;
+        public static event Action<CombatSfxId> OnCombatSfxRequested;
+        public static event Action<Vector2, Color, int, float> OnBurstVfxRequested;
 
         public static void RaisePlayerHPChanged(float current, float max) => OnPlayerHPChanged?.Invoke(current, max);
         public static void RaisePlayerXPChanged(int currentXp, int xpToNext, int level) => OnPlayerXPChanged?.Invoke(currentXp, xpToNext, level);
@@ -331,6 +397,15 @@ namespace SurvivorIO.Core
         public static void RaiseUpgradeChosen(UpgradeOption option) => OnUpgradeChosen?.Invoke(option);
         public static void RaiseRestartRequested() => OnRestartRequested?.Invoke();
         public static void RaiseWaveAnnouncement(string message) => OnWaveAnnouncement?.Invoke(message);
+        public static void RaiseRunGoldChanged(int totalRunGold) => OnRunGoldChanged?.Invoke(totalRunGold);
+        public static void RaiseComboUpdated(int comboCount) => OnComboUpdated?.Invoke(comboCount);
+        public static void RaiseBuffStateChanged(bool overdriveActive, float overdriveRemaining, int shieldCharges)
+            => OnBuffStateChanged?.Invoke(overdriveActive, overdriveRemaining, shieldCharges);
+        public static void RaiseCameraShakeRequested(float intensity, float duration) => OnCameraShakeRequested?.Invoke(intensity, duration);
+        public static void RaiseScreenFlashRequested(Color color, float duration) => OnScreenFlashRequested?.Invoke(color, duration);
+        public static void RaiseCombatSfxRequested(CombatSfxId sfxId) => OnCombatSfxRequested?.Invoke(sfxId);
+        public static void RaiseBurstVfxRequested(Vector2 worldPos, Color color, int count = 6, float scale = 1f)
+            => OnBurstVfxRequested?.Invoke(worldPos, color, count, scale);
 
         public static void ClearAllListeners()
         {
@@ -349,6 +424,13 @@ namespace SurvivorIO.Core
             OnUpgradeChosen = null;
             OnRestartRequested = null;
             OnWaveAnnouncement = null;
+            OnRunGoldChanged = null;
+            OnComboUpdated = null;
+            OnBuffStateChanged = null;
+            OnCameraShakeRequested = null;
+            OnScreenFlashRequested = null;
+            OnCombatSfxRequested = null;
+            OnBurstVfxRequested = null;
         }
     }
 

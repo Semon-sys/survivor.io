@@ -430,12 +430,17 @@ namespace SurvivorIO.Enemies
                     if (critChance > 0f && UnityEngine.Random.value < critChance)
                     {
                         isCrit = true;
-                        amount *= 2f;
+                        float critMult = playerCtx.StatModifiers.critDamageMultiplier > 1f
+                            ? playerCtx.StatModifiers.critDamageMultiplier
+                            : 2f;
+                        amount *= critMult;
                     }
                 }
             }
 
             currentHp -= amount;
+
+            GameEvents.RaiseCombatSfxRequested(isCrit ? CombatSfxId.CritHit : CombatSfxId.EnemyHit);
 
             int displayDamage = Mathf.Max(1, Mathf.RoundToInt(amount));
             Vector2 worldPos = WorldPosition;
@@ -473,6 +478,27 @@ namespace SurvivorIO.Enemies
             if (currentHp <= 0f)
             {
                 Die();
+            }
+        }
+
+        public void ApplyKnockback(Vector2 knockbackImpulse)
+        {
+            if (!isAlive || knockbackImpulse.sqrMagnitude <= 0.0001f)
+            {
+                return;
+            }
+
+            float kbResistance = data != null ? Mathf.Clamp01(data.knockbackResistance) : 0f;
+            float kbScale = 1f - kbResistance;
+            if (kbScale <= 0f)
+            {
+                return;
+            }
+
+            knockbackVelocity += knockbackImpulse * kbScale;
+            if (knockbackVelocity.sqrMagnitude > maxKnockbackSpeed * maxKnockbackSpeed)
+            {
+                knockbackVelocity = knockbackVelocity.normalized * maxKnockbackSpeed;
             }
         }
 
@@ -523,18 +549,28 @@ namespace SurvivorIO.Enemies
             isAlive = false;
 
             Vector2 deathPos = WorldPosition;
+            bool isBoss = data != null && data.isBoss;
+            GameEvents.RaiseCombatSfxRequested(CombatSfxId.EnemyDeath);
+            GameEvents.RaiseBurstVfxRequested(deathPos, baseTint, isBoss ? 14 : 5, isBoss ? 1.8f : 0.9f);
+
             ICombatWorld world = poolManager != null ? (ICombatWorld)poolManager : GameServices.CombatWorld;
 
             if (world != null && data != null)
             {
                 world.SpawnXPGem(deathPos, data.xpTier, data.xpValue);
 
-                bool shouldDropPickup = data.isBoss ||
-                    (data.pickupDropChance > 0f && UnityEngine.Random.value <= data.pickupDropChance);
+                bool isEliteOrBoss = data.isBoss
+                    || data.isElite
+                    || data.archetype == EnemyArchetype.MiniElite
+                    || data.archetype == EnemyArchetype.Boss;
 
-                if (shouldDropPickup)
+                if (isEliteOrBoss)
                 {
-                    PickupKind kind = RollPickupKind(data.isBoss);
+                    world.SpawnPickup(new Vector2(deathPos.x + 0.45f, deathPos.y + 0.2f), PickupKind.LuckyChest);
+                }
+                else if (data.pickupDropChance > 0f && UnityEngine.Random.value <= data.pickupDropChance)
+                {
+                    PickupKind kind = RollPickupKind(false);
                     world.SpawnPickup(new Vector2(deathPos.x + 0.45f, deathPos.y + 0.2f), kind);
                 }
 

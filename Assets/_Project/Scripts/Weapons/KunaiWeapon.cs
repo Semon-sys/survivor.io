@@ -20,6 +20,7 @@ namespace SurvivorIO.Weapons
         private float cooldownTimer;
         private int burstRemaining;
         private float burstTimer;
+        private float sfxCooldownTimer;
         private Vector2 lastAimDirection = Vector2.right;
 
         public WeaponDataSO Data { get; private set; }
@@ -63,6 +64,10 @@ namespace SurvivorIO.Weapons
             }
 
             PlayerStatModifiers mods = player.StatModifiers;
+            if (sfxCooldownTimer > 0f)
+            {
+                sfxCooldownTimer -= dt;
+            }
 
             if (IsEvolved)
             {
@@ -151,13 +156,17 @@ namespace SurvivorIO.Weapons
             if (go.TryGetComponent<KunaiProjectile>(out KunaiProjectile proj))
             {
                 float dmg = currentStats.damage * mods.damageMultiplier;
-                float speed = currentStats.projectileSpeed > 0f
+                float baseSpeed = currentStats.projectileSpeed > 0f
                     ? currentStats.projectileSpeed
                     : (IsEvolved ? DefaultEvoSpeed : DefaultNormalSpeed);
+                float speedMult = (mods.projectileSpeedMultiplier > 0f ? mods.projectileSpeedMultiplier : 1f)
+                    * (1f + Mathf.Max(0f, mods.techBonuses.kunaiSpeedBonus));
+                float speed = baseSpeed * speedMult;
                 float area = (currentStats.areaScale > 0f ? currentStats.areaScale : 1f) * mods.areaMultiplier;
                 float lifetime = currentStats.duration > 0f
                     ? currentStats.duration * mods.durationMultiplier
                     : 2.2f;
+                int totalPierce = currentStats.pierceCount + Mathf.Max(0, mods.techBonuses.extraKunaiPierce);
                 Sprite spr = IsEvolved && Data.evoProjectileSprite != null
                     ? Data.evoProjectileSprite
                     : Data.projectileSprite;
@@ -169,12 +178,18 @@ namespace SurvivorIO.Weapons
                     speed,
                     dmg,
                     currentStats.knockbackForce,
-                    currentStats.pierceCount,
+                    totalPierce,
                     area,
                     lifetime,
                     spr,
                     IsEvolved,
                     false);
+
+                if (sfxCooldownTimer <= 0f)
+                {
+                    sfxCooldownTimer = IsEvolved ? 0.14f : 0.08f;
+                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
+                }
             }
         }
 

@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a0b8bab7bf54aea4998ff0eb2a28ad59, type: 3}
+  m_Name: Survivor_King
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.SurvivorDefinitionSO
+  survivorId: surv_king
+  displayName: King
+  title: Deadeye Striker
+  grade: 0
+  innateKind: 2
+  portraitIcon: {fileID: 21300000, guid: b6fd4b807331cd24c81c449cec8854f6, type: 3}
+  worldSprite: {fileID: 21300000, guid: a305c04c7c1b11646bb9425f5a6dde4c, type: 3}
+  innateVfxSprite: {fileID: 0}
+  unlockShardCost: 30
+  baseAtk: 30
+  atkPerLevel: 8
+  baseHp: 100
+  hpPerLevel: 24
+  bonusCritChance: 0.25
+  bonusCritDamage: 0.5
+  allSurvivorBonusAtkPct: 0.05
+  innateDescription: 'Survivor Instinct: +25% Crit Chance & +50% Crit Damage with golden aura pulses.'

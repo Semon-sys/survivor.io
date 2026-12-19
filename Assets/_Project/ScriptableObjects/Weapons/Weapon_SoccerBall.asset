@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aaaa74d29d8e9ad44a5a11469b87cdd9, type: 3}
+  m_Name: Weapon_SoccerBall
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.WeaponDataSO
+  id: 4
+  displayName: Soccer Ball
+  evoDisplayName: Quantum Ball
+  description: Kicks high-speed soccer balls that ricochet between enemies and screen walls.
+  evoDescription: Quantum Balls ricochet with plasma bursts and split into mini-spheres!
+  icon: {fileID: 21300000, guid: bc0ed8cb5c40aa2408aa2e4d7c4d5ad8, type: 3}
+  evoIcon: {fileID: 21300000, guid: 32086507ada36b945b41ccc0cbfe7bc5, type: 3}
+  projectileSprite: {fileID: 21300000, guid: 9614c11db13f4ae49b1b881a012a271e, type: 3}
+  evoProjectileSprite: {fileID: 21300000, guid: 21b05b43f79137a4fa1d022085e65967, type: 3}
+  projectilePrefab: {fileID: 8939643983024793651, guid: 51d128c0714423f4c88ddc87fc0422f3, type: 3}
+  pairedPassive: 4
+  levelStats:
+  - damage: 24
+    cooldown: 2.6
+    areaScale: 1
+    duration: 3.2
+    projectileSpeed: 12.5
+    projectileCount: 1
+    pierceCount: 0
+    knockbackForce: 4
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: Launches a bouncing soccer ball at foes.
+  - damage: 30
+    cooldown: 2.45
+    areaScale: 1.05
+    duration: 3.6
+    projectileSpeed: 13.5
+    projectileCount: 2
+    pierceCount: 0
+    knockbackForce: 4.5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: +1 Soccer Ball with higher bounce damage.
+  - damage: 38
+    cooldown: 2.25
+    areaScale: 1.1
+    duration: 4
+    projectileSpeed: 14.5
+    projectileCount: 2
+    pierceCount: 0
+    knockbackForce: 5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: Faster balls that stay active longer.
+  - damage: 46
+    cooldown: 2.05
+    areaScale: 1.15
+    duration: 4.4
+    projectileSpeed: 15.5
+    projectileCount: 3
+    pierceCount: 0
+    knockbackForce: 5.5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 3 rapid ricocheting soccer balls!
+  - damage: 56
+    cooldown: 1.85
+    areaScale: 1.22
+    duration: 4.8
+    projectileSpeed: 16.5
+    projectileCount: 4
+    pierceCount: 0
+    knockbackForce: 6
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 4 blazing balls tearing through crowds.
+  evoStats:
+    damage: 88
+    cooldown: 1.35
+    areaScale: 1.35
+    duration: 5.6
+    projectileSpeed: 19.5
+    projectileCount: 5
+    pierceCount: 0
+    knockbackForce: 7.5
+    slowMultiplier: 0
+    slowDuration: 0
+    upgradeSummary: 'EVO: 5 Quantum Balls bursting into neon shockwaves & split spheres!'
