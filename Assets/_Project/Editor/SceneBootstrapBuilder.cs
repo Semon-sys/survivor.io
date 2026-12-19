@@ -56,6 +56,8 @@ namespace SurvivorIO.Editor
             public GameObject boomerangProjectile;
             public GameObject fireZoneEffect;
             public GameObject petProjectile;
+            public GameObject enemyProjectile;
+            public GameObject enemyHazardZone;
 
             public GameObject xpGemSmall;
             public GameObject xpGemMedium;
@@ -79,6 +81,15 @@ namespace SurvivorIO.Editor
             public GameObject enemyBrute;
             public GameObject enemyMiniElite;
             public GameObject enemyBoss;
+            public GameObject enemyFly;
+            public GameObject enemyGoblin;
+            public GameObject enemyGoblinSlinger;
+            public GameObject enemyOrcWarrior;
+            public GameObject enemyOrcTank;
+            public GameObject enemyOrcWarlord;
+            public GameObject enemyElfArcher;
+            public GameObject enemyElfMage;
+            public GameObject enemyPoisonFlower;
 
             public GameObject player;
         }
@@ -108,6 +119,15 @@ namespace SurvivorIO.Editor
             public EnemyDataSO brute;
             public EnemyDataSO miniElite;
             public EnemyDataSO boss;
+            public EnemyDataSO fly;
+            public EnemyDataSO goblinRaider;
+            public EnemyDataSO goblinSlinger;
+            public EnemyDataSO orcWarrior;
+            public EnemyDataSO orcTank;
+            public EnemyDataSO orcWarlord;
+            public EnemyDataSO elfArcher;
+            public EnemyDataSO elfMage;
+            public EnemyDataSO poisonFlower;
 
             public WaveConfigSO waveConfig;
         }
@@ -131,7 +151,7 @@ namespace SurvivorIO.Editor
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
 
             string summary =
-                "SceneBootstrapBuilder.BuildAll() complete: 28 prefabs, 22 ScriptableObjects (8 weapons, 8 passives, 5 enemies, 1 wave config), and MainGame.unity built & registered at BuildSettings index 0.";
+                "SceneBootstrapBuilder.BuildAll() complete: 39 prefabs, 31 ScriptableObjects (8 weapons, 8 passives, 14 enemies, 1 wave config), and MainGame.unity built & registered at BuildSettings index 0.";
             Debug.Log("[SceneBootstrapBuilder] " + summary);
             return summary;
         }
@@ -242,6 +262,8 @@ namespace SurvivorIO.Editor
             p.boomerangProjectile = BuildBoomerangProjectilePrefab();
             p.fireZoneEffect = BuildFireZoneEffectPrefab();
             p.petProjectile = BuildPetProjectilePrefab();
+            p.enemyProjectile = BuildEnemyProjectilePrefab();
+            p.enemyHazardZone = BuildEnemyHazardZonePrefab();
 
             // XP Gems
             p.xpGemSmall = BuildXPGemPrefab("XPGem_Small", LoadGameplaySprite("spr_gem_small"), 0.45f);
@@ -263,12 +285,21 @@ namespace SurvivorIO.Editor
             p.floatingDamageNumber = BuildFloatingDamageNumberPrefab();
             p.groundChunk = BuildGroundChunkPrefab();
 
-            // Enemies
+            // Enemies (14 distinct races & classes)
             p.enemyZombie = BuildEnemyPrefab("Enemy_SwarmZombie", LoadGameplaySprite("spr_enemy_zombie"), Color.white, 0.85f, 0.42f, 10);
             p.enemyRunner = BuildEnemyPrefab("Enemy_FastRunner", LoadGameplaySprite("spr_enemy_runner"), Color.white, 0.80f, 0.38f, 10);
             p.enemyBrute = BuildEnemyPrefab("Enemy_TankBrute", LoadGameplaySprite("spr_enemy_brute"), Color.white, 1.35f, 0.60f, 10);
             p.enemyMiniElite = BuildEnemyPrefab("Enemy_MiniElite", LoadGameplaySprite("spr_enemy_brute"), new Color(1f, 0.72f, 0.24f, 1f), 1.55f, 0.68f, 11);
             p.enemyBoss = BuildEnemyPrefab("Enemy_Boss", LoadGameplaySprite("spr_enemy_boss"), Color.white, 2.10f, 1.05f, 12);
+            p.enemyFly = BuildEnemyPrefab("Enemy_SwarmFly", LoadGameplaySprite("spr_enemy_fly"), Color.white, 0.72f, 0.34f, 10);
+            p.enemyGoblin = BuildEnemyPrefab("Enemy_GoblinRaider", LoadGameplaySprite("spr_enemy_goblin"), Color.white, 0.84f, 0.40f, 10);
+            p.enemyGoblinSlinger = BuildEnemyPrefab("Enemy_GoblinSlinger", LoadGameplaySprite("spr_enemy_goblin_slinger"), Color.white, 0.84f, 0.40f, 10);
+            p.enemyOrcWarrior = BuildEnemyPrefab("Enemy_OrcWarrior", LoadGameplaySprite("spr_enemy_orc_warrior"), Color.white, 1.05f, 0.48f, 10);
+            p.enemyOrcTank = BuildEnemyPrefab("Enemy_OrcTank", LoadGameplaySprite("spr_enemy_orc_tank"), Color.white, 1.34f, 0.62f, 10);
+            p.enemyOrcWarlord = BuildEnemyPrefab("Enemy_OrcWarlord", LoadGameplaySprite("spr_enemy_orc_warlord"), Color.white, 1.68f, 0.76f, 11);
+            p.enemyElfArcher = BuildEnemyPrefab("Enemy_ElfArcher", LoadGameplaySprite("spr_enemy_elf_archer"), Color.white, 0.92f, 0.42f, 10);
+            p.enemyElfMage = BuildEnemyPrefab("Enemy_ElfMage", LoadGameplaySprite("spr_enemy_elf_mage"), Color.white, 0.96f, 0.44f, 10);
+            p.enemyPoisonFlower = BuildEnemyPrefab("Enemy_PoisonFlower", LoadGameplaySprite("spr_enemy_poison_flower"), Color.white, 1.04f, 0.50f, 10);
 
             // Player
             p.player = BuildPlayerPrefab();
@@ -397,6 +428,38 @@ namespace SurvivorIO.Editor
             proj.SetupReferences(sr);
 
             return SaveTempAsPrefab(go, ProjectilesDir + "/PetProjectile.prefab");
+        }
+
+        private static GameObject BuildEnemyProjectilePrefab()
+        {
+            GameObject go = new GameObject("EnemyProjectile");
+            go.layer = GameLayers.Enemy;
+            go.transform.localScale = new Vector3(0.68f, 0.68f, 1f);
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_eproj_bolt");
+            sr.sortingOrder = 18;
+
+            EnemyProjectile proj = go.AddComponent<EnemyProjectile>();
+            proj.SetupReferences(sr);
+
+            return SaveTempAsPrefab(go, ProjectilesDir + "/EnemyProjectile.prefab");
+        }
+
+        private static GameObject BuildEnemyHazardZonePrefab()
+        {
+            GameObject go = new GameObject("EnemyHazardZone");
+            go.layer = GameLayers.Enemy;
+
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = LoadGameplaySprite("spr_eproj_poison_puddle");
+            sr.color = new Color(0.45f, 1f, 0.35f, 0.75f);
+            sr.sortingOrder = -1;
+
+            EnemyHazardZone hazard = go.AddComponent<EnemyHazardZone>();
+            hazard.SetupReferences(sr);
+
+            return SaveTempAsPrefab(go, ProjectilesDir + "/EnemyHazardZone.prefab");
         }
 
         private static GameObject BuildSupplyCratePrefab()
@@ -687,35 +750,109 @@ namespace SurvivorIO.Editor
             sos.hiPowerMagnet = BuildPassiveHiPowerMagnet();
             sos.heFuel = BuildPassiveHEFuel();
 
+            Sprite eprojBolt = LoadGameplaySprite("spr_eproj_bolt");
+            Sprite eprojArrow = LoadGameplaySprite("spr_eproj_arrow");
+            Sprite eprojArcane = LoadGameplaySprite("spr_eproj_arcane");
+            Sprite eprojPoison = LoadGameplaySprite("spr_eproj_poison_puddle");
+
             sos.zombie = BuildEnemyData(
                 EnemiesSoDir + "/Enemy_SwarmZombie.asset",
                 EnemyArchetype.SwarmZombie, "Swarm Zombie",
                 LoadGameplaySprite("spr_enemy_zombie"), prefabs.enemyZombie,
                 Color.white, 0.85f, 28f, 2.3f, 8f, 0.05f, 0.42f, 5, XPGemTier.Small, 0.025f, false, false);
+            ConfigureEnemyClass(sos.zombie, EnemyClass.Swarm, EnemyAttackKind.MeleeContact);
 
             sos.runner = BuildEnemyData(
                 EnemiesSoDir + "/Enemy_FastRunner.asset",
                 EnemyArchetype.FastRunner, "Fast Runner",
                 LoadGameplaySprite("spr_enemy_runner"), prefabs.enemyRunner,
                 Color.white, 0.80f, 18f, 4.1f, 7f, 0f, 0.38f, 7, XPGemTier.Small, 0.025f, false, false);
+            ConfigureEnemyClass(sos.runner, EnemyClass.Warrior, EnemyAttackKind.MeleeContact);
 
             sos.brute = BuildEnemyData(
                 EnemiesSoDir + "/Enemy_TankBrute.asset",
                 EnemyArchetype.TankBrute, "Tank Brute",
                 LoadGameplaySprite("spr_enemy_brute"), prefabs.enemyBrute,
                 Color.white, 1.35f, 110f, 1.65f, 15f, 0.65f, 0.60f, 18, XPGemTier.Medium, 0.05f, false, false);
+            ConfigureEnemyClass(sos.brute, EnemyClass.Tank, EnemyAttackKind.MeleeContact);
 
             sos.miniElite = BuildEnemyData(
                 EnemiesSoDir + "/Enemy_MiniElite.asset",
                 EnemyArchetype.MiniElite, "Elite Ravager",
                 LoadGameplaySprite("spr_enemy_brute"), prefabs.enemyMiniElite,
                 new Color(1f, 0.72f, 0.24f, 1f), 1.55f, 320f, 2.1f, 18f, 0.75f, 0.68f, 50, XPGemTier.Large, 0.35f, true, false);
+            ConfigureEnemyClass(sos.miniElite, EnemyClass.MiniBoss, EnemyAttackKind.ChargeDash, 0f, 4.6f, 0.55f);
 
             sos.boss = BuildEnemyData(
                 EnemiesSoDir + "/Enemy_Boss.asset",
                 EnemyArchetype.Boss, "Dread Mech Overlord",
                 LoadGameplaySprite("spr_enemy_boss"), prefabs.enemyBoss,
                 Color.white, 2.1f, 1800f, 2.45f, 25f, 0.90f, 1.05f, 180, XPGemTier.Large, 1.0f, false, true);
+            ConfigureEnemyClass(sos.boss, EnemyClass.Boss, EnemyAttackKind.BossBulletRing, 0f, 4.2f, 0.55f, 16f, 6.2f, eprojArcane, new Color(1f, 0.35f, 0.35f, 1f));
+
+            // 9 New Race & Class Enemies
+            sos.fly = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_SwarmFly.asset",
+                EnemyArchetype.SwarmFly, "Giant Swarm Fly",
+                LoadGameplaySprite("spr_enemy_fly"), prefabs.enemyFly,
+                Color.white, 0.72f, 16f, 3.85f, 6f, 0f, 0.34f, 5, XPGemTier.Small, 0.02f, false, false);
+            ConfigureEnemyClass(sos.fly, EnemyClass.Swarm, EnemyAttackKind.MeleeContact, 0f, 2.6f, 0.4f, 6f, 6f, null, Color.white, 1.6f, 4f, 0.90f);
+
+            sos.goblinRaider = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_GoblinRaider.asset",
+                EnemyArchetype.GoblinRaider, "Goblin Raider",
+                LoadGameplaySprite("spr_enemy_goblin"), prefabs.enemyGoblin,
+                Color.white, 0.84f, 34f, 3.25f, 9f, 0.10f, 0.40f, 8, XPGemTier.Small, 0.03f, false, false);
+            ConfigureEnemyClass(sos.goblinRaider, EnemyClass.Warrior, EnemyAttackKind.MeleeContact);
+
+            sos.goblinSlinger = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_GoblinSlinger.asset",
+                EnemyArchetype.GoblinSlinger, "Goblin Slinger",
+                LoadGameplaySprite("spr_enemy_goblin_slinger"), prefabs.enemyGoblinSlinger,
+                Color.white, 0.84f, 28f, 2.55f, 8f, 0.05f, 0.40f, 11, XPGemTier.Small, 0.035f, false, false);
+            ConfigureEnemyClass(sos.goblinSlinger, EnemyClass.Ranged, EnemyAttackKind.RangedShot, 5.8f, 2.8f, 0.42f, 9f, 6.4f, eprojBolt, new Color(1f, 0.85f, 0.42f, 1f));
+
+            sos.orcWarrior = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_OrcWarrior.asset",
+                EnemyArchetype.OrcWarrior, "Orc Warrior",
+                LoadGameplaySprite("spr_enemy_orc_warrior"), prefabs.enemyOrcWarrior,
+                Color.white, 1.05f, 72f, 2.40f, 13f, 0.30f, 0.48f, 14, XPGemTier.Medium, 0.04f, false, false);
+            ConfigureEnemyClass(sos.orcWarrior, EnemyClass.Warrior, EnemyAttackKind.MeleeContact);
+
+            sos.orcTank = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_OrcTank.asset",
+                EnemyArchetype.OrcTank, "Orc Ironclad",
+                LoadGameplaySprite("spr_enemy_orc_tank"), prefabs.enemyOrcTank,
+                Color.white, 1.34f, 170f, 1.55f, 17f, 0.78f, 0.62f, 24, XPGemTier.Medium, 0.06f, false, false);
+            ConfigureEnemyClass(sos.orcTank, EnemyClass.Tank, EnemyAttackKind.MeleeContact);
+
+            sos.orcWarlord = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_OrcWarlord.asset",
+                EnemyArchetype.OrcWarlord, "Orc Warlord",
+                LoadGameplaySprite("spr_enemy_orc_warlord"), prefabs.enemyOrcWarlord,
+                Color.white, 1.68f, 440f, 2.35f, 21f, 0.85f, 0.76f, 65, XPGemTier.Large, 0.45f, true, false);
+            ConfigureEnemyClass(sos.orcWarlord, EnemyClass.MiniBoss, EnemyAttackKind.ChargeDash, 0f, 4.1f, 0.55f, 18f, 7f, null, Color.white);
+
+            sos.elfArcher = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_ElfArcher.asset",
+                EnemyArchetype.ElfArcher, "Dark Elf Archer",
+                LoadGameplaySprite("spr_enemy_elf_archer"), prefabs.enemyElfArcher,
+                Color.white, 0.92f, 46f, 2.80f, 10f, 0.15f, 0.42f, 16, XPGemTier.Medium, 0.045f, false, false);
+            ConfigureEnemyClass(sos.elfArcher, EnemyClass.Ranged, EnemyAttackKind.RangedShot, 6.8f, 2.45f, 0.38f, 11f, 8.2f, eprojArrow, new Color(0.55f, 1f, 0.78f, 1f));
+
+            sos.elfMage = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_ElfMage.asset",
+                EnemyArchetype.ElfMage, "Elf Arcanist",
+                LoadGameplaySprite("spr_enemy_elf_mage"), prefabs.enemyElfMage,
+                Color.white, 0.96f, 54f, 2.25f, 11f, 0.20f, 0.44f, 20, XPGemTier.Medium, 0.055f, false, false);
+            ConfigureEnemyClass(sos.elfMage, EnemyClass.Mage, EnemyAttackKind.ArcaneSpread, 6.4f, 3.3f, 0.48f, 12f, 5.8f, eprojArcane, new Color(0.84f, 0.45f, 1f, 1f));
+
+            sos.poisonFlower = BuildEnemyData(
+                EnemiesSoDir + "/Enemy_PoisonFlower.asset",
+                EnemyArchetype.PoisonFlower, "Venom Blossom",
+                LoadGameplaySprite("spr_enemy_poison_flower"), prefabs.enemyPoisonFlower,
+                Color.white, 1.04f, 64f, 1.75f, 12f, 0.50f, 0.50f, 19, XPGemTier.Medium, 0.05f, false, false);
+            ConfigureEnemyClass(sos.poisonFlower, EnemyClass.Mage, EnemyAttackKind.PoisonSpore, 6.0f, 3.7f, 0.48f, 9f, 5.5f, eprojPoison, new Color(0.50f, 1f, 0.36f, 0.78f), 1.70f, 4.2f, 0f);
 
             sos.waveConfig = BuildWaveConfig(sos);
 
@@ -1229,6 +1366,36 @@ namespace SurvivorIO.Editor
             return so;
         }
 
+        private static void ConfigureEnemyClass(
+            EnemyDataSO so,
+            EnemyClass enemyClass,
+            EnemyAttackKind attackKind,
+            float preferredRange = 0f,
+            float attackCooldown = 2.6f,
+            float telegraphDuration = 0.45f,
+            float projectileDamage = 10f,
+            float projectileSpeed = 6.5f,
+            Sprite projectileSprite = null,
+            Color? projectileTint = null,
+            float hazardRadius = 1.65f,
+            float hazardDuration = 4.0f,
+            float flutterAmplitude = 0f)
+        {
+            so.enemyClass = enemyClass;
+            so.attackKind = attackKind;
+            so.preferredRange = preferredRange;
+            so.attackCooldown = attackCooldown;
+            so.telegraphDuration = telegraphDuration;
+            so.projectileDamage = projectileDamage;
+            so.projectileSpeed = projectileSpeed;
+            so.projectileSprite = projectileSprite;
+            so.projectileTint = projectileTint ?? Color.white;
+            so.hazardRadius = hazardRadius;
+            so.hazardDuration = hazardDuration;
+            so.flutterAmplitude = flutterAmplitude;
+            EditorUtility.SetDirty(so);
+        }
+
         private static WaveConfigSO BuildWaveConfig(BuiltScriptableObjects sos)
         {
             WaveConfigSO config = LoadOrCreateAsset<WaveConfigSO>(WavesSoDir + "/WaveConfig_Main.asset");
@@ -1243,11 +1410,11 @@ namespace SurvivorIO.Editor
                     endTimeSeconds = 90f,
                     spawnInterval = 0.65f,
                     spawnBatchCount = 3,
-                    maxAliveCap = 80,
+                    maxAliveCap = 85,
                     hpMultiplier = 1.0f,
                     speedMultiplier = 1.0f,
-                    spawnPool = new[] { sos.zombie },
-                    spawnWeights = new[] { 1.0f }
+                    spawnPool = new[] { sos.zombie, sos.fly, sos.goblinRaider },
+                    spawnWeights = new[] { 0.45f, 0.30f, 0.25f }
                 },
                 new WaveStageEntry
                 {
@@ -1255,11 +1422,11 @@ namespace SurvivorIO.Editor
                     endTimeSeconds = 210f,
                     spawnInterval = 0.55f,
                     spawnBatchCount = 4,
-                    maxAliveCap = 140,
-                    hpMultiplier = 1.0f,
+                    maxAliveCap = 145,
+                    hpMultiplier = 1.08f,
                     speedMultiplier = 1.0f,
-                    spawnPool = new[] { sos.zombie, sos.runner },
-                    spawnWeights = new[] { 0.70f, 0.30f }
+                    spawnPool = new[] { sos.goblinRaider, sos.goblinSlinger, sos.fly, sos.runner, sos.poisonFlower },
+                    spawnWeights = new[] { 0.30f, 0.20f, 0.20f, 0.18f, 0.12f }
                 },
                 new WaveStageEntry
                 {
@@ -1267,11 +1434,11 @@ namespace SurvivorIO.Editor
                     endTimeSeconds = 360f,
                     spawnInterval = 0.48f,
                     spawnBatchCount = 5,
-                    maxAliveCap = 200,
-                    hpMultiplier = 1.35f,
+                    maxAliveCap = 205,
+                    hpMultiplier = 1.38f,
                     speedMultiplier = 1.0f,
-                    spawnPool = new[] { sos.zombie, sos.runner, sos.brute },
-                    spawnWeights = new[] { 0.50f, 0.35f, 0.15f }
+                    spawnPool = new[] { sos.orcWarrior, sos.orcTank, sos.goblinSlinger, sos.poisonFlower, sos.elfArcher, sos.zombie },
+                    spawnWeights = new[] { 0.26f, 0.14f, 0.16f, 0.14f, 0.16f, 0.14f }
                 },
                 new WaveStageEntry
                 {
@@ -1279,11 +1446,11 @@ namespace SurvivorIO.Editor
                     endTimeSeconds = 540f,
                     spawnInterval = 0.42f,
                     spawnBatchCount = 6,
-                    maxAliveCap = 260,
-                    hpMultiplier = 1.85f,
-                    speedMultiplier = 1.0f,
-                    spawnPool = new[] { sos.zombie, sos.runner, sos.brute, sos.miniElite },
-                    spawnWeights = new[] { 0.35f, 0.35f, 0.25f, 0.05f }
+                    maxAliveCap = 265,
+                    hpMultiplier = 1.90f,
+                    speedMultiplier = 1.02f,
+                    spawnPool = new[] { sos.orcWarrior, sos.orcTank, sos.elfArcher, sos.elfMage, sos.poisonFlower, sos.orcWarlord },
+                    spawnWeights = new[] { 0.24f, 0.18f, 0.20f, 0.18f, 0.14f, 0.06f }
                 },
                 new WaveStageEntry
                 {
@@ -1291,11 +1458,11 @@ namespace SurvivorIO.Editor
                     endTimeSeconds = 720f,
                     spawnInterval = 0.36f,
                     spawnBatchCount = 7,
-                    maxAliveCap = 310,
-                    hpMultiplier = 2.50f,
-                    speedMultiplier = 1.05f,
-                    spawnPool = new[] { sos.runner, sos.brute, sos.miniElite, sos.zombie },
-                    spawnWeights = new[] { 0.35f, 0.40f, 0.15f, 0.10f }
+                    maxAliveCap = 315,
+                    hpMultiplier = 2.55f,
+                    speedMultiplier = 1.06f,
+                    spawnPool = new[] { sos.orcTank, sos.brute, sos.elfArcher, sos.elfMage, sos.poisonFlower, sos.orcWarlord, sos.miniElite },
+                    spawnWeights = new[] { 0.20f, 0.16f, 0.18f, 0.18f, 0.14f, 0.08f, 0.06f }
                 },
                 new WaveStageEntry
                 {
@@ -1303,11 +1470,11 @@ namespace SurvivorIO.Editor
                     endTimeSeconds = 900f,
                     spawnInterval = 0.30f,
                     spawnBatchCount = 8,
-                    maxAliveCap = 340,
-                    hpMultiplier = 3.40f,
-                    speedMultiplier = 1.15f,
-                    spawnPool = new[] { sos.brute, sos.runner, sos.miniElite },
-                    spawnWeights = new[] { 0.45f, 0.35f, 0.20f }
+                    maxAliveCap = 345,
+                    hpMultiplier = 3.45f,
+                    speedMultiplier = 1.14f,
+                    spawnPool = new[] { sos.orcTank, sos.elfMage, sos.elfArcher, sos.poisonFlower, sos.orcWarlord, sos.miniElite },
+                    spawnWeights = new[] { 0.24f, 0.22f, 0.18f, 0.14f, 0.12f, 0.10f }
                 }
             };
 
@@ -1316,42 +1483,42 @@ namespace SurvivorIO.Editor
                 new SurgeEventEntry
                 {
                     triggerTimeSeconds = 60f,
-                    enemyData = sos.zombie,
-                    count = 20,
+                    enemyData = sos.fly,
+                    count = 24,
                     isCircleFormation = true,
-                    announcement = "SWARM ENCIRCLEMENT!"
+                    announcement = "SWARM FLY ENCIRCLEMENT!"
                 },
                 new SurgeEventEntry
                 {
                     triggerTimeSeconds = 180f,
-                    enemyData = sos.runner,
+                    enemyData = sos.goblinRaider,
                     count = 28,
                     isCircleFormation = true,
-                    announcement = "RUNNER STAMPEDE!"
+                    announcement = "GOBLIN RAIDING PARTY!"
                 },
                 new SurgeEventEntry
                 {
                     triggerTimeSeconds = 420f,
-                    enemyData = sos.brute,
+                    enemyData = sos.orcTank,
                     count = 16,
                     isCircleFormation = true,
-                    announcement = "HEAVY BRUTE SURGE!"
+                    announcement = "ORC IRONCLAD PHALANX!"
                 },
                 new SurgeEventEntry
                 {
                     triggerTimeSeconds = 420.5f,
-                    enemyData = sos.zombie,
-                    count = 20,
+                    enemyData = sos.elfMage,
+                    count = 12,
                     isCircleFormation = true,
                     announcement = ""
                 },
                 new SurgeEventEntry
                 {
                     triggerTimeSeconds = 660f,
-                    enemyData = sos.runner,
-                    count = 40,
+                    enemyData = sos.orcWarlord,
+                    count = 4,
                     isCircleFormation = true,
-                    announcement = "MEGA HORDE INCOMING!"
+                    announcement = "ORC WARLORD VANGUARD!"
                 }
             };
 
@@ -1465,13 +1632,22 @@ namespace SurvivorIO.Editor
             PoolManager poolManager = managersGo.AddComponent<PoolManager>();
             PoolPrewarmEntry[] prewarmEntries =
             {
-                // Enemies: 322 prewarmed (>= 300)
-                new PoolPrewarmEntry { prefab = prefabs.enemyZombie, initialSize = 140, maxSize = 360 },
-                new PoolPrewarmEntry { prefab = prefabs.enemyRunner, initialSize = 100, maxSize = 300 },
-                new PoolPrewarmEntry { prefab = prefabs.enemyBrute, initialSize = 60, maxSize = 200 },
-                new PoolPrewarmEntry { prefab = prefabs.enemyMiniElite, initialSize = 20, maxSize = 64 },
-                new PoolPrewarmEntry { prefab = prefabs.enemyBoss, initialSize = 2, maxSize = 4 },
-                // Projectiles & VFX: 300+ prewarmed
+                // Enemies: 450+ prewarmed across all 14 races & classes
+                new PoolPrewarmEntry { prefab = prefabs.enemyZombie, initialSize = 80, maxSize = 260 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyRunner, initialSize = 50, maxSize = 200 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyBrute, initialSize = 36, maxSize = 140 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyMiniElite, initialSize = 12, maxSize = 48 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyBoss, initialSize = 2, maxSize = 6 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyFly, initialSize = 64, maxSize = 220 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyGoblin, initialSize = 56, maxSize = 200 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyGoblinSlinger, initialSize = 32, maxSize = 120 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyOrcWarrior, initialSize = 44, maxSize = 160 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyOrcTank, initialSize = 28, maxSize = 120 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyOrcWarlord, initialSize = 10, maxSize = 32 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyElfArcher, initialSize = 32, maxSize = 120 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyElfMage, initialSize = 28, maxSize = 110 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyPoisonFlower, initialSize = 28, maxSize = 110 },
+                // Projectiles & VFX: 380+ prewarmed
                 new PoolPrewarmEntry { prefab = prefabs.kunaiProjectile, initialSize = 160, maxSize = 320 },
                 new PoolPrewarmEntry { prefab = prefabs.guardianBlade, initialSize = 16, maxSize = 32 },
                 new PoolPrewarmEntry { prefab = prefabs.lightningStrikeVfx, initialSize = 40, maxSize = 96 },
@@ -1480,6 +1656,8 @@ namespace SurvivorIO.Editor
                 new PoolPrewarmEntry { prefab = prefabs.boomerangProjectile, initialSize = 24, maxSize = 64 },
                 new PoolPrewarmEntry { prefab = prefabs.fireZoneEffect, initialSize = 20, maxSize = 48 },
                 new PoolPrewarmEntry { prefab = prefabs.petProjectile, initialSize = 16, maxSize = 48 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyProjectile, initialSize = 64, maxSize = 180 },
+                new PoolPrewarmEntry { prefab = prefabs.enemyHazardZone, initialSize = 16, maxSize = 48 },
                 // XP Gems: 320 prewarmed (>= 300)
                 new PoolPrewarmEntry { prefab = prefabs.xpGemSmall, initialSize = 200, maxSize = 400 },
                 new PoolPrewarmEntry { prefab = prefabs.xpGemMedium, initialSize = 80, maxSize = 200 },
@@ -1509,16 +1687,26 @@ namespace SurvivorIO.Editor
                 prefabs.pickupShield,
                 prefabs.pickupGoldPouch,
                 prefabs.supplyCrate);
+            poolManager.SetupEnemyAttackPrefabs(prefabs.enemyProjectile, prefabs.enemyHazardZone);
 
             WaveDirector waveDirector = managersGo.AddComponent<WaveDirector>();
             waveDirector.SetupReferences(sos.waveConfig, poolManager, cam, arenaRoot);
             waveDirector.SetupArenaWalls(wallTop, wallBottom, wallLeft, wallRight);
+            waveDirector.SetupUnlimitedRoster(
+                new[]
+                {
+                    sos.zombie, sos.fly, sos.goblinRaider, sos.goblinSlinger,
+                    sos.runner, sos.orcWarrior, sos.orcTank, sos.brute,
+                    sos.elfArcher, sos.elfMage, sos.poisonFlower
+                },
+                new[] { sos.orcWarlord, sos.miniElite },
+                new[] { sos.boss });
 
             DamageNumberManager dmgManager = managersGo.AddComponent<DamageNumberManager>();
             dmgManager.SetupReferences(prefabs.floatingDamageNumber.GetComponent<FloatingDamageNumber>());
 
             // 8. UI Canvas Hierarchy (returns full-screen non-raycast ScreenFlashOverlay for CombatJuiceManager)
-            Image screenFlashOverlay = BuildUICanvas();
+            Image screenFlashOverlay = BuildUICanvas(waveDirector);
 
             CombatJuiceManager juiceManager = managersGo.AddComponent<CombatJuiceManager>();
             juiceManager.SetupReferences(
@@ -1609,7 +1797,7 @@ namespace SurvivorIO.Editor
         // UI HIERARCHY BUILDER (1080x1920 Portrait)
         // =====================================================================
 
-        private static Image BuildUICanvas()
+        private static Image BuildUICanvas(WaveDirector waveDirector)
         {
             Sprite panel9Slice = LoadUISprite("ui_panel_9slice");
             Sprite cardNormal = LoadUISprite("ui_card_normal");
@@ -1644,6 +1832,7 @@ namespace SurvivorIO.Editor
             GameSessionController sessionController = canvasGo.AddComponent<GameSessionController>();
             LevelUpModalController levelUpController = canvasGo.AddComponent<LevelUpModalController>();
             EndScreenController endScreenController = canvasGo.AddComponent<EndScreenController>();
+            UnlimitedDpsHudController unlimitedHudController = canvasGo.AddComponent<UnlimitedDpsHudController>();
 
             // SafeAreaRoot
             RectTransform safeRoot = CreateRect("SafeAreaRoot", canvasGo.transform);
@@ -1664,6 +1853,9 @@ namespace SurvivorIO.Editor
                 starFilled,
                 iconPause,
                 iconSkull);
+
+            // 2b. Unlimited DPS & Build Tester Sandbox Bar (starts inactive; shown only in Unlimited Mode)
+            BuildUnlimitedSandboxBar(safeRoot, unlimitedHudController, waveDirector, panel9Slice, barFill);
 
             // 3. LevelUpModalRoot (starts inactive)
             BuildLevelUpModal(
@@ -2018,6 +2210,102 @@ namespace SurvivorIO.Editor
                 pauseButton,
                 sessionController);
             hud.SetupPolishReferences(comboText, runGoldText, buffStatusText);
+        }
+
+        private static void BuildUnlimitedSandboxBar(
+            RectTransform safeRoot,
+            UnlimitedDpsHudController controller,
+            WaveDirector waveDirector,
+            Sprite panel9Slice,
+            Sprite barFill)
+        {
+            RectTransform root = CreateRect("UnlimitedSandboxBar", safeRoot);
+            root.anchorMin = new Vector2(0.5f, 0f);
+            root.anchorMax = new Vector2(0.5f, 0f);
+            root.pivot = new Vector2(0.5f, 0f);
+            root.anchoredPosition = new Vector2(0f, 24f);
+            root.sizeDelta = new Vector2(1036f, 134f);
+
+            Image bg = root.gameObject.AddComponent<Image>();
+            bg.sprite = panel9Slice;
+            bg.type = Image.Type.Sliced;
+            bg.color = new Color(0.08f, 0.06f, 0.16f, 0.92f);
+            bg.raycastTarget = true;
+
+            // Left info block: DPS + Peak + Total on top, Scaling readout on bottom
+            TMP_Text dpsText = CreateTMP(
+                "DpsReadoutText",
+                root,
+                "DPS: 0  |  PEAK: 0  |  DMG: 0",
+                26f,
+                FontStyles.Bold,
+                new Color(0.98f, 0.86f, 0.30f, 1f),
+                TextAlignmentOptions.MidlineLeft);
+            dpsText.rectTransform.anchorMin = new Vector2(0f, 0.50f);
+            dpsText.rectTransform.anchorMax = new Vector2(0.62f, 1f);
+            dpsText.rectTransform.offsetMin = new Vector2(20f, 0f);
+            dpsText.rectTransform.offsetMax = new Vector2(-8f, -10f);
+            dpsText.enableAutoSizing = true;
+            dpsText.fontSizeMin = 18f;
+            dpsText.fontSizeMax = 26f;
+            AddOutlineShadow(dpsText.gameObject);
+
+            TMP_Text scaleText = CreateTMP(
+                "ScaleReadoutText",
+                root,
+                "UNLIMITED SANDBOX  |  HP x1.00  DMG x1.00",
+                21f,
+                FontStyles.Bold,
+                new Color(0.76f, 0.88f, 1f, 1f),
+                TextAlignmentOptions.MidlineLeft);
+            scaleText.rectTransform.anchorMin = new Vector2(0f, 0f);
+            scaleText.rectTransform.anchorMax = new Vector2(0.62f, 0.50f);
+            scaleText.rectTransform.offsetMin = new Vector2(20f, 10f);
+            scaleText.rectTransform.offsetMax = new Vector2(-8f, 0f);
+            scaleText.enableAutoSizing = true;
+            scaleText.fontSizeMin = 16f;
+            scaleText.fontSizeMax = 21f;
+
+            // Right quick-action buttons row (+LV, +BOSS, +SURGE)
+            RectTransform btnRow = CreateRect("SandboxButtonsRow", root);
+            btnRow.anchorMin = new Vector2(0.62f, 0f);
+            btnRow.anchorMax = new Vector2(1f, 1f);
+            btnRow.offsetMin = new Vector2(4f, 18f);
+            btnRow.offsetMax = new Vector2(-18f, -18f);
+
+            HorizontalLayoutGroup hlg = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 10f;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = true;
+            hlg.childForceExpandHeight = true;
+
+            Button lvBtn = CreateSandboxActionButton("LevelUpNowButton", btnRow, "+LV", new Color(0.18f, 0.68f, 0.96f, 1f), barFill);
+            Button bossBtn = CreateSandboxActionButton("SpawnBossButton", btnRow, "+BOSS", new Color(0.88f, 0.24f, 0.30f, 1f), barFill);
+            Button surgeBtn = CreateSandboxActionButton("SpawnSurgeButton", btnRow, "+SURGE", new Color(0.62f, 0.28f, 0.92f, 1f), barFill);
+
+            controller.SetupReferences(root.gameObject, dpsText, scaleText, lvBtn, bossBtn, surgeBtn, waveDirector);
+            root.gameObject.SetActive(false);
+        }
+
+        private static Button CreateSandboxActionButton(string name, RectTransform parent, string label, Color color, Sprite sprite)
+        {
+            RectTransform rt = CreateRect(name, parent);
+            Image img = rt.gameObject.AddComponent<Image>();
+            img.sprite = sprite;
+            img.type = Image.Type.Sliced;
+            img.color = color;
+
+            Button btn = rt.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+
+            TMP_Text txt = CreateTMP("Label", rt, label, 24f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+            StretchFull(txt.rectTransform, 4f, 4f, 4f, 4f);
+            txt.enableAutoSizing = true;
+            txt.fontSizeMin = 16f;
+            txt.fontSizeMax = 24f;
+            AddOutlineShadow(txt.gameObject);
+            return btn;
         }
 
         private static LoadoutSlotUI[] CreateLoadoutRow(

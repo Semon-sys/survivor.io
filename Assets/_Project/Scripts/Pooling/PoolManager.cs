@@ -47,6 +47,10 @@ namespace SurvivorIO.Pooling
         [Header("Pre-warming Configuration")]
         [SerializeField] private PoolPrewarmEntry[] prewarmEntries;
 
+        [Header("Enemy Attack Prefabs")]
+        [SerializeField] private GameObject enemyProjectilePrefab;
+        [SerializeField] private GameObject enemyHazardZonePrefab;
+
         private readonly Dictionary<EntityId, ObjectPool<GameObject>> pools = new Dictionary<EntityId, ObjectPool<GameObject>>(32);
         private readonly Dictionary<EntityId, PoolInstanceRecord> instanceRecords = new Dictionary<EntityId, PoolInstanceRecord>(1024);
 
@@ -152,6 +156,12 @@ namespace SurvivorIO.Pooling
             supplyCratePrefab = supplyCrate;
         }
 
+        public void SetupEnemyAttackPrefabs(GameObject projPrefab, GameObject hazardPrefab)
+        {
+            enemyProjectilePrefab = projPrefab;
+            enemyHazardZonePrefab = hazardPrefab;
+        }
+
         public void PrewarmAll()
         {
             if (hasPrewarmed)
@@ -189,6 +199,8 @@ namespace SurvivorIO.Pooling
             EnsurePrewarmedIfMissing(pickupShieldPrefab, 6, 24);
             EnsurePrewarmedIfMissing(pickupGoldPouchPrefab, 10, 32);
             EnsurePrewarmedIfMissing(supplyCratePrefab, 6, 16);
+            EnsurePrewarmedIfMissing(enemyProjectilePrefab, 64, 160);
+            EnsurePrewarmedIfMissing(enemyHazardZonePrefab, 16, 48);
         }
 
         private void EnsurePrewarmedIfMissing(GameObject prefab, int initialSize, int maxSize)
@@ -646,6 +658,53 @@ namespace SurvivorIO.Pooling
                 return crate;
             }
 
+            return null;
+        }
+
+        public EnemyProjectile SpawnEnemyProjectile(
+            Vector2 worldPos,
+            Vector2 direction,
+            float speed,
+            float damage,
+            float maxLifetime,
+            Sprite sprite,
+            Color tint,
+            bool spin = false,
+            float scale = 0.72f)
+        {
+            if (enemyProjectilePrefab == null)
+            {
+                return null;
+            }
+
+            GameObject go = SpawnPooled(enemyProjectilePrefab, new Vector3(worldPos.x, worldPos.y, 0f), Quaternion.identity);
+            if (go != null && go.TryGetComponent(out EnemyProjectile proj))
+            {
+                proj.Launch(direction, speed, damage, maxLifetime, sprite, tint, this, spin, scale);
+                return proj;
+            }
+            return null;
+        }
+
+        public EnemyHazardZone SpawnEnemyHazardZone(
+            Vector2 worldPos,
+            float damagePerTick,
+            float radius,
+            float duration,
+            Sprite sprite,
+            Color tint)
+        {
+            if (enemyHazardZonePrefab == null)
+            {
+                return null;
+            }
+
+            GameObject go = SpawnPooled(enemyHazardZonePrefab, new Vector3(worldPos.x, worldPos.y, 0f), Quaternion.identity);
+            if (go != null && go.TryGetComponent(out EnemyHazardZone zone))
+            {
+                zone.Activate(damagePerTick, radius, duration, sprite, tint, this);
+                return zone;
+            }
             return null;
         }
 

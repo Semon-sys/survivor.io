@@ -291,6 +291,8 @@ namespace SurvivorIO.Meta.Battle
                 : (!string.IsNullOrEmpty(statsSnapshot.activeSurvivorId) ? statsSnapshot.activeSurvivorId : "surv_common");
             FutureModuleItemSave equippedPet = MetaServices.Pets != null ? MetaServices.Pets.GetEquippedPet() : null;
 
+            float powerScore = statsSnapshot.TotalAtk + statsSnapshot.TotalHp * 0.35f;
+
             MetaServices.ActiveRun = new ActiveRunPayload
             {
                 launchedFromMeta = true,
@@ -305,10 +307,59 @@ namespace SurvivorIO.Meta.Battle
                 equippedPetId = equippedPet != null ? equippedPet.itemId : statsSnapshot.activePetId,
                 equippedPetRarity = equippedPet != null ? equippedPet.rarity : ItemRarity.Common,
                 equippedPetLevel = equippedPet != null ? Mathf.Max(1, equippedPet.level) : 1,
-                equippedPetStars = equippedPet != null ? Mathf.Max(0, equippedPet.stars) : 0
+                equippedPetStars = equippedPet != null ? Mathf.Max(0, equippedPet.stars) : 0,
+                isUnlimitedMode = false,
+                playerPowerScore = powerScore
             };
 
             MetaServices.Missions?.ReportProgress(MissionType.PlayBattle, 1);
+
+            Time.timeScale = 1f;
+            MetaServices.Save.SaveNow();
+            SceneManager.LoadScene(MainGameSceneName);
+            return true;
+        }
+
+        public bool TryStartUnlimitedMode()
+        {
+            SaveData data = GetSaveData();
+            if (data == null || data.profile == null)
+            {
+                MetaEvents.RaiseToastRequested("Save data not ready.");
+                return false;
+            }
+
+            // Free 0-Energy endless build & DPS tester!
+            MetaServices.Stats?.Recalculate();
+            PlayerMetaStats statsSnapshot = MetaServices.Stats != null
+                ? MetaServices.Stats.CurrentStats
+                : PlayerMetaStats.CreateDefault();
+
+            string equippedWeaponName = ResolveEquippedWeaponName();
+            string selectedSurvivorId = MetaServices.Survivors != null && !string.IsNullOrEmpty(MetaServices.Survivors.SelectedSurvivorId)
+                ? MetaServices.Survivors.SelectedSurvivorId
+                : (!string.IsNullOrEmpty(statsSnapshot.activeSurvivorId) ? statsSnapshot.activeSurvivorId : "surv_common");
+            FutureModuleItemSave equippedPet = MetaServices.Pets != null ? MetaServices.Pets.GetEquippedPet() : null;
+            float powerScore = statsSnapshot.TotalAtk + statsSnapshot.TotalHp * 0.35f;
+
+            MetaServices.ActiveRun = new ActiveRunPayload
+            {
+                launchedFromMeta = true,
+                chapterIndex = Mathf.Max(1, HighestUnlockedChapter),
+                chapterName = "Unlimited DPS Sandbox",
+                enemyHpMultiplier = 1.0f,
+                enemySpeedMultiplier = 1.0f,
+                rewardMultiplier = 0.75f,
+                metaStats = statsSnapshot,
+                equippedWeaponName = equippedWeaponName,
+                selectedSurvivorId = selectedSurvivorId,
+                equippedPetId = equippedPet != null ? equippedPet.itemId : statsSnapshot.activePetId,
+                equippedPetRarity = equippedPet != null ? equippedPet.rarity : ItemRarity.Common,
+                equippedPetLevel = equippedPet != null ? Mathf.Max(1, equippedPet.level) : 1,
+                equippedPetStars = equippedPet != null ? Mathf.Max(0, equippedPet.stars) : 0,
+                isUnlimitedMode = true,
+                playerPowerScore = powerScore
+            };
 
             Time.timeScale = 1f;
             MetaServices.Save.SaveNow();

@@ -35,12 +35,12 @@ namespace SurvivorIO.Meta.UI
         private static readonly TrialPreviewSpec[] PreviewSpecs = new TrialPreviewSpec[]
         {
             new TrialPreviewSpec(
-                "Main Challenges",
-                "High-intensity chapter variants with 3 difficulty tiers & extra Gems!",
-                "Unlock Requirement: Clear Chapter 1",
-                "UPCOMING",
-                "Main Challenges unlock in the next content update after clearing Chapter 1!",
-                new Color(0.26f, 0.20f, 0.36f, 0.96f)),
+                "Unlimited DPS Sandbox",
+                "0 Energy! Endless escalating Orcs, Elves, Flies, Goblins & Poison Flowers + live DPS meter & +LV/+BOSS/+SURGE build tester.",
+                "Free Unlimited Build Tester",
+                "LIVE",
+                "Launching Unlimited DPS Sandbox...",
+                new Color(0.20f, 0.34f, 0.44f, 0.96f)),
             new TrialPreviewSpec(
                 "Daily Mega Challenge",
                 "Rotating arena modifiers, elite boss rush, and bonus Design crates.",
@@ -142,14 +142,17 @@ namespace SurvivorIO.Meta.UI
 
         private void BindSpec(MetaCardRowUI card, TrialPreviewSpec spec)
         {
+            bool isUnlimitedCard = spec.badge == "LIVE";
             string message = spec.toastMessage;
             card.Bind(
                 spec.title,
                 spec.subtitle,
                 spec.detail,
-                "PREVIEW",
+                isUnlimitedCard ? "PLAY FREE" : "PREVIEW",
                 true,
-                () => MetaEvents.RaiseToastRequested(message),
+                isUnlimitedCard
+                    ? (System.Action)(() => MetaServices.Chapters?.TryStartUnlimitedMode())
+                    : (System.Action)(() => MetaEvents.RaiseToastRequested(message)),
                 -1f,
                 spec.badge,
                 spec.bgColor);

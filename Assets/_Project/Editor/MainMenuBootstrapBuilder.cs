@@ -67,7 +67,7 @@ namespace SurvivorIO.Editor
         {
             public Sprite navShop, navEquipment, navBattle, navTalents, navTrials;
             public Sprite iconEnergy, iconGold, iconGem, iconSettings, iconMail, iconMission, iconCalendar, iconPatrol, iconAdPlay;
-            public Sprite iconRedDot, iconLock, iconSBadge, iconRecycle;
+            public Sprite iconRedDot, iconLock, iconSBadge, iconRecycle, iconUnlimited;
             public Sprite chestArmy, chestEdf, chestSGrade, chestPet, chestTech, chestSurvivor;
             public Sprite keyArmy, keyEdf, keySGrade, keyPet, keyTech, ticketSurvivor, iconDesign, iconPetCookie, iconEssence;
             public Sprite frameCommon, frameGood, frameBetter, frameExcellent, frameEpic, frameLegend;
@@ -189,6 +189,7 @@ namespace SurvivorIO.Editor
                 iconLock = LoadMetaSprite("icon_lock"),
                 iconSBadge = LoadMetaSprite("icon_s_badge"),
                 iconRecycle = LoadMetaSprite("icon_recycle"),
+                iconUnlimited = LoadMetaSprite("icon_unlimited"),
                 chestArmy = LoadMetaSprite("chest_army"),
                 chestEdf = LoadMetaSprite("chest_edf"),
                 chestSGrade = LoadMetaSprite("chest_sgrade"),
@@ -1378,13 +1379,21 @@ namespace SurvivorIO.Editor
             qpSub.rectTransform.offsetMin = new Vector2(108f, 10f);
             qpSub.rectTransform.offsetMax = new Vector2(-18f, 0f);
 
-            // Prominent START CTA Button
-            RectTransform startRt = CreateRect("StartBattleButton", root);
-            startRt.anchorMin = new Vector2(0.5f, 0f);
-            startRt.anchorMax = new Vector2(0.5f, 0f);
-            startRt.pivot = new Vector2(0.5f, 0f);
-            startRt.anchoredPosition = new Vector2(0f, 52f);
-            startRt.sizeDelta = new Vector2(720f, 152f);
+            // Bottom CTA Row: START (5 Energy) + UNLIMITED (0 Energy DPS Sandbox)
+            RectTransform ctaRow = CreateRect("BattleCtaRow", root);
+            ctaRow.anchorMin = new Vector2(0.5f, 0f);
+            ctaRow.anchorMax = new Vector2(0.5f, 0f);
+            ctaRow.pivot = new Vector2(0.5f, 0f);
+            ctaRow.anchoredPosition = new Vector2(0f, 52f);
+            ctaRow.sizeDelta = new Vector2(996f, 148f);
+
+            // Prominent START CTA Button (left 636px)
+            RectTransform startRt = CreateRect("StartBattleButton", ctaRow);
+            startRt.anchorMin = new Vector2(0f, 0f);
+            startRt.anchorMax = new Vector2(0f, 1f);
+            startRt.pivot = new Vector2(0f, 0.5f);
+            startRt.anchoredPosition = Vector2.zero;
+            startRt.sizeDelta = new Vector2(636f, 0f);
 
             Image startBg = startRt.gameObject.AddComponent<Image>();
             startBg.sprite = sprites.btnGold;
@@ -1393,9 +1402,51 @@ namespace SurvivorIO.Editor
             Button startBtn = startRt.gameObject.AddComponent<Button>();
             startBtn.targetGraphic = startBg;
 
-            TMP_Text startLabel = CreateTMP("StartLabel", startRt, "START  (5 Energy)", 46f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
-            StretchFull(startLabel.rectTransform, 16f, 16f, 8f, 8f);
+            TMP_Text startLabel = CreateTMP("StartLabel", startRt, "START  (5 Energy)", 42f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+            StretchFull(startLabel.rectTransform, 14f, 14f, 8f, 8f);
+            startLabel.enableAutoSizing = true;
+            startLabel.fontSizeMin = 28f;
+            startLabel.fontSizeMax = 42f;
             AddShadow(startLabel.gameObject);
+
+            // UNLIMITED DPS SANDBOX Button (right 340px, 0 Energy)
+            RectTransform unlimRt = CreateRect("UnlimitedModeButton", ctaRow);
+            unlimRt.anchorMin = new Vector2(1f, 0f);
+            unlimRt.anchorMax = new Vector2(1f, 1f);
+            unlimRt.pivot = new Vector2(1f, 0.5f);
+            unlimRt.anchoredPosition = Vector2.zero;
+            unlimRt.sizeDelta = new Vector2(340f, 0f);
+
+            Image unlimBg = unlimRt.gameObject.AddComponent<Image>();
+            unlimBg.sprite = sprites.btnPrimary;
+            unlimBg.type = Image.Type.Sliced;
+            unlimBg.color = new Color(0.52f, 0.22f, 0.86f, 1f);
+            Button unlimitedBtn = unlimRt.gameObject.AddComponent<Button>();
+            unlimitedBtn.targetGraphic = unlimBg;
+
+            RectTransform uIconRt = CreateRect("Icon", unlimRt);
+            uIconRt.anchorMin = new Vector2(0f, 0.5f);
+            uIconRt.anchorMax = new Vector2(0f, 0.5f);
+            uIconRt.pivot = new Vector2(0f, 0.5f);
+            uIconRt.anchoredPosition = new Vector2(18f, 0f);
+            uIconRt.sizeDelta = new Vector2(72f, 72f);
+            Image uIconImg = uIconRt.gameObject.AddComponent<Image>();
+            uIconImg.sprite = sprites.iconUnlimited != null ? sprites.iconUnlimited : sprites.navTrials;
+            uIconImg.preserveAspect = true;
+            uIconImg.raycastTarget = false;
+
+            TMP_Text unlimTitle = CreateTMP("Title", unlimRt, "UNLIMITED", 30f, FontStyles.Bold, new Color(1f, 0.92f, 0.45f, 1f), TextAlignmentOptions.MidlineLeft);
+            unlimTitle.rectTransform.anchorMin = new Vector2(0f, 0.48f);
+            unlimTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
+            unlimTitle.rectTransform.offsetMin = new Vector2(100f, 0f);
+            unlimTitle.rectTransform.offsetMax = new Vector2(-14f, -12f);
+            AddShadow(unlimTitle.gameObject);
+
+            TMP_Text unlimSub = CreateTMP("Sub", unlimRt, "FREE DPS TEST", 22f, FontStyles.Bold, new Color(0.92f, 0.86f, 1f, 1f), TextAlignmentOptions.MidlineLeft);
+            unlimSub.rectTransform.anchorMin = new Vector2(0f, 0f);
+            unlimSub.rectTransform.anchorMax = new Vector2(1f, 0.52f);
+            unlimSub.rectTransform.offsetMin = new Vector2(100f, 12f);
+            unlimSub.rectTransform.offsetMax = new Vector2(-14f, 0f);
 
             view.SetupReferences(
                 chapterNum,
@@ -1426,6 +1477,7 @@ namespace SurvivorIO.Editor
                 mailLoginModal,
                 settingsModal);
             view.SetupHeroPreviewReferences(heroPreviewImg, loadoutBadgeText);
+            view.SetupUnlimitedButton(unlimitedBtn);
 
             return root.gameObject;
         }

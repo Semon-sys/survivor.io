@@ -100,6 +100,14 @@ namespace SurvivorIO.Meta.Bridge
             if (waveDirector != null)
             {
                 waveDirector.ApplyChapterScaling(_activeRun.enemyHpMultiplier, _activeRun.enemySpeedMultiplier);
+                float powerScore = _activeRun.playerPowerScore > 0f
+                    ? _activeRun.playerPowerScore
+                    : (_metaStats.TotalAtk + _metaStats.TotalHp * 0.35f);
+                waveDirector.ApplyPowerScaling(powerScore);
+                if (_activeRun.isUnlimitedMode)
+                {
+                    waveDirector.EnableUnlimitedMode();
+                }
             }
         }
 

@@ -19,116 +19,148 @@ MonoBehaviour:
     endTimeSeconds: 90
     spawnInterval: 0.65
     spawnBatchCount: 3
-    maxAliveCap: 80
+    maxAliveCap: 85
     hpMultiplier: 1
     speedMultiplier: 1
     spawnPool:
     - {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
+    - {fileID: 11400000, guid: fe43d4fe2635803438234e981384f294, type: 2}
+    - {fileID: 11400000, guid: a46ec4167e1881f40b500dca03819f4c, type: 2}
     spawnWeights:
-    - 1
+    - 0.45
+    - 0.3
+    - 0.25
   - startTimeSeconds: 90
     endTimeSeconds: 210
     spawnInterval: 0.55
     spawnBatchCount: 4
-    maxAliveCap: 140
-    hpMultiplier: 1
+    maxAliveCap: 145
+    hpMultiplier: 1.08
     speedMultiplier: 1
     spawnPool:
-    - {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
+    - {fileID: 11400000, guid: a46ec4167e1881f40b500dca03819f4c, type: 2}
+    - {fileID: 11400000, guid: fae5fa78bc1038e4f9762e68004c4a91, type: 2}
+    - {fileID: 11400000, guid: fe43d4fe2635803438234e981384f294, type: 2}
     - {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
+    - {fileID: 11400000, guid: e50455dd0f0ee664ebd3ef9d116c6d70, type: 2}
     spawnWeights:
-    - 0.7
     - 0.3
+    - 0.2
+    - 0.2
+    - 0.18
+    - 0.12
   - startTimeSeconds: 210
     endTimeSeconds: 360
     spawnInterval: 0.48
     spawnBatchCount: 5
-    maxAliveCap: 200
-    hpMultiplier: 1.35
+    maxAliveCap: 205
+    hpMultiplier: 1.38
     speedMultiplier: 1
     spawnPool:
+    - {fileID: 11400000, guid: ccf993064dc466a4c936f03da7b9d9c6, type: 2}
+    - {fileID: 11400000, guid: 433372acf83b41f4786accda8db68205, type: 2}
+    - {fileID: 11400000, guid: fae5fa78bc1038e4f9762e68004c4a91, type: 2}
+    - {fileID: 11400000, guid: e50455dd0f0ee664ebd3ef9d116c6d70, type: 2}
+    - {fileID: 11400000, guid: 008d7e1e62e93904da193debf661b69b, type: 2}
     - {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
-    - {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
-    - {fileID: 11400000, guid: a75679850b33abe4ea0ce4180790f749, type: 2}
     spawnWeights:
-    - 0.5
-    - 0.35
-    - 0.15
+    - 0.26
+    - 0.14
+    - 0.16
+    - 0.14
+    - 0.16
+    - 0.14
   - startTimeSeconds: 360
     endTimeSeconds: 540
     spawnInterval: 0.42
     spawnBatchCount: 6
-    maxAliveCap: 260
-    hpMultiplier: 1.85
-    speedMultiplier: 1
+    maxAliveCap: 265
+    hpMultiplier: 1.9
+    speedMultiplier: 1.02
     spawnPool:
-    - {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
-    - {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
-    - {fileID: 11400000, guid: a75679850b33abe4ea0ce4180790f749, type: 2}
-    - {fileID: 11400000, guid: 31bc6d8ea805b334cad5dc3bc95a4729, type: 2}
+    - {fileID: 11400000, guid: ccf993064dc466a4c936f03da7b9d9c6, type: 2}
+    - {fileID: 11400000, guid: 433372acf83b41f4786accda8db68205, type: 2}
+    - {fileID: 11400000, guid: 008d7e1e62e93904da193debf661b69b, type: 2}
+    - {fileID: 11400000, guid: 1eb00e51e66aaa2479fe60ef7c4e721f, type: 2}
+    - {fileID: 11400000, guid: e50455dd0f0ee664ebd3ef9d116c6d70, type: 2}
+    - {fileID: 11400000, guid: f40688aa4a6cff2429360b27d7393ae8, type: 2}
     spawnWeights:
-    - 0.35
-    - 0.35
-    - 0.25
-    - 0.05
+    - 0.24
+    - 0.18
+    - 0.2
+    - 0.18
+    - 0.14
+    - 0.06
   - startTimeSeconds: 540
     endTimeSeconds: 720
     spawnInterval: 0.36
     spawnBatchCount: 7
-    maxAliveCap: 310
-    hpMultiplier: 2.5
-    speedMultiplier: 1.05
+    maxAliveCap: 315
+    hpMultiplier: 2.55
+    speedMultiplier: 1.06
     spawnPool:
-    - {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
+    - {fileID: 11400000, guid: 433372acf83b41f4786accda8db68205, type: 2}
     - {fileID: 11400000, guid: a75679850b33abe4ea0ce4180790f749, type: 2}
+    - {fileID: 11400000, guid: 008d7e1e62e93904da193debf661b69b, type: 2}
+    - {fileID: 11400000, guid: 1eb00e51e66aaa2479fe60ef7c4e721f, type: 2}
+    - {fileID: 11400000, guid: e50455dd0f0ee664ebd3ef9d116c6d70, type: 2}
+    - {fileID: 11400000, guid: f40688aa4a6cff2429360b27d7393ae8, type: 2}
     - {fileID: 11400000, guid: 31bc6d8ea805b334cad5dc3bc95a4729, type: 2}
-    - {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
     spawnWeights:
-    - 0.35
-    - 0.4
-    - 0.15
-    - 0.1
+    - 0.2
+    - 0.16
+    - 0.18
+    - 0.18
+    - 0.14
+    - 0.08
+    - 0.06
   - startTimeSeconds: 720
     endTimeSeconds: 900
     spawnInterval: 0.3
     spawnBatchCount: 8
-    maxAliveCap: 340
-    hpMultiplier: 3.4
-    speedMultiplier: 1.15
+    maxAliveCap: 345
+    hpMultiplier: 3.45
+    speedMultiplier: 1.14
     spawnPool:
-    - {fileID: 11400000, guid: a75679850b33abe4ea0ce4180790f749, type: 2}
-    - {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
+    - {fileID: 11400000, guid: 433372acf83b41f4786accda8db68205, type: 2}
+    - {fileID: 11400000, guid: 1eb00e51e66aaa2479fe60ef7c4e721f, type: 2}
+    - {fileID: 11400000, guid: 008d7e1e62e93904da193debf661b69b, type: 2}
+    - {fileID: 11400000, guid: e50455dd0f0ee664ebd3ef9d116c6d70, type: 2}
+    - {fileID: 11400000, guid: f40688aa4a6cff2429360b27d7393ae8, type: 2}
     - {fileID: 11400000, guid: 31bc6d8ea805b334cad5dc3bc95a4729, type: 2}
     spawnWeights:
-    - 0.45
-    - 0.35
-    - 0.2
+    - 0.24
+    - 0.22
+    - 0.18
+    - 0.14
+    - 0.12
+    - 0.1
   surges:
   - triggerTimeSeconds: 60
-    enemyData: {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
-    count: 20
+    enemyData: {fileID: 11400000, guid: fe43d4fe2635803438234e981384f294, type: 2}
+    count: 24
     isCircleFormation: 1
-    announcement: SWARM ENCIRCLEMENT!
+    announcement: SWARM FLY ENCIRCLEMENT!
   - triggerTimeSeconds: 180
-    enemyData: {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
+    enemyData: {fileID: 11400000, guid: a46ec4167e1881f40b500dca03819f4c, type: 2}
     count: 28
     isCircleFormation: 1
-    announcement: RUNNER STAMPEDE!
+    announcement: GOBLIN RAIDING PARTY!
   - triggerTimeSeconds: 420
-    enemyData: {fileID: 11400000, guid: a75679850b33abe4ea0ce4180790f749, type: 2}
+    enemyData: {fileID: 11400000, guid: 433372acf83b41f4786accda8db68205, type: 2}
     count: 16
     isCircleFormation: 1
-    announcement: HEAVY BRUTE SURGE!
+    announcement: ORC IRONCLAD PHALANX!
   - triggerTimeSeconds: 420.5
-    enemyData: {fileID: 11400000, guid: 55347d082e735054bb95ba940ba99481, type: 2}
-    count: 20
+    enemyData: {fileID: 11400000, guid: 1eb00e51e66aaa2479fe60ef7c4e721f, type: 2}
+    count: 12
     isCircleFormation: 1
     announcement: 
   - triggerTimeSeconds: 660
-    enemyData: {fileID: 11400000, guid: 98ea8bd5e73a1914f8df126b95c5a7bb, type: 2}
-    count: 40
+    enemyData: {fileID: 11400000, guid: f40688aa4a6cff2429360b27d7393ae8, type: 2}
+    count: 4
     isCircleFormation: 1
-    announcement: MEGA HORDE INCOMING!
+    announcement: ORC WARLORD VANGUARD!
   bosses:
   - triggerTimeSeconds: 300
     bossData: {fileID: 11400000, guid: 586fd41d82e2ea04ba5e03797db3e860, type: 2}

@@ -21,5 +21,19 @@ namespace SurvivorIO.Core
         [Range(0f, 1f)] public float pickupDropChance = 0.02f;
         public bool isElite;
         public bool isBoss;
+
+        [Header("Enemy Class & Special Attacks")]
+        public EnemyClass enemyClass = EnemyClass.Swarm;
+        public EnemyAttackKind attackKind = EnemyAttackKind.MeleeContact;
+        public float preferredRange = 0f;
+        public float attackCooldown = 2.6f;
+        public float telegraphDuration = 0.45f;
+        public float projectileDamage = 10f;
+        public float projectileSpeed = 6.5f;
+        public Sprite projectileSprite;
+        public Color projectileTint = Color.white;
+        public float hazardRadius = 1.65f;
+        public float hazardDuration = 4.0f;
+        public float flutterAmplitude = 0f;
     }
 }

@@ -15,6 +15,7 @@ namespace SurvivorIO.Enemies
 
         private static readonly Color HitFlashColor = Color.white;
         private static readonly Color SlowTintColor = new Color(0.55f, 0.85f, 1f, 1f);
+        private static readonly Color TelegraphTintColor = new Color(1f, 0.45f, 0.35f, 1f);
 
         [Header("Component References")]
         [SerializeField] private SpriteRenderer spriteRenderer;
@@ -37,6 +38,7 @@ namespace SurvivorIO.Enemies
         private float maxHp;
         private float currentHp;
         private float baseMoveSpeed;
+        private float damageScale = 1f;
         private Color baseTint = Color.white;
 
         private bool isAlive;
@@ -46,6 +48,15 @@ namespace SurvivorIO.Enemies
         private float contactDamageCooldown;
         private Vector2 knockbackVelocity;
         private Vector2 cachedSeparation;
+
+        // Class-specific AI state (zero GC)
+        private float attackCooldownTimer;
+        private float telegraphTimer;
+        private bool isTelegraphing;
+        private float dashTimer;
+        private Vector2 dashDirection;
+        private float flutterTime;
+        private float strafeSign = 1f;
 
         private int separationPhase;
         private int fixedStepCounter;
@@ -119,7 +130,7 @@ namespace SurvivorIO.Enemies
             }
         }
 
-        public void Configure(EnemyDataSO enemyData, float hpMultiplier, float speedMultiplier, PoolManager pool)
+        public void Configure(EnemyDataSO enemyData, float hpMultiplier, float speedMultiplier, PoolManager pool, float damageMultiplier = 1f)
         {
             data = enemyData;
             poolManager = pool;
@@ -132,12 +143,21 @@ namespace SurvivorIO.Enemies
 
             float safeHpMult = hpMultiplier > 0f ? hpMultiplier : 1f;
             float safeSpeedMult = speedMultiplier > 0f ? speedMultiplier : 1f;
+            damageScale = damageMultiplier > 0f ? damageMultiplier : 1f;
 
             maxHp = Mathf.Max(1f, data.maxHp * safeHpMult);
             currentHp = maxHp;
             baseMoveSpeed = data.moveSpeed * safeSpeedMult;
             baseTint = data.tint;
             isAlive = true;
+
+            attackCooldownTimer = UnityEngine.Random.Range(0.9f, Mathf.Max(1.1f, data.attackCooldown));
+            telegraphTimer = 0f;
+            isTelegraphing = false;
+            dashTimer = 0f;
+            dashDirection = Vector2.zero;
+            flutterTime = UnityEngine.Random.Range(0f, 6.28f);
+            strafeSign = (UnityEngine.Random.value < 0.5f) ? 1f : -1f;
 
             gameObject.layer = GameLayers.Enemy;
 
@@ -316,7 +336,10 @@ namespace SurvivorIO.Enemies
 
             float effectiveSpeed = baseMoveSpeed * slowMultiplier;
             float sepScale = data.isBoss ? 0.3f : separationStrength;
-            Vector2 moveVelocity = chaseDir * effectiveSpeed + cachedSeparation * sepScale + knockbackVelocity;
+            Vector2 desiredVelocity = ComputeClassMovementVelocity(pos, chaseDir, sqrDistToPlayer, effectiveSpeed, dt);
+            Vector2 moveVelocity = desiredVelocity + cachedSeparation * sepScale + knockbackVelocity;
+
+            TickClassSpecialAttack(pos, player.Position, chaseDir, sqrDistToPlayer, dt);
 
             if (body != null)
             {
@@ -356,8 +379,188 @@ namespace SurvivorIO.Enemies
                 if (player is IDamageable playerDamageable && playerDamageable.IsAlive)
                 {
                     Vector2 pushDir = sqrDistToPlayer > 0.0001f ? chaseDir : Vector2.right;
-                    playerDamageable.TakeDamage(data.contactDamage, pushDir * contactKnockbackForce, false);
+                    playerDamageable.TakeDamage(data.contactDamage * damageScale, pushDir * contactKnockbackForce, false);
                     contactDamageCooldown = contactDamageInterval;
+                }
+            }
+        }
+
+        private Vector2 ComputeClassMovementVelocity(Vector2 pos, Vector2 chaseDir, float sqrDistToPlayer, float effectiveSpeed, float dt)
+        {
+            if (dashTimer > 0f)
+            {
+                dashTimer -= dt;
+                return dashDirection * (effectiveSpeed * 3.1f);
+            }
+
+            if (isTelegraphing)
+            {
+                return chaseDir * (effectiveSpeed * 0.18f);
+            }
+
+            // Swarm Flyers (Giant Flies): erratic sinusoidal flutter weave
+            if (data.flutterAmplitude > 0.01f)
+            {
+                flutterTime += dt * 7.5f;
+                Vector2 perp = new Vector2(-chaseDir.y, chaseDir.x);
+                float weave = Mathf.Sin(flutterTime) * data.flutterAmplitude;
+                return (chaseDir + perp * weave).normalized * effectiveSpeed;
+            }
+
+            // Ranged & Mage classes kite/strafe around preferredRange
+            if ((data.enemyClass == EnemyClass.Ranged || data.enemyClass == EnemyClass.Mage) && data.preferredRange > 0.5f)
+            {
+                float prefSqr = data.preferredRange * data.preferredRange;
+                float retreatSqr = (data.preferredRange * 0.58f) * (data.preferredRange * 0.58f);
+                Vector2 perp = new Vector2(-chaseDir.y, chaseDir.x) * strafeSign;
+
+                if (sqrDistToPlayer < retreatSqr)
+                {
+                    return (-chaseDir * 0.65f + perp * 0.55f) * effectiveSpeed;
+                }
+                if (sqrDistToPlayer <= prefSqr)
+                {
+                    return perp * (effectiveSpeed * 0.55f);
+                }
+            }
+
+            return chaseDir * effectiveSpeed;
+        }
+
+        private void TickClassSpecialAttack(Vector2 pos, Vector2 playerPos, Vector2 chaseDir, float sqrDistToPlayer, float dt)
+        {
+            if (data.attackKind == EnemyAttackKind.MeleeContact || dashTimer > 0f)
+            {
+                return;
+            }
+
+            if (isTelegraphing)
+            {
+                telegraphTimer -= dt;
+                if (spriteRenderer != null && hitFlashTimer <= 0f)
+                {
+                    spriteRenderer.color = TelegraphTintColor;
+                }
+
+                if (telegraphTimer <= 0f)
+                {
+                    isTelegraphing = false;
+                    if (hitFlashTimer <= 0f)
+                    {
+                        RestoreVisualColor();
+                    }
+                    ExecuteSpecialAttack(pos, playerPos, chaseDir);
+                    attackCooldownTimer = Mathf.Max(0.8f, data.attackCooldown);
+                }
+                return;
+            }
+
+            attackCooldownTimer -= dt;
+            if (attackCooldownTimer > 0f)
+            {
+                return;
+            }
+
+            float triggerRange = data.preferredRange > 0.5f ? data.preferredRange + 2.5f : 9.5f;
+            if (sqrDistToPlayer > triggerRange * triggerRange)
+            {
+                return;
+            }
+
+            isTelegraphing = true;
+            telegraphTimer = Mathf.Max(0.2f, data.telegraphDuration);
+            dashDirection = chaseDir.sqrMagnitude > 0.0001f ? chaseDir : Vector2.right;
+        }
+
+        private void ExecuteSpecialAttack(Vector2 pos, Vector2 playerPos, Vector2 chaseDir)
+        {
+            if (poolManager == null && GameServices.CombatWorld is PoolManager pm)
+            {
+                poolManager = pm;
+            }
+
+            float scaledProjDmg = Mathf.Max(1f, (data.projectileDamage > 0f ? data.projectileDamage : data.contactDamage) * damageScale);
+            float projSpeed = data.projectileSpeed > 0.5f ? data.projectileSpeed : 6.5f;
+
+            switch (data.attackKind)
+            {
+                case EnemyAttackKind.RangedShot:
+                    poolManager?.SpawnEnemyProjectile(
+                        pos,
+                        chaseDir,
+                        projSpeed,
+                        scaledProjDmg,
+                        3.5f,
+                        data.projectileSprite,
+                        data.projectileTint,
+                        spin: data.archetype == EnemyArchetype.GoblinSlinger,
+                        scale: 0.68f);
+                    break;
+
+                case EnemyAttackKind.ArcaneSpread:
+                {
+                    float baseAngle = Mathf.Atan2(chaseDir.y, chaseDir.x);
+                    const float spreadRad = 18f * Mathf.Deg2Rad;
+                    for (int k = -1; k <= 1; k++)
+                    {
+                        float ang = baseAngle + k * spreadRad;
+                        Vector2 dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+                        poolManager?.SpawnEnemyProjectile(
+                            pos,
+                            dir,
+                            projSpeed,
+                            scaledProjDmg,
+                            3.6f,
+                            data.projectileSprite,
+                            data.projectileTint,
+                            spin: true,
+                            scale: 0.65f);
+                    }
+                    break;
+                }
+
+                case EnemyAttackKind.PoisonSpore:
+                {
+                    Vector2 targetPos = playerPos + new Vector2(UnityEngine.Random.Range(-0.5f, 0.5f), UnityEngine.Random.Range(-0.5f, 0.5f));
+                    poolManager?.SpawnEnemyHazardZone(
+                        targetPos,
+                        scaledProjDmg * 0.75f,
+                        data.hazardRadius > 0.4f ? data.hazardRadius : 1.65f,
+                        data.hazardDuration > 0.8f ? data.hazardDuration : 4.0f,
+                        data.projectileSprite,
+                        data.projectileTint);
+                    GameEvents.RaiseBurstVfxRequested(targetPos, new Color(0.45f, 1f, 0.35f, 1f), 6, 0.9f);
+                    break;
+                }
+
+                case EnemyAttackKind.ChargeDash:
+                    dashDirection = chaseDir.sqrMagnitude > 0.0001f ? chaseDir : Vector2.right;
+                    dashTimer = 0.48f;
+                    GameEvents.RaiseBurstVfxRequested(pos, new Color(1f, 0.45f, 0.2f, 1f), 8, 1.1f);
+                    break;
+
+                case EnemyAttackKind.BossBulletRing:
+                {
+                    const int ringCount = 8;
+                    float step = (Mathf.PI * 2f) / ringCount;
+                    float offset = UnityEngine.Random.Range(0f, step);
+                    for (int i = 0; i < ringCount; i++)
+                    {
+                        float ang = offset + i * step;
+                        Vector2 dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+                        poolManager?.SpawnEnemyProjectile(
+                            pos,
+                            dir,
+                            projSpeed,
+                            scaledProjDmg,
+                            4.2f,
+                            data.projectileSprite,
+                            data.projectileTint,
+                            spin: true,
+                            scale: 0.78f);
+                    }
+                    GameEvents.RaiseCameraShakeRequested(0.22f, 0.18f);
+                    break;
                 }
             }
         }
@@ -440,6 +643,7 @@ namespace SurvivorIO.Enemies
 
             currentHp -= amount;
 
+            GameEvents.RaiseDamageDealtToEnemy(amount, isCrit);
             GameEvents.RaiseCombatSfxRequested(isCrit ? CombatSfxId.CritHit : CombatSfxId.EnemyHit);
 
             int displayDamage = Mathf.Max(1, Mathf.RoundToInt(amount));

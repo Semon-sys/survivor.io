@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 71efc8737d5641a43a6351b1ea48342f, type: 3}
+  m_Name: Enemy_OrcTank
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.EnemyDataSO
+  archetype: 9
+  displayName: Orc Ironclad
+  sprite: {fileID: 21300000, guid: ce346c447156cf74bb7ca511a0099ea7, type: 3}
+  prefab: {fileID: 882979579401248196, guid: 6853be6f4b9ebf3448cade41211961f4, type: 3}
+  tint: {r: 1, g: 1, b: 1, a: 1}
+  visualScale: 1.34
+  maxHp: 170
+  moveSpeed: 1.55
+  contactDamage: 17
+  knockbackResistance: 0.78
+  colliderRadius: 0.62
+  xpValue: 24
+  xpTier: 1
+  pickupDropChance: 0.06
+  isElite: 0
+  isBoss: 0
+  enemyClass: 2
+  attackKind: 0
+  preferredRange: 0
+  attackCooldown: 2.6
+  telegraphDuration: 0.45
+  projectileDamage: 10
+  projectileSpeed: 6.5
+  projectileSprite: {fileID: 0}
+  projectileTint: {r: 1, g: 1, b: 1, a: 1}
+  hazardRadius: 1.65
+  hazardDuration: 4
+  flutterAmplitude: 0

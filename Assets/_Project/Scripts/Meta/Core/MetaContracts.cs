@@ -633,6 +633,8 @@ namespace SurvivorIO.Meta.Core
         public ItemRarity equippedPetRarity = ItemRarity.Common;
         public int equippedPetLevel = 1;
         public int equippedPetStars = 0;
+        public bool isUnlimitedMode;
+        public float playerPowerScore;
     }
 
     // -------------------------------------------------------------------------
@@ -756,6 +758,7 @@ namespace SurvivorIO.Meta.Core
         bool IsMilestoneClaimed(int chapterIndex, int milestoneIdx);
         bool TryClaimMilestone(int chapterIndex, int milestoneIdx, out RewardBundle rewards);
         bool TryStartSelectedChapter();
+        bool TryStartUnlimitedMode();
         RewardBundle RecordRunResult(int chapterIndex, float survivalSeconds, int kills, bool victory);
     }
 

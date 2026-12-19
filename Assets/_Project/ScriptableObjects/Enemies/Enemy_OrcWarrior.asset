@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 71efc8737d5641a43a6351b1ea48342f, type: 3}
+  m_Name: Enemy_OrcWarrior
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.EnemyDataSO
+  archetype: 8
+  displayName: Orc Warrior
+  sprite: {fileID: 21300000, guid: 1e3a7e7c191d45f40b329419ef230fb9, type: 3}
+  prefab: {fileID: 8869091407533987535, guid: cb2ae2d1475899e4a99c7a128e372f65, type: 3}
+  tint: {r: 1, g: 1, b: 1, a: 1}
+  visualScale: 1.05
+  maxHp: 72
+  moveSpeed: 2.4
+  contactDamage: 13
+  knockbackResistance: 0.3
+  colliderRadius: 0.48
+  xpValue: 14
+  xpTier: 1
+  pickupDropChance: 0.04
+  isElite: 0
+  isBoss: 0
+  enemyClass: 1
+  attackKind: 0
+  preferredRange: 0
+  attackCooldown: 2.6
+  telegraphDuration: 0.45
+  projectileDamage: 10
+  projectileSpeed: 6.5
+  projectileSprite: {fileID: 0}
+  projectileTint: {r: 1, g: 1, b: 1, a: 1}
+  hazardRadius: 1.65
+  hazardDuration: 4
+  flutterAmplitude: 0

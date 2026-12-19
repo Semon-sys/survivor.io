@@ -25,6 +25,11 @@ namespace SurvivorIO.Enemies
         [SerializeField] private float supplyCrateSpawnInterval = 18f;
         [SerializeField] private int maxActiveSupplyCrates = 5;
 
+        [Header("Unlimited / Sandbox Mode Roster")]
+        [SerializeField] private EnemyDataSO[] unlimitedRoster;
+        [SerializeField] private EnemyDataSO[] unlimitedMiniBosses;
+        [SerializeField] private EnemyDataSO[] unlimitedBosses;
+
         private bool[] surgeTriggered;
         private bool[] bossTriggered;
 
@@ -39,10 +44,18 @@ namespace SurvivorIO.Enemies
         private bool isInitialized;
         private float chapterHpMultiplier = 1f;
         private float chapterSpeedMultiplier = 1f;
+        private float metaPowerHpMultiplier = 1f;
+        private float metaPowerDamageMultiplier = 1f;
+        private bool isUnlimitedMode;
+        private float unlimitedMiniBossTimer = 45f;
+        private float unlimitedBossTimer = 90f;
 
         public float ElapsedTime => elapsedTime;
         public float TotalDuration => waveConfig != null ? waveConfig.totalDurationSeconds : 900f;
         public bool IsBossActive => activeBossCount > 0;
+        public bool IsUnlimitedMode => isUnlimitedMode;
+        public float EffectivePowerHpScale => chapterHpMultiplier * metaPowerHpMultiplier * ComputeLiveLevelHpMultiplier();
+        public float EffectivePowerDamageScale => metaPowerDamageMultiplier * ComputeLiveLevelDamageMultiplier();
 
         private void Awake()
         {
@@ -104,6 +117,117 @@ namespace SurvivorIO.Enemies
         {
             chapterHpMultiplier = Mathf.Max(0.25f, hpMultiplier);
             chapterSpeedMultiplier = Mathf.Max(0.25f, speedMultiplier);
+        }
+
+        public void SetupUnlimitedRoster(EnemyDataSO[] roster, EnemyDataSO[] miniBosses, EnemyDataSO[] bosses)
+        {
+            unlimitedRoster = roster;
+            unlimitedMiniBosses = miniBosses;
+            unlimitedBosses = bosses;
+        }
+
+        /// <summary>
+        /// Dynamically scales enemy HP and Damage from Player Meta Power Score (TotalAtk + TotalHp * 0.35f).
+        /// Uses a sublinear curve so upgrades always feel stronger while keeping late-game builds challenged.
+        /// </summary>
+        public void ApplyPowerScaling(float playerPowerScore)
+        {
+            float excess = Mathf.Max(0f, playerPowerScore - 135f);
+            metaPowerHpMultiplier = 1f + Mathf.Pow(excess / 140f, 0.78f) * 0.45f;
+            metaPowerDamageMultiplier = 1f + Mathf.Pow(excess / 180f, 0.72f) * 0.28f;
+        }
+
+        public void EnableUnlimitedMode()
+        {
+            isUnlimitedMode = true;
+            unlimitedMiniBossTimer = 35f;
+            unlimitedBossTimer = 85f;
+            GameEvents.RaiseUnlimitedModeActivated();
+            GameEvents.RaiseWaveAnnouncement("UNLIMITED BUILD & DPS SANDBOX!");
+        }
+
+        public void SpawnSandboxMiniBoss()
+        {
+            IPlayerContext player = GameServices.Player;
+            if (player == null || !player.IsAlive || poolManager == null)
+            {
+                return;
+            }
+
+            EnemyDataSO chosen = null;
+            if (unlimitedMiniBosses != null && unlimitedMiniBosses.Length > 0)
+            {
+                chosen = unlimitedMiniBosses[UnityEngine.Random.Range(0, unlimitedMiniBosses.Length)];
+            }
+            else if (unlimitedBosses != null && unlimitedBosses.Length > 0)
+            {
+                chosen = unlimitedBosses[0];
+            }
+
+            if (chosen == null)
+            {
+                return;
+            }
+
+            GetViewportBounds(player.Position, out Vector2 center, out float halfW, out float halfH);
+            Vector2 pos = GetOffscreenRingPosition(center, halfW, halfH, 1.4f);
+            float timeScale = 1f + elapsedTime / 90f;
+            SpawnEnemy(chosen, pos, timeScale, 1.05f);
+            GameEvents.RaiseWaveAnnouncement("SANDBOX MINI-BOSS: " + chosen.displayName.ToUpperInvariant() + "!");
+            GameEvents.RaiseCombatSfxRequested(CombatSfxId.BossAlert);
+        }
+
+        public void SpawnSandboxMixedSurge()
+        {
+            IPlayerContext player = GameServices.Player;
+            if (player == null || !player.IsAlive || poolManager == null)
+            {
+                return;
+            }
+
+            EnemyDataSO[] pool = unlimitedRoster;
+            if ((pool == null || pool.Length == 0) && waveConfig != null && waveConfig.stages != null && waveConfig.stages.Length > 0)
+            {
+                pool = waveConfig.stages[0].spawnPool;
+            }
+            if (pool == null || pool.Length == 0)
+            {
+                return;
+            }
+
+            GetViewportBounds(player.Position, out Vector2 center, out float halfW, out float halfH);
+            const int surgeCount = 24;
+            float ringRadius = Mathf.Sqrt(halfW * halfW + halfH * halfH) + 1.5f;
+            float angleStep = (Mathf.PI * 2f) / surgeCount;
+            float timeScale = 1f + elapsedTime / 90f;
+
+            for (int k = 0; k < surgeCount; k++)
+            {
+                EnemyDataSO enemy = pool[k % pool.Length];
+                if (enemy == null)
+                {
+                    continue;
+                }
+                float ang = k * angleStep;
+                Vector2 pos = new Vector2(center.x + Mathf.Cos(ang) * ringRadius, center.y + Mathf.Sin(ang) * ringRadius);
+                SpawnEnemy(enemy, pos, timeScale, 1.05f);
+            }
+
+            GameEvents.RaiseWaveAnnouncement("MIXED HORDE SURGE (24 ENEMIES)!");
+        }
+
+        private float ComputeLiveLevelHpMultiplier()
+        {
+            IPlayerContext player = GameServices.Player;
+            int lv = player != null ? Mathf.Max(1, player.CurrentLevel) : 1;
+            return 1f + (lv - 1) * 0.06f;
+        }
+
+        private float ComputeLiveLevelDamageMultiplier()
+        {
+            IPlayerContext player = GameServices.Player;
+            int lv = player != null ? Mathf.Max(1, player.CurrentLevel) : 1;
+            return 1f + (lv - 1) * 0.025f;
         }
 
         private void EnsureInitialized()
@@ -186,6 +310,13 @@ namespace SurvivorIO.Enemies
                 GameEvents.RaiseWaveTimeUpdated(currentSecond, totalDuration);
             }
 
+            if (isUnlimitedMode)
+            {
+                TickUnlimitedSpawning(dt, player);
+                TickSupplyCrateSpawning(dt, player.Position);
+                return;
+            }
+
             // Compute current stage
             int stageIndex = FindActiveStageIndex(elapsedTime);
             float stageHpMult = 1f;
@@ -214,6 +345,78 @@ namespace SurvivorIO.Enemies
             {
                 victoryTriggered = true;
                 GameEvents.RaiseVictoryAchieved();
+            }
+        }
+
+        private void TickUnlimitedSpawning(float dt, IPlayerContext player)
+        {
+            float ramp = 1f + (elapsedTime / 30f) * 0.25f + Mathf.Pow(elapsedTime / 120f, 1.35f) * 0.4f;
+            float speedRamp = Mathf.Min(1.65f, 1f + (elapsedTime / 180f) * 0.15f);
+
+            spawnTimer -= dt;
+            if (spawnTimer <= 0f)
+            {
+                spawnTimer = Mathf.Max(0.22f, 0.60f - elapsedTime * 0.0008f);
+
+                EnemyDataSO[] pool = unlimitedRoster;
+                if ((pool == null || pool.Length == 0) && waveConfig != null && waveConfig.stages != null && waveConfig.stages.Length > 0)
+                {
+                    pool = waveConfig.stages[0].spawnPool;
+                }
+
+                if (pool != null && pool.Length > 0)
+                {
+                    int cap = 320;
+                    int available = cap - poolManager.ActiveEnemyCount;
+                    int batch = Mathf.Min(Mathf.Clamp(3 + Mathf.FloorToInt(elapsedTime / 45f), 3, 10), available);
+                    if (batch > 0)
+                    {
+                        GetViewportBounds(player.Position, out Vector2 center, out float halfW, out float halfH);
+                        float padding = waveConfig != null && waveConfig.spawnRingPadding > 0f ? waveConfig.spawnRingPadding : 2.0f;
+
+                        // Gradually unlock deeper roster indices over time, or expose all quickly (every 10s +2 types)
+                        int unlockedCount = Mathf.Clamp(4 + Mathf.FloorToInt(elapsedTime / 8f), 1, pool.Length);
+                        for (int i = 0; i < batch; i++)
+                        {
+                            EnemyDataSO chosen = pool[UnityEngine.Random.Range(0, unlockedCount)];
+                            if (chosen == null)
+                            {
+                                continue;
+                            }
+                            Vector2 pos = GetOffscreenRingPosition(center, halfW, halfH, padding);
+                            SpawnEnemy(chosen, pos, ramp, speedRamp);
+                        }
+                    }
+                }
+            }
+
+            unlimitedMiniBossTimer -= dt;
+            if (unlimitedMiniBossTimer <= 0f)
+            {
+                unlimitedMiniBossTimer = 45f;
+                SpawnSandboxMiniBoss();
+            }
+
+            unlimitedBossTimer -= dt;
+            if (unlimitedBossTimer <= 0f)
+            {
+                unlimitedBossTimer = 90f;
+                if (unlimitedBosses != null && unlimitedBosses.Length > 0)
+                {
+                    EnemyDataSO bossData = unlimitedBosses[UnityEngine.Random.Range(0, unlimitedBosses.Length)];
+                    if (bossData != null)
+                    {
+                        GetViewportBounds(player.Position, out Vector2 center, out float halfW, out float halfH);
+                        Vector2 pos = GetOffscreenRingPosition(center, halfW, halfH, 1.5f);
+                        EnemyController boss = SpawnEnemy(bossData, pos, ramp * 1.15f, speedRamp);
+                        if (boss != null)
+                        {
+                            GameEvents.RaiseBossSpawned(bossData.displayName, boss.MaxHp, boss.MaxHp);
+                            GameEvents.RaiseWaveAnnouncement("ENDLESS BOSS: " + bossData.displayName.ToUpperInvariant() + "!");
+                            GameEvents.RaiseCombatSfxRequested(CombatSfxId.BossAlert);
+                        }
+                    }
+                }
             }
         }
 
@@ -498,11 +701,10 @@ namespace SurvivorIO.Enemies
 
             if (go != null && go.TryGetComponent(out EnemyController controller))
             {
-                controller.Configure(
-                    enemyData,
-                    (hpMult > 0f ? hpMult : 1f) * chapterHpMultiplier,
-                    (speedMult > 0f ? speedMult : 1f) * chapterSpeedMultiplier,
-                    poolManager);
+                float finalHpMult = (hpMult > 0f ? hpMult : 1f) * chapterHpMultiplier * metaPowerHpMultiplier * ComputeLiveLevelHpMultiplier();
+                float finalSpeedMult = (speedMult > 0f ? speedMult : 1f) * chapterSpeedMultiplier;
+                float finalDmgMult = metaPowerDamageMultiplier * ComputeLiveLevelDamageMultiplier();
+                controller.Configure(enemyData, finalHpMult, finalSpeedMult, poolManager, finalDmgMult);
                 return controller;
             }
 

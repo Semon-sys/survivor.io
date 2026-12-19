@@ -28,3 +28,15 @@ MonoBehaviour:
   pickupDropChance: 0.35
   isElite: 1
   isBoss: 0
+  enemyClass: 5
+  attackKind: 4
+  preferredRange: 0
+  attackCooldown: 4.6
+  telegraphDuration: 0.55
+  projectileDamage: 10
+  projectileSpeed: 6.5
+  projectileSprite: {fileID: 0}
+  projectileTint: {r: 1, g: 1, b: 1, a: 1}
+  hazardRadius: 1.65
+  hazardDuration: 4
+  flutterAmplitude: 0

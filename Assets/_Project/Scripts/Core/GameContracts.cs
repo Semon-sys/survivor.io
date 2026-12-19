@@ -49,7 +49,37 @@ namespace SurvivorIO.Core
         FastRunner = 1,
         TankBrute = 2,
         MiniElite = 3,
-        Boss = 4
+        Boss = 4,
+        SwarmFly = 5,
+        GoblinRaider = 6,
+        GoblinSlinger = 7,
+        OrcWarrior = 8,
+        OrcTank = 9,
+        OrcWarlord = 10,
+        ElfArcher = 11,
+        ElfMage = 12,
+        PoisonFlower = 13
+    }
+
+    public enum EnemyClass
+    {
+        Swarm = 0,
+        Warrior = 1,
+        Tank = 2,
+        Ranged = 3,
+        Mage = 4,
+        MiniBoss = 5,
+        Boss = 6
+    }
+
+    public enum EnemyAttackKind
+    {
+        MeleeContact = 0,
+        RangedShot = 1,
+        ArcaneSpread = 2,
+        PoisonSpore = 3,
+        ChargeDash = 4,
+        BossBulletRing = 5
     }
 
     public enum PickupKind
@@ -381,6 +411,9 @@ namespace SurvivorIO.Core
         public static event Action<Color, float> OnScreenFlashRequested;
         public static event Action<CombatSfxId> OnCombatSfxRequested;
         public static event Action<Vector2, Color, int, float> OnBurstVfxRequested;
+        public static event Action<float, bool> OnDamageDealtToEnemy;
+        public static event Action<float, float, float> OnDpsUpdated;
+        public static event Action OnUnlimitedModeActivated;
 
         public static void RaisePlayerHPChanged(float current, float max) => OnPlayerHPChanged?.Invoke(current, max);
         public static void RaisePlayerXPChanged(int currentXp, int xpToNext, int level) => OnPlayerXPChanged?.Invoke(currentXp, xpToNext, level);
@@ -406,6 +439,9 @@ namespace SurvivorIO.Core
         public static void RaiseCombatSfxRequested(CombatSfxId sfxId) => OnCombatSfxRequested?.Invoke(sfxId);
         public static void RaiseBurstVfxRequested(Vector2 worldPos, Color color, int count = 6, float scale = 1f)
             => OnBurstVfxRequested?.Invoke(worldPos, color, count, scale);
+        public static void RaiseDamageDealtToEnemy(float damage, bool isCrit) => OnDamageDealtToEnemy?.Invoke(damage, isCrit);
+        public static void RaiseDpsUpdated(float currentDps, float peakDps, float totalDamage) => OnDpsUpdated?.Invoke(currentDps, peakDps, totalDamage);
+        public static void RaiseUnlimitedModeActivated() => OnUnlimitedModeActivated?.Invoke();
 
         public static void ClearAllListeners()
         {
@@ -431,6 +467,9 @@ namespace SurvivorIO.Core
             OnScreenFlashRequested = null;
             OnCombatSfxRequested = null;
             OnBurstVfxRequested = null;
+            OnDamageDealtToEnemy = null;
+            OnDpsUpdated = null;
+            OnUnlimitedModeActivated = null;
         }
     }
 

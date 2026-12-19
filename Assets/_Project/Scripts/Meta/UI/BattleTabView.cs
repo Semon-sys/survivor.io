@@ -42,6 +42,7 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Button quickPatrolButton;
         [SerializeField] private Button startBattleButton;
         [SerializeField] private TMP_Text startBattleLabelText;
+        [SerializeField] private Button unlimitedModeButton;
 
         [Header("Side Shortcuts")]
         [SerializeField] private Button settingsButton;
@@ -639,6 +640,11 @@ namespace SurvivorIO.Meta.UI
                 startBattleButton.onClick.AddListener(StartSelectedChapter);
             }
 
+            if (unlimitedModeButton != null)
+            {
+                unlimitedModeButton.onClick.AddListener(StartUnlimitedMode);
+            }
+
             if (settingsButton != null)
             {
                 settingsButton.onClick.AddListener(OpenSettingsModal);
@@ -706,6 +712,11 @@ namespace SurvivorIO.Meta.UI
                 startBattleButton.onClick.RemoveListener(StartSelectedChapter);
             }
 
+            if (unlimitedModeButton != null)
+            {
+                unlimitedModeButton.onClick.RemoveListener(StartUnlimitedMode);
+            }
+
             if (settingsButton != null)
             {
                 settingsButton.onClick.RemoveListener(OpenSettingsModal);
@@ -727,6 +738,21 @@ namespace SurvivorIO.Meta.UI
             }
 
             _listenersWired = false;
+        }
+
+        public void SetupUnlimitedButton(Button btn)
+        {
+            UnwireListeners();
+            unlimitedModeButton = btn;
+            if (Application.isPlaying)
+            {
+                WireListeners();
+            }
+        }
+
+        public void StartUnlimitedMode()
+        {
+            MetaServices.Chapters?.TryStartUnlimitedMode();
         }
     }
 }
