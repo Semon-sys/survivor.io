@@ -7,54 +7,88 @@ namespace SurvivorIO.Meta.UI
 {
     /// <summary>
     /// Trials & Events tab view (Bottom Nav index 4).
-    /// Showcases Main Challenges, Daily Mega Challenge, and Seasonal Events preview cards.
-    /// Zero dead clicks — tapping any card displays an informative roadmap/unlock toast.
+    /// Features 3 live playable trial modes:
+    /// 0) Unlimited DPS Sandbox (0 Energy build tester),
+    /// 1) Daily Mega Challenge (rotating daily arena mutators),
+    /// 2) Ender's Echo Boss Rush (3-minute Boss DPS Rush).
     /// </summary>
     public sealed class TrialsTabView : MonoBehaviour
     {
+        private enum TrialModeKind
+        {
+            UnlimitedSandbox = 0,
+            DailyMegaChallenge = 1,
+            EndersEcho = 2
+        }
+
+        private static readonly string[] DailyMutatorNames =
+        {
+            "Hyper Swarm (1.5x Enemy Speed)",
+            "Glass Cannon (High ATK, Fragile Foes)",
+            "Double Boss Onslaught"
+        };
+
         private readonly struct TrialPreviewSpec
         {
+            public readonly TrialModeKind kind;
             public readonly string title;
             public readonly string subtitle;
             public readonly string detail;
             public readonly string badge;
-            public readonly string toastMessage;
+            public readonly string buttonLabel;
             public readonly Color bgColor;
+            public readonly Color buttonColor;
 
-            public TrialPreviewSpec(string title, string subtitle, string detail, string badge, string toastMessage, Color bgColor)
+            public TrialPreviewSpec(
+                TrialModeKind kind,
+                string title,
+                string subtitle,
+                string detail,
+                string badge,
+                string buttonLabel,
+                Color bgColor,
+                Color buttonColor)
             {
+                this.kind = kind;
                 this.title = title;
                 this.subtitle = subtitle;
                 this.detail = detail;
                 this.badge = badge;
-                this.toastMessage = toastMessage;
+                this.buttonLabel = buttonLabel;
                 this.bgColor = bgColor;
+                this.buttonColor = buttonColor;
             }
         }
 
         private static readonly TrialPreviewSpec[] PreviewSpecs = new TrialPreviewSpec[]
         {
             new TrialPreviewSpec(
+                TrialModeKind.UnlimitedSandbox,
                 "Unlimited DPS Sandbox",
-                "0 Energy! Endless escalating Orcs, Elves, Flies, Goblins & Poison Flowers + live DPS meter & +LV/+BOSS/+SURGE build tester.",
+                "0 Energy! Endless escalating waves + live DPS meter & +LV/+BOSS/+SURGE build tester.",
                 "Free Unlimited Build Tester",
                 "LIVE",
-                "Launching Unlimited DPS Sandbox...",
-                new Color(0.20f, 0.34f, 0.44f, 0.96f)),
+                "PLAY FREE",
+                new Color(0.20f, 0.34f, 0.44f, 0.96f),
+                MetaUIHelper.ColorBtnGreen),
             new TrialPreviewSpec(
+                TrialModeKind.DailyMegaChallenge,
                 "Daily Mega Challenge",
-                "Rotating arena modifiers, elite boss rush, and bonus Design crates.",
-                "Daily rotating survival trial",
-                "EVENT",
-                "Daily Mega Challenge rotates every 24h — coming soon to Trials!",
-                new Color(0.32f, 0.22f, 0.16f, 0.96f)),
+                "Rotating daily arena mutators, aggressive elites, and bonus Design + Gold payouts.",
+                "Daily Rotating Trial (0 Energy)",
+                "DAILY",
+                "PLAY DAILY",
+                new Color(0.32f, 0.22f, 0.16f, 0.96f),
+                MetaUIHelper.ColorBtnGold),
             new TrialPreviewSpec(
-                "Seasonal Events",
-                "Limited-time supply drops, milestone bingo, and S-Grade rate-up banners.",
-                "Next Season: Neon Outbreak",
-                "SOON",
-                "Seasonal Event 'Neon Outbreak' is scheduled for launch soon!",
-                new Color(0.16f, 0.28f, 0.32f, 0.96f))
+                TrialModeKind.EndersEcho,
+                "Ender's Echo Boss Rush",
+                "3-minute high-intensity Boss DPS Rush! Push your build to maximize boss damage.",
+                "Boss DPS Trial (0 Energy)",
+                "BOSS RUSH",
+                "CHALLENGE",
+                new Color(0.26f, 0.18f, 0.34f, 0.96f),
+                MetaUIHelper.ColorBtnBlue)
         };
 
         [SerializeField] private TMP_Text headerText;
@@ -142,20 +176,53 @@ namespace SurvivorIO.Meta.UI
 
         private void BindSpec(MetaCardRowUI card, TrialPreviewSpec spec)
         {
-            bool isUnlimitedCard = spec.badge == "LIVE";
-            string message = spec.toastMessage;
+            MetaGameDatabaseSO db = MetaServices.Database;
+            string detail = spec.detail;
+            Sprite icon = null;
+            System.Action onClick;
+
+            if (spec.kind == TrialModeKind.UnlimitedSandbox)
+            {
+                icon = db != null ? db.iconUnlimited : null;
+                onClick = () => MetaServices.Chapters?.TryStartUnlimitedMode();
+            }
+            else if (spec.kind == TrialModeKind.DailyMegaChallenge)
+            {
+                int mutatorId = GetTodayMutatorId();
+                string mutatorName = DailyMutatorNames[Mathf.Clamp(mutatorId - 1, 0, DailyMutatorNames.Length - 1)];
+                detail = "Today's Mutator: " + mutatorName;
+                icon = db != null && db.iconMission != null ? db.iconMission : (db != null ? db.iconCalendar : null);
+                onClick = () => MetaServices.Chapters?.TryStartDailyChallenge(mutatorId);
+            }
+            else
+            {
+                icon = db != null && db.iconPatrol != null ? db.iconPatrol : (db != null ? db.iconUnlimited : null);
+                onClick = () => MetaServices.Chapters?.TryStartEndersEcho();
+            }
+
             card.Bind(
                 spec.title,
                 spec.subtitle,
-                spec.detail,
-                isUnlimitedCard ? "PLAY FREE" : "PREVIEW",
+                detail,
+                spec.buttonLabel,
                 true,
-                isUnlimitedCard
-                    ? (System.Action)(() => MetaServices.Chapters?.TryStartUnlimitedMode())
-                    : (System.Action)(() => MetaEvents.RaiseToastRequested(message)),
+                onClick,
                 -1f,
                 spec.badge,
-                spec.bgColor);
+                spec.bgColor,
+                icon,
+                spec.buttonColor);
+        }
+
+        private static int GetTodayMutatorId()
+        {
+            long day = MetaServices.TimeEnergy != null ? MetaServices.TimeEnergy.CurrentUtcDay : 0L;
+            if (day < 0L)
+            {
+                day = 0L;
+            }
+            // Matches ChapterManager.TryStartDailyChallenge: 1 = Turbo, 2 = Glass Cannon, 3 = Double Boss
+            return 1 + (int)(day % DailyMutatorNames.Length);
         }
 
         private MetaCardRowUI GetOrCreateCard(int index)

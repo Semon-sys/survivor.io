@@ -5,7 +5,7 @@ namespace SurvivorIO.Weapons
 {
     public sealed class BrickProjectile : MonoBehaviour, IPoolable
     {
-        private const int HitHistoryCapacity = 16;
+        private const int HitHistoryCapacity = 64;
 
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private float baseHitRadius = 0.46f;
@@ -14,7 +14,7 @@ namespace SurvivorIO.Weapons
         [SerializeField] private float normalSpinSpeedDeg = 420f;
         [SerializeField] private float evoSpinSpeedDeg = 280f;
 
-        private readonly Collider2D[] hitBuffer = new Collider2D[12];
+        private readonly Collider2D[] hitBuffer = new Collider2D[32];
         private readonly int[] hitEntityIds = new int[HitHistoryCapacity];
         private int hitIdCount;
         private int hitRingCursor;
@@ -172,7 +172,10 @@ namespace SurvivorIO.Weapons
                     }
 
                     RecordHitEntity(entityId);
-                    target.TakeDamage(damage, kbDir * knockbackForce, false);
+                    using (DamageAttribution.Push("Brick"))
+                    {
+                        target.TakeDamage(damage, kbDir * knockbackForce, false);
+                    }
 
                     remainingHits--;
                     if (remainingHits <= 0)

@@ -14,8 +14,9 @@ namespace SurvivorIO.Juice
     /// </summary>
     public sealed class SurvivorInnateSkillController : MonoBehaviour
     {
-        private const int OrbColliderBufferSize = 16;
-        private const int OrbCooldownTableSize = 24;
+        private const int OrbColliderBufferSize = 32;
+        private const int OrbCooldownTableSize = 64;
+        private const float TaiChiBaseOrbVisualScale = 0.72f;
 
         private const float TacticalPulseInterval = 6.5f;
         private const float MoonshadeCooldown = 4.5f;
@@ -46,7 +47,9 @@ namespace SurvivorIO.Juice
 
         private SurvivorDefinitionSO _definition;
         private SurvivorInnateKind _innateKind = SurvivorInnateKind.TacticalBoost;
+        private string _damageSourceName = "Hero Skill";
         private bool _isConfigured;
+        private bool _orbsVisible = true;
 
         private float _skillTimer;
         private float _healTimer;
@@ -83,6 +86,14 @@ namespace SurvivorIO.Juice
 
             _definition = def;
             _innateKind = _definition != null ? _definition.innateKind : SurvivorInnateKind.TacticalBoost;
+            _damageSourceName = _innateKind switch
+            {
+                SurvivorInnateKind.MoonshadeSlash => "Hero: Moonshade Slash",
+                SurvivorInnateKind.TaiChiHarmony => "Hero: Tai Chi Orbs",
+                _ => (_definition != null && !string.IsNullOrEmpty(_definition.displayName)
+                    ? "Hero: " + _definition.displayName
+                    : "Hero Skill")
+            };
             _isConfigured = true;
 
             switch (_innateKind)
@@ -143,6 +154,10 @@ namespace SurvivorIO.Juice
             IPlayerContext player = GameServices.Player;
             if (player == null || !player.IsAlive)
             {
+                if (_innateKind == SurvivorInnateKind.TaiChiHarmony)
+                {
+                    SetTaiChiOrbsVisible(false);
+                }
                 return;
             }
 
@@ -211,11 +226,9 @@ namespace SurvivorIO.Juice
             }
 
             PlayerStatModifiers mods = player.StatModifiers;
-            bool isCrit = mods.critChance > 0f && Random.value < mods.critChance;
             float dmg = MoonshadeBaseDamage
                 * MoonshadeDamageMultiplier
-                * Mathf.Max(0.25f, mods.damageMultiplier)
-                * (isCrit ? Mathf.Max(1.25f, mods.critDamageMultiplier) : 1f);
+                * Mathf.Max(0.25f, mods.damageMultiplier);
 
             float areaScale = Mathf.Max(0.75f, mods.areaMultiplier);
             GameObject prefab = GetOrCreateWavePrefab();
@@ -224,6 +237,7 @@ namespace SurvivorIO.Juice
             {
                 Color violetTint = new Color(0.76f, 0.34f, 1f, 0.96f);
                 Sprite slashSprite = _definition != null ? _definition.innateVfxSprite : null;
+                proj.SetDamageSourceName(_damageSourceName);
                 proj.LaunchLinear(
                     world,
                     origin + aimDir * 0.45f,
@@ -237,7 +251,7 @@ namespace SurvivorIO.Juice
                     lifetime: 1.55f,
                     sprite: slashSprite,
                     tint: violetTint,
-                    isCrit: isCrit);
+                    isCrit: false);
             }
 
             GameEvents.RaiseBurstVfxRequested(origin + aimDir * 0.4f, new Color(0.78f, 0.35f, 1f, 1f), 6, 1.05f);
@@ -268,6 +282,8 @@ namespace SurvivorIO.Juice
                 CreateTaiChiOrbs();
             }
 
+            SetTaiChiOrbsVisible(true);
+
             _orbitAngleDeg += TaiChiAngularSpeedDeg * dt;
             if (_orbitAngleDeg >= 360f)
             {
@@ -275,7 +291,9 @@ namespace SurvivorIO.Juice
             }
 
             PlayerStatModifiers mods = player.StatModifiers;
-            float radius = TaiChiOrbitRadius * Mathf.Max(0.75f, mods.areaMultiplier);
+            float areaMult = Mathf.Max(0.75f, mods.areaMultiplier);
+            float radius = TaiChiOrbitRadius * areaMult;
+            float orbVisualScale = TaiChiBaseOrbVisualScale * areaMult;
             Vector2 center = player.Position;
 
             float radYang = _orbitAngleDeg * Mathf.Deg2Rad;
@@ -284,17 +302,20 @@ namespace SurvivorIO.Juice
             Vector2 posYang = new Vector2(center.x + Mathf.Cos(radYang) * radius, center.y + Mathf.Sin(radYang) * radius);
             Vector2 posYin = new Vector2(center.x + Mathf.Cos(radYin) * radius, center.y + Mathf.Sin(radYin) * radius);
 
+            Vector3 orbScaleVec = new Vector3(orbVisualScale, orbVisualScale, 1f);
             _orbYangTransform.position = new Vector3(posYang.x, posYang.y, 0f);
             _orbYinTransform.position = new Vector3(posYin.x, posYin.y, 0f);
+            _orbYangTransform.localScale = orbScaleVec;
+            _orbYinTransform.localScale = orbScaleVec;
             _orbYangTransform.Rotate(0f, 0f, -360f * dt);
             _orbYinTransform.Rotate(0f, 0f, 360f * dt);
 
             float now = Time.time;
-            float hitRadius = TaiChiOrbHitRadius * Mathf.Max(0.75f, mods.areaMultiplier);
+            float hitRadius = TaiChiOrbHitRadius * areaMult;
             float baseDmg = TaiChiOrbBaseDamage * Mathf.Max(0.25f, mods.damageMultiplier);
 
-            DamageEnemiesAtOrb(posYang, center, hitRadius, baseDmg, in mods, now, new Color(1f, 0.72f, 0.22f, 1f));
-            DamageEnemiesAtOrb(posYin, center, hitRadius, baseDmg, in mods, now, new Color(0.45f, 0.90f, 1f, 1f));
+            DamageEnemiesAtOrb(posYang, center, hitRadius, baseDmg, now, new Color(1f, 0.72f, 0.22f, 1f));
+            DamageEnemiesAtOrb(posYin, center, hitRadius, baseDmg, now, new Color(0.45f, 0.90f, 1f, 1f));
 
             // Periodic +3 HP harmony heal every 5 seconds
             _healTimer -= dt;
@@ -321,40 +342,45 @@ namespace SurvivorIO.Juice
             Vector2 playerCenter,
             float hitRadius,
             float baseDamage,
-            in PlayerStatModifiers mods,
             float now,
             Color sparkColor)
         {
             int count = Physics2D.OverlapCircle(orbPos, hitRadius, _enemyFilter, _orbHitBuffer);
-            for (int i = 0; i < count; i++)
+            if (count <= 0)
             {
-                Collider2D col = _orbHitBuffer[i];
-                _orbHitBuffer[i] = null;
-                if (col == null)
+                return;
+            }
+
+            using (DamageAttribution.Push(_damageSourceName))
+            {
+                for (int i = 0; i < count; i++)
                 {
-                    continue;
+                    Collider2D col = _orbHitBuffer[i];
+                    _orbHitBuffer[i] = null;
+                    if (col == null)
+                    {
+                        continue;
+                    }
+
+                    int entityHash = col.GetEntityId().GetHashCode();
+                    if (!CanHitOrbTarget(entityHash, now))
+                    {
+                        continue;
+                    }
+
+                    if (!col.TryGetComponent<IDamageable>(out IDamageable target) || !target.IsAlive)
+                    {
+                        continue;
+                    }
+
+                    RecordOrbTargetHit(entityHash, now + TaiChiOrbHitCooldown);
+
+                    Vector2 push = target.WorldPosition - playerCenter;
+                    Vector2 pushDir = push.sqrMagnitude > 0.0001f ? push.normalized : Vector2.right;
+
+                    target.TakeDamage(baseDamage, pushDir * 3.5f, false);
+                    GameEvents.RaiseBurstVfxRequested(target.WorldPosition, sparkColor, 3, 0.65f);
                 }
-
-                int entityHash = col.GetEntityId().GetHashCode();
-                if (!CanHitOrbTarget(entityHash, now))
-                {
-                    continue;
-                }
-
-                if (!col.TryGetComponent<IDamageable>(out IDamageable target) || !target.IsAlive)
-                {
-                    continue;
-                }
-
-                RecordOrbTargetHit(entityHash, now + TaiChiOrbHitCooldown);
-
-                bool isCrit = mods.critChance > 0f && Random.value < mods.critChance;
-                float dmg = baseDamage * (isCrit ? Mathf.Max(1.25f, mods.critDamageMultiplier) : 1f);
-                Vector2 push = target.WorldPosition - playerCenter;
-                Vector2 pushDir = push.sqrMagnitude > 0.0001f ? push.normalized : Vector2.right;
-
-                target.TakeDamage(dmg, pushDir * 3.5f, isCrit);
-                GameEvents.RaiseBurstVfxRequested(target.WorldPosition, sparkColor, 3, 0.65f);
             }
         }
 
@@ -403,6 +429,25 @@ namespace SurvivorIO.Juice
 
             _orbYangTransform = CreateSingleOrb("TaiChiOrb_Yang", orbSprite, new Color(1f, 0.80f, 0.30f, 0.96f), out _orbYangRenderer);
             _orbYinTransform = CreateSingleOrb("TaiChiOrb_Yin", orbSprite, new Color(0.55f, 0.92f, 1f, 0.96f), out _orbYinRenderer);
+            _orbsVisible = true;
+        }
+
+        private void SetTaiChiOrbsVisible(bool visible)
+        {
+            if (_orbsVisible == visible)
+            {
+                return;
+            }
+
+            _orbsVisible = visible;
+            if (_orbYangTransform != null)
+            {
+                _orbYangTransform.gameObject.SetActive(visible);
+            }
+            if (_orbYinTransform != null)
+            {
+                _orbYinTransform.gameObject.SetActive(visible);
+            }
         }
 
         private Transform CreateSingleOrb(string orbName, Sprite sprite, Color tint, out SpriteRenderer sr)

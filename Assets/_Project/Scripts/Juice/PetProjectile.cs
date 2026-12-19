@@ -17,8 +17,8 @@ namespace SurvivorIO.Juice
     /// </summary>
     public sealed class PetProjectile : MonoBehaviour, IPoolable
     {
-        private const int HitColliderBufferSize = 16;
-        private const int HitIdCapacity = 12;
+        private const int HitColliderBufferSize = 32;
+        private const int HitIdCapacity = 64;
 
         [SerializeField] private SpriteRenderer spriteRenderer;
 
@@ -59,11 +59,16 @@ namespace SurvivorIO.Juice
 
         private Color _baseColor = Color.white;
         private Color _burstColor = Color.white;
-        private bool _isCrit;
+        private string _damageSourceName = "Battle Pet";
         private bool _isActive;
         private int _defaultSortingOrder = 16;
 
         public int PoolKey { get; set; }
+
+        public void SetDamageSourceName(string sourceName)
+        {
+            _damageSourceName = string.IsNullOrEmpty(sourceName) ? "Battle Pet" : sourceName;
+        }
 
         public void SetupReferences(SpriteRenderer sr)
         {
@@ -116,6 +121,7 @@ namespace SurvivorIO.Juice
             _hitIdCount = 0;
             _hitRingCursor = 0;
             _hasHealedThisCast = false;
+            _damageSourceName = "Battle Pet";
             if (spriteRenderer != null)
             {
                 spriteRenderer.sortingOrder = _defaultSortingOrder;
@@ -289,10 +295,12 @@ namespace SurvivorIO.Juice
             _hitIdCount = 0;
             _hitRingCursor = 0;
             _hasHealedThisCast = false;
+            _damageSourceName = "Battle Pet";
             _baseColor = tint;
             _burstColor = tint;
             _burstColor.a = 1f;
-            _isCrit = isCrit;
+            // Note: isCrit parameter kept for signature compatibility; EnemyController handles per-hit crit rolls uniformly.
+            _ = isCrit;
 
             _cachedTransform.position = new Vector3(startPos.x, startPos.y, 0f);
 
@@ -365,7 +373,10 @@ namespace SurvivorIO.Juice
                 }
 
                 RecordHitEntity(entityHash);
-                target.TakeDamage(_damage, _direction * _knockbackForce, _isCrit);
+                using (DamageAttribution.Push(_damageSourceName))
+                {
+                    target.TakeDamage(_damage, _direction * _knockbackForce, false);
+                }
                 GameEvents.RaiseBurstVfxRequested(target.WorldPosition, _burstColor, 4, 0.7f);
 
                 _remainingHits--;
@@ -419,22 +430,25 @@ namespace SurvivorIO.Juice
                 Vector2 center = new Vector2(pos.x, pos.y);
                 int count = Physics2D.OverlapCircle(center, _hitRadius, _enemyFilter, _hitBuffer);
 
-                for (int i = 0; i < count; i++)
+                using (DamageAttribution.Push(_damageSourceName))
                 {
-                    Collider2D col = _hitBuffer[i];
-                    _hitBuffer[i] = null;
-                    if (col == null)
+                    for (int i = 0; i < count; i++)
                     {
-                        continue;
-                    }
+                        Collider2D col = _hitBuffer[i];
+                        _hitBuffer[i] = null;
+                        if (col == null)
+                        {
+                            continue;
+                        }
 
-                    if (!col.TryGetComponent<IDamageable>(out IDamageable target) || !target.IsAlive)
-                    {
-                        continue;
-                    }
+                        if (!col.TryGetComponent<IDamageable>(out IDamageable target) || !target.IsAlive)
+                        {
+                            continue;
+                        }
 
-                    target.TakeDamage(_damage, Vector2.zero, _isCrit);
-                    target.ApplySlow(_slowMultiplier, _slowDuration);
+                        target.TakeDamage(_damage, Vector2.zero, false);
+                        target.ApplySlow(_slowMultiplier, _slowDuration);
+                    }
                 }
             }
 
@@ -500,7 +514,10 @@ namespace SurvivorIO.Juice
                     pushDir = delta.sqrMagnitude > 0.0001f ? delta.normalized : Vector2.right;
                 }
 
-                target.TakeDamage(_damage, pushDir * _knockbackForce, _isCrit);
+                using (DamageAttribution.Push(_damageSourceName))
+                {
+                    target.TakeDamage(_damage, pushDir * _knockbackForce, false);
+                }
                 GameEvents.RaiseBurstVfxRequested(target.WorldPosition, _burstColor, 4, 0.75f);
 
                 if (_healPlayerOnHit > 0f && !_hasHealedThisCast)

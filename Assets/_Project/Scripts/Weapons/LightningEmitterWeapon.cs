@@ -92,27 +92,37 @@ namespace SurvivorIO.Weapons
                 : Data.projectileSprite;
 
             bool struckAny = false;
-            for (int i = 0; i < found; i++)
+            using (DamageAttribution.Push("Lightning Emitter"))
             {
-                IDamageable primary = targetBuffer[i];
-                targetBuffer[i] = null;
-
-                if (primary == null || !primary.IsAlive)
+                for (int i = 0; i < found; i++)
                 {
-                    continue;
+                    IDamageable primary = targetBuffer[i];
+                    targetBuffer[i] = null;
+
+                    if (primary == null || !primary.IsAlive)
+                    {
+                        continue;
+                    }
+
+                    Vector2 strikePos = primary.WorldPosition;
+                    primary.TakeDamage(directDamage, Vector2.zero, false);
+
+                    ApplySplashDamage(strikePos, splashRadius, splashDamage, knockback, primary);
+                    SpawnStrikeVfx(strikePos, areaScale, boltSprite);
+                    struckAny = true;
                 }
-
-                Vector2 strikePos = primary.WorldPosition;
-                primary.TakeDamage(directDamage, Vector2.zero, IsEvolved);
-
-                ApplySplashDamage(strikePos, splashRadius, splashDamage, knockback, primary);
-                SpawnStrikeVfx(strikePos, areaScale, boltSprite);
-                struckAny = true;
             }
 
             if (struckAny)
             {
-                GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
+                if (SurvivorIO.Juice.ProceduralAudioManager.Instance != null)
+                {
+                    SurvivorIO.Juice.ProceduralAudioManager.Instance.PlayWeaponSfx(Data.id);
+                }
+                else
+                {
+                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
+                }
             }
 
             float baseCd = currentStats.cooldown > 0f

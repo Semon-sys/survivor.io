@@ -10,13 +10,23 @@ namespace SurvivorIO.Weapons
         public const int MaxPassiveSupplySlots = 6;
         public const int MaxNormalLevel = 5;
         public const int EvoLevel = 6;
+        public const string FallbackHealTitle = "Heal Meat";
+        public const string FallbackGoldTitle = "Gold Bag";
 
+        private const int FallbackHealSentinelLevel = -101;
+        private const int FallbackGoldSentinelLevel = -102;
+        private const float FallbackHealPercent = 0.30f;
+        private const int FallbackGoldAmount = 100;
         private const float MinCooldownMultiplier = 0.45f;
 
         [Header("Catalog")]
         [SerializeField] private WeaponDataSO[] allWeapons;
         [SerializeField] private PassiveDataSO[] allPassives;
         [SerializeField] private WeaponId startingWeapon = WeaponId.Kunai;
+
+        [Header("Fallback Consumable Icons (Optional)")]
+        [SerializeField] private Sprite fallbackHealIcon;
+        [SerializeField] private Sprite fallbackGoldIcon;
 
         private struct ActiveWeaponSlot
         {
@@ -40,19 +50,147 @@ namespace SurvivorIO.Weapons
         private readonly List<UpgradeOption> normalCandidates = new List<UpgradeOption>(24);
         private readonly List<float> normalWeights = new List<float>(24);
         private readonly List<UpgradeOption> instantUpgradeScratch = new List<UpgradeOption>(3);
+        private readonly List<UpgradeOption> rerollExcludeScratch = new List<UpgradeOption>(4);
 
         public bool GrantInstantRandomUpgrade(out UpgradeOption grantedOption)
         {
             grantedOption = default;
-            int rolled = RollUpgradeOptions(instantUpgradeScratch, 1);
+            int rolled = RollUpgradeOptions(instantUpgradeScratch, 2);
             if (rolled <= 0)
             {
                 return false;
             }
-            grantedOption = instantUpgradeScratch[0];
+
+            // Pick index 0 normally (prioritizing EVO), or randomize between fallback consumables when maxed
+            int pickIndex = (rolled > 1 && IsFallbackConsumableOption(instantUpgradeScratch[0]))
+                ? Random.Range(0, rolled)
+                : 0;
+            grantedOption = instantUpgradeScratch[pickIndex];
             ApplyUpgrade(in grantedOption);
             GameEvents.RaiseUpgradeChosen(grantedOption);
             return true;
+        }
+
+        /// <summary>
+        /// Grants multiple random upgrades (e.g. 1x / 3x / 5x Lucky Chest Spin Wheel) and populates outNames.
+        /// Returns the number of upgrades granted.
+        /// </summary>
+        public int GrantRandomUpgrades(int count, List<string> outNames)
+        {
+            EnsureInitialized();
+            outNames?.Clear();
+
+            if (count <= 0)
+            {
+                return 0;
+            }
+
+            int grantedCount = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (!GrantInstantRandomUpgrade(out UpgradeOption granted))
+                {
+                    break;
+                }
+
+                grantedCount++;
+                if (outNames != null)
+                {
+                    if (granted.isEvo || granted.kind == UpgradeKind.WeaponEvo)
+                    {
+                        outNames.Add(granted.title + " (EVO!)");
+                    }
+                    else if (IsFallbackHealOption(in granted))
+                    {
+                        outNames.Add("Heal Meat (+30% HP)");
+                    }
+                    else if (IsFallbackGoldOption(in granted))
+                    {
+                        outNames.Add("Gold Bag (+100G)");
+                    }
+                    else if (granted.targetLevel > 0)
+                    {
+                        outNames.Add(granted.title + " Lv." + granted.targetLevel);
+                    }
+                    else
+                    {
+                        outNames.Add(granted.title ?? "Upgrade");
+                    }
+                }
+            }
+
+            return grantedCount;
+        }
+
+        /// <summary>
+        /// Rerolls the current draft options, preferring different candidates than those currently in results.
+        /// </summary>
+        public int RerollUpgradeOptions(List<UpgradeOption> results)
+        {
+            return RerollUpgradeOptions(results, 3);
+        }
+
+        public int RerollUpgradeOptions(List<UpgradeOption> results, int maxCount)
+        {
+            EnsureInitialized();
+
+            if (results == null || maxCount <= 0)
+            {
+                return 0;
+            }
+
+            rerollExcludeScratch.Clear();
+            for (int i = 0; i < results.Count; i++)
+            {
+                rerollExcludeScratch.Add(results[i]);
+            }
+
+            results.Clear();
+            evoCandidates.Clear();
+            normalCandidates.Clear();
+            normalWeights.Clear();
+
+            CollectWeaponCandidates();
+            CollectPassiveCandidates();
+
+            // 1. Prioritize EVO options first (guaranteed slot whenever eligible)
+            while (evoCandidates.Count > 0 && results.Count < maxCount)
+            {
+                int pickIdx = PickIndexAvoidingPrevious(evoCandidates, null, rerollExcludeScratch);
+                results.Add(evoCandidates[pickIdx]);
+
+                int last = evoCandidates.Count - 1;
+                evoCandidates[pickIdx] = evoCandidates[last];
+                evoCandidates.RemoveAt(last);
+            }
+
+            // 2. Prefer candidates not in previous hand; fall back to remaining candidates if pool is small
+            while (normalCandidates.Count > 0 && results.Count < maxCount)
+            {
+                int pickIdx = PickIndexAvoidingPrevious(normalCandidates, normalWeights, rerollExcludeScratch);
+                results.Add(normalCandidates[pickIdx]);
+
+                int last = normalCandidates.Count - 1;
+                normalCandidates[pickIdx] = normalCandidates[last];
+                normalCandidates.RemoveAt(last);
+                normalWeights[pickIdx] = normalWeights[last];
+                normalWeights.RemoveAt(last);
+            }
+
+            rerollExcludeScratch.Clear();
+
+            if (results.Count == 0)
+            {
+                AppendFallbackConsumables(results, maxCount);
+            }
+
+            return results.Count;
+        }
+
+        public void SetupFallbackIcons(Sprite healIcon, Sprite goldIcon)
+        {
+            fallbackHealIcon = healIcon;
+            fallbackGoldIcon = goldIcon;
         }
 
         private IPlayerContext player;
@@ -215,12 +353,46 @@ namespace SurvivorIO.Weapons
                 normalWeights.RemoveAt(last);
             }
 
+            // 3. When all 6+6 active & passive slots are maxed, provide fallback consumables
+            if (results.Count == 0)
+            {
+                AppendFallbackConsumables(results, maxCount);
+            }
+
             return results.Count;
         }
 
         public void ApplyUpgrade(in UpgradeOption option)
         {
             EnsureInitialized();
+
+            if (IsFallbackHealOption(in option))
+            {
+                if (player != null && player.IsAlive)
+                {
+                    float healAmount = Mathf.Max(10f, player.MaxHp * FallbackHealPercent);
+                    player.Heal(healAmount);
+                    world?.SpawnDamageNumber(
+                        player.Position + new Vector2(0f, 0.7f),
+                        Mathf.RoundToInt(healAmount),
+                        isCrit: false,
+                        isHeal: true);
+                    GameEvents.RaiseBurstVfxRequested(player.Position, new Color(0.32f, 1f, 0.52f, 1f), 8, 1.0f);
+                }
+                GameEvents.RaiseCombatSfxRequested(CombatSfxId.PowerupPickup);
+                return;
+            }
+
+            if (IsFallbackGoldOption(in option))
+            {
+                world?.AddRunBonusGold(FallbackGoldAmount);
+                if (player != null)
+                {
+                    GameEvents.RaiseBurstVfxRequested(player.Position, new Color(1f, 0.84f, 0.20f, 1f), 8, 1.0f);
+                }
+                GameEvents.RaiseCombatSfxRequested(CombatSfxId.PowerupPickup);
+                return;
+            }
 
             switch (option.kind)
             {
@@ -271,6 +443,7 @@ namespace SurvivorIO.Weapons
                         UpgradeWeaponSlot(idx, EvoLevel, true);
                         GameEvents.RaiseCombatSfxRequested(CombatSfxId.EvoUnlock);
                         GameEvents.RaiseScreenFlashRequested(new Color(1f, 0.85f, 0.25f, 0.35f), 0.25f);
+                        GameEvents.RaiseHitstopRequested(0.045f);
                     }
                     break;
                 }
@@ -690,6 +863,187 @@ namespace SurvivorIO.Weapons
                 default:
                     return null;
             }
+        }
+
+        private static bool IsFallbackHealOption(in UpgradeOption option)
+        {
+            return option.targetLevel == FallbackHealSentinelLevel
+                || (option.weaponData == null && option.passiveData == null
+                    && string.Equals(option.title, FallbackHealTitle, System.StringComparison.Ordinal));
+        }
+
+        private static bool IsFallbackGoldOption(in UpgradeOption option)
+        {
+            return option.targetLevel == FallbackGoldSentinelLevel
+                || (option.weaponData == null && option.passiveData == null
+                    && string.Equals(option.title, FallbackGoldTitle, System.StringComparison.Ordinal));
+        }
+
+        private static bool IsFallbackConsumableOption(in UpgradeOption option)
+        {
+            return IsFallbackHealOption(in option) || IsFallbackGoldOption(in option);
+        }
+
+        private void AppendFallbackConsumables(List<UpgradeOption> results, int maxCount)
+        {
+            if (results.Count < maxCount)
+            {
+                results.Add(new UpgradeOption
+                {
+                    kind = UpgradeKind.NewPassive,
+                    weaponId = WeaponId.Kunai,
+                    passiveId = PassiveId.EnergyDrink,
+                    targetLevel = FallbackHealSentinelLevel,
+                    isEvo = false,
+                    title = FallbackHealTitle,
+                    description = "Restore 30% Max HP immediately.",
+                    icon = ResolveFallbackHealIcon(),
+                    synergyIcon = null,
+                    weaponData = null,
+                    passiveData = null
+                });
+            }
+
+            if (results.Count < maxCount)
+            {
+                results.Add(new UpgradeOption
+                {
+                    kind = UpgradeKind.NewPassive,
+                    weaponId = WeaponId.Kunai,
+                    passiveId = PassiveId.Scroll,
+                    targetLevel = FallbackGoldSentinelLevel,
+                    isEvo = false,
+                    title = FallbackGoldTitle,
+                    description = "Gain +100 Bonus Gold for this run.",
+                    icon = ResolveFallbackGoldIcon(),
+                    synergyIcon = null,
+                    weaponData = null,
+                    passiveData = null
+                });
+            }
+        }
+
+        private Sprite ResolveFallbackHealIcon()
+        {
+            if (fallbackHealIcon != null)
+            {
+                return fallbackHealIcon;
+            }
+
+            PassiveDataSO energyDrink = FindPassiveData(PassiveId.EnergyDrink);
+            if (energyDrink != null && energyDrink.icon != null)
+            {
+                return energyDrink.icon;
+            }
+
+            PassiveDataSO fitness = FindPassiveData(PassiveId.FitnessGuide);
+            return fitness != null ? fitness.icon : null;
+        }
+
+        private Sprite ResolveFallbackGoldIcon()
+        {
+            if (fallbackGoldIcon != null)
+            {
+                return fallbackGoldIcon;
+            }
+
+            PassiveDataSO scroll = FindPassiveData(PassiveId.Scroll);
+            if (scroll != null && scroll.icon != null)
+            {
+                return scroll.icon;
+            }
+
+            PassiveDataSO magnet = FindPassiveData(PassiveId.HiPowerMagnet);
+            return magnet != null ? magnet.icon : null;
+        }
+
+        private static bool MatchesOption(in UpgradeOption a, in UpgradeOption b)
+        {
+            if (a.kind != b.kind)
+            {
+                return false;
+            }
+
+            if (a.kind == UpgradeKind.NewPassive || a.kind == UpgradeKind.PassiveLevelUp)
+            {
+                return a.passiveId == b.passiveId;
+            }
+
+            return a.weaponId == b.weaponId;
+        }
+
+        private static int PickIndexAvoidingPrevious(
+            List<UpgradeOption> candidates,
+            List<float> weights,
+            List<UpgradeOption> previousOptions)
+        {
+            int count = candidates.Count;
+            if (count <= 1)
+            {
+                return 0;
+            }
+
+            float freshTotalWeight = 0f;
+            int freshCount = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                UpgradeOption candidate = candidates[i];
+                bool seenBefore = false;
+                for (int p = 0; p < previousOptions.Count; p++)
+                {
+                    UpgradeOption prev = previousOptions[p];
+                    if (MatchesOption(in candidate, in prev))
+                    {
+                        seenBefore = true;
+                        break;
+                    }
+                }
+
+                if (!seenBefore)
+                {
+                    freshCount++;
+                    freshTotalWeight += weights != null ? weights[i] : 1f;
+                }
+            }
+
+            if (freshCount > 0)
+            {
+                float roll = Random.Range(0f, freshTotalWeight > 0f ? freshTotalWeight : freshCount);
+                float accum = 0f;
+                int lastFresh = -1;
+                for (int i = 0; i < count; i++)
+                {
+                    UpgradeOption candidate = candidates[i];
+                    bool seenBefore = false;
+                    for (int p = 0; p < previousOptions.Count; p++)
+                    {
+                        UpgradeOption prev = previousOptions[p];
+                        if (MatchesOption(in candidate, in prev))
+                        {
+                            seenBefore = true;
+                            break;
+                        }
+                    }
+
+                    if (!seenBefore)
+                    {
+                        lastFresh = i;
+                        accum += weights != null && freshTotalWeight > 0f ? weights[i] : 1f;
+                        if (roll <= accum)
+                        {
+                            return i;
+                        }
+                    }
+                }
+
+                if (lastFresh >= 0)
+                {
+                    return lastFresh;
+                }
+            }
+
+            return weights != null ? PickWeightedIndex(weights) : Random.Range(0, count);
         }
 
         private static int PickWeightedIndex(List<float> weights)

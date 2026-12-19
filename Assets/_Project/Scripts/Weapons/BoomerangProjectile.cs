@@ -5,7 +5,7 @@ namespace SurvivorIO.Weapons
 {
     public sealed class BoomerangProjectile : MonoBehaviour, IPoolable
     {
-        private const int HitHistoryCapacity = 16;
+        private const int HitHistoryCapacity = 64;
         private const float DefaultApexDuration = 0.62f;
 
         private static readonly Color EvoMagneticSparkColor = new Color(0.42f, 0.88f, 1f, 1f);
@@ -16,7 +16,7 @@ namespace SurvivorIO.Weapons
         [SerializeField] private float normalSpinSpeedDeg = 760f;
         [SerializeField] private float evoSpinSpeedDeg = 1080f;
 
-        private readonly Collider2D[] hitBuffer = new Collider2D[12];
+        private readonly Collider2D[] hitBuffer = new Collider2D[32];
         private readonly int[] recentIds = new int[HitHistoryCapacity];
         private readonly float[] recentTimestamps = new float[HitHistoryCapacity];
         private int ringCursor;
@@ -365,7 +365,10 @@ namespace SurvivorIO.Weapons
                 }
 
                 RecordHit(entityId, now);
-                target.TakeDamage(damage, lastMoveDir * knockbackForce, false);
+                using (DamageAttribution.Push("Boomerang"))
+                {
+                    target.TakeDamage(damage, lastMoveDir * knockbackForce, false);
+                }
 
                 if (isEvoSpiral)
                 {

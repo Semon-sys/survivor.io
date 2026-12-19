@@ -112,10 +112,12 @@ namespace SurvivorIO.Meta.UI
             int merges = tech.MergeAllTechParts();
             if (merges <= 0)
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("No 3-of-a-kind Tech Parts ready to merge.");
                 return;
             }
 
+            MetaUIHelper.PlayUpgradeSfx();
             MetaEvents.RaiseToastRequested("Merged " + merges + " Tech Part(s) to higher rarity!");
             Refresh();
         }

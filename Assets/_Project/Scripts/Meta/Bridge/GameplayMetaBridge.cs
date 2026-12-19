@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using SurvivorIO.Core;
@@ -7,6 +8,7 @@ using SurvivorIO.Meta.Core;
 using SurvivorIO.Player;
 using SurvivorIO.UI;
 using SurvivorIO.Weapons;
+using SurvivorIO.World;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -22,6 +24,18 @@ namespace SurvivorIO.Meta.Bridge
     public sealed class GameplayMetaBridge : MonoBehaviour
     {
         private const string MainMenuSceneName = "MainMenu";
+
+        // 6 distinct chapter ground biome palettes (Urban Asphalt, Neon Sewer, Wasteland Sand,
+        // Bio-Lab Grid, Frozen Highway, Citadel Floor).
+        private static readonly Color[] ChapterBiomePalettes =
+        {
+            new Color(0.86f, 0.90f, 0.96f, 1f),
+            new Color(0.68f, 0.92f, 0.78f, 1f),
+            new Color(0.98f, 0.85f, 0.66f, 1f),
+            new Color(0.72f, 0.88f, 0.98f, 1f),
+            new Color(0.80f, 0.94f, 1.00f, 1f),
+            new Color(0.84f, 0.70f, 0.86f, 1f)
+        };
 
         [Header("Scene References (Wired by Builder, Fallback in Awake)")]
         [SerializeField] private PlayerController playerController;
@@ -89,6 +103,9 @@ namespace SurvivorIO.Meta.Bridge
             _metaModifiers.critDamageMultiplier = 2.0f + Mathf.Max(0f, _metaStats.critDamageBonus);
             _metaModifiers.techBonuses = BuildTechBonuses(_metaStats.skillModifiers);
 
+            // P1-9: Apply Daily Challenge player mutators before WeaponManager & PlayerController consume modifiers.
+            ApplyDailyChallengePlayerMutators(ref _metaModifiers, _activeRun);
+
             ResolveSceneReferencesIfMissing();
 
             // Apply loadout & chapter scaling early so WeaponManager.Start() & WaveDirector.Start() use them.
@@ -107,6 +124,14 @@ namespace SurvivorIO.Meta.Bridge
                 if (_activeRun.isUnlimitedMode)
                 {
                     waveDirector.EnableUnlimitedMode();
+                }
+                else if (_activeRun.trialMutatorId > 0)
+                {
+                    waveDirector.ApplyTrialMutator(_activeRun.trialMutatorId);
+                }
+                else if (_activeRun.isEndersEcho)
+                {
+                    waveDirector.ApplyTrialMutator(4);
                 }
             }
         }
@@ -148,10 +173,24 @@ namespace SurvivorIO.Meta.Bridge
             }
 
             ApplyMetaSettings();
+            ApplyChapterBiomeTint();
 
             if (gameSessionController != null)
             {
                 gameSessionController.SetQuitToMenuHook(HandleQuitToMenu);
+                gameSessionController.SetMetaRestartHook(HandleMetaRestart);
+            }
+
+            if (endScreenController != null)
+            {
+                endScreenController.SetMetaRestartHook(HandleMetaRestart);
+            }
+
+            if (_activeRun != null
+                && (_activeRun.isDailyChallenge || _activeRun.isEndersEcho)
+                && !string.IsNullOrEmpty(_activeRun.trialModeName))
+            {
+                GameEvents.RaiseWaveAnnouncement(_activeRun.trialModeName.ToUpperInvariant());
             }
         }
 
@@ -262,10 +301,13 @@ namespace SurvivorIO.Meta.Bridge
                 ? MetaServices.Chapters.RecordRunResult(chapterIdx, _runElapsedSeconds, _runKills, victory)
                 : null;
 
-            int bonusGold = GameServices.CombatWorld != null ? GameServices.CombatWorld.RunBonusGold : 0;
+            int bonusGold = (_activeRun != null && _activeRun.isUnlimitedMode)
+                ? 0
+                : (GameServices.CombatWorld != null ? GameServices.CombatWorld.RunBonusGold : 0);
             if (bonusGold > 0)
             {
                 MetaServices.Save?.AddCurrency(CurrencyType.Gold, bonusGold);
+                MetaServices.Save?.SaveNow();
                 if (rewards == null)
                 {
                     rewards = new RewardBundle { sourceTitle = "Run Rewards" };
@@ -273,7 +315,9 @@ namespace SurvivorIO.Meta.Bridge
                 rewards.AddCurrency(CurrencyType.Gold, bonusGold);
             }
 
-            string lootSummary = FormatConciseLootSummary(rewards);
+            string lootSummary = (_activeRun != null && _activeRun.isUnlimitedMode)
+                ? "Sandbox Practice Complete"
+                : FormatConciseLootSummary(rewards);
 
             if (endScreenController != null)
             {
@@ -283,8 +327,12 @@ namespace SurvivorIO.Meta.Bridge
 
         private void HandleQuitToMenu()
         {
-            int bonusGold = GameServices.CombatWorld != null ? GameServices.CombatWorld.RunBonusGold : 0;
-            if (_isMetaRun && !_runRecorded && (_runElapsedSeconds >= 5f || _runKills > 0 || bonusGold > 0))
+            bool isUnlimited = _activeRun != null && _activeRun.isUnlimitedMode;
+            int bonusGold = isUnlimited
+                ? 0
+                : (GameServices.CombatWorld != null ? GameServices.CombatWorld.RunBonusGold : 0);
+
+            if (_isMetaRun && !_runRecorded && !isUnlimited && (_runElapsedSeconds >= 5f || _runKills > 0 || bonusGold > 0))
             {
                 _runRecorded = true;
                 int chapterIdx = _activeRun != null ? _activeRun.chapterIndex : 1;
@@ -292,6 +340,7 @@ namespace SurvivorIO.Meta.Bridge
                 if (bonusGold > 0)
                 {
                     MetaServices.Save?.AddCurrency(CurrencyType.Gold, bonusGold);
+                    MetaServices.Save?.SaveNow();
                     rewards?.AddCurrency(CurrencyType.Gold, bonusGold);
                 }
             }
@@ -299,22 +348,154 @@ namespace SurvivorIO.Meta.Bridge
             ReturnToMainMenu();
         }
 
+        private void HandleMetaRestart()
+        {
+            // P1-9: Prevent free chapter farming via Restart by routing Meta Chapter restarts through
+            // ChapterManager.TryStartSelectedChapter() (charging 5 Energy), while allowing free Unlimited restarts.
+            if (!_isMetaRun || _activeRun == null)
+            {
+                ReloadCurrentMainGameScene();
+                return;
+            }
+
+            if (_activeRun.isUnlimitedMode)
+            {
+                ReloadCurrentMainGameScene();
+                return;
+            }
+
+            if (_activeRun.isDailyChallenge)
+            {
+                int mutatorId = _activeRun.trialMutatorId;
+                CleanupGameplayBeforeSceneTransition();
+                if (MetaServices.Chapters == null || !MetaServices.Chapters.TryStartDailyChallenge(mutatorId))
+                {
+                    ReturnToMainMenu();
+                }
+                return;
+            }
+
+            if (_activeRun.isEndersEcho)
+            {
+                CleanupGameplayBeforeSceneTransition();
+                if (MetaServices.Chapters == null || !MetaServices.Chapters.TryStartEndersEcho())
+                {
+                    ReturnToMainMenu();
+                }
+                return;
+            }
+
+            if (MetaServices.Chapters == null)
+            {
+                ReturnToMainMenu();
+                return;
+            }
+
+            ChapterConfigSO selectedChapter = MetaServices.Chapters.GetSelectedChapter();
+            int energyCost = selectedChapter != null ? Mathf.Max(0, selectedChapter.energyCost) : 5;
+            if (energyCost > 0 && (MetaServices.TimeEnergy == null || !MetaServices.TimeEnergy.CanAffordEnergy(energyCost)))
+            {
+                MetaEvents.RaiseToastRequested("Not enough Energy to restart! Returning to Menu.");
+                ReturnToMainMenu();
+                return;
+            }
+
+            CleanupGameplayBeforeSceneTransition();
+            if (!MetaServices.Chapters.TryStartSelectedChapter())
+            {
+                ReturnToMainMenu();
+            }
+        }
+
+        private void ReloadCurrentMainGameScene()
+        {
+            CleanupGameplayBeforeSceneTransition();
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        private void CleanupGameplayBeforeSceneTransition()
+        {
+            Time.timeScale = 1f;
+            UnsubscribeGameplayEvents();
+            GameEvents.ClearAllListeners();
+            GameServices.Reset();
+        }
+
         private void ReturnToMainMenu()
         {
             // Mandatory Rule 3: Always restore Time.timeScale = 1f before loading MainMenu.
-            Time.timeScale = 1f;
-
+            // Mandatory Rule 1: Clear ONLY gameplay events/services — NEVER MetaEvents!
             if (MetaServices.ActiveRun != null)
             {
                 MetaServices.ActiveRun.launchedFromMeta = false;
             }
 
-            // Mandatory Rule 1: Clear ONLY gameplay events/services — NEVER MetaEvents!
-            UnsubscribeGameplayEvents();
-            GameEvents.ClearAllListeners();
-            GameServices.Reset();
+            CleanupGameplayBeforeSceneTransition();
 
-            SceneManager.LoadScene(MainMenuSceneName);
+            if (MetaEvents.HasSceneLoadListeners)
+            {
+                MetaEvents.RaiseSceneLoadRequested(MainMenuSceneName, null);
+            }
+            else
+            {
+                SceneManager.LoadScene(MainMenuSceneName);
+            }
+        }
+
+        private void ApplyChapterBiomeTint()
+        {
+            if (_activeRun == null)
+            {
+                return;
+            }
+
+            int biomeIdx = _activeRun.biomeIndex >= 0
+                ? _activeRun.biomeIndex
+                : Mathf.Max(0, _activeRun.chapterIndex - 1);
+            int clampedIdx = Mathf.Abs(biomeIdx) % ChapterBiomePalettes.Length;
+            Color tint = ChapterBiomePalettes[clampedIdx];
+
+            if (waveDirector != null)
+            {
+                waveDirector.ApplyBiomeTint(tint);
+                return;
+            }
+
+            InfiniteMapRecycler recycler = FindFirstObjectByType<InfiniteMapRecycler>(FindObjectsInactive.Include);
+            if (recycler != null)
+            {
+                recycler.ApplyBiomeTint(tint);
+                return;
+            }
+
+            SpriteRenderer[] renderers = FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                SpriteRenderer sr = renderers[i];
+                if (sr != null && sr.gameObject.name.StartsWith("GroundChunk", StringComparison.OrdinalIgnoreCase))
+                {
+                    sr.color = tint;
+                }
+            }
+        }
+
+        private static void ApplyDailyChallengePlayerMutators(ref PlayerStatModifiers mods, ActiveRunPayload activeRun)
+        {
+            if (activeRun == null || !activeRun.isDailyChallenge)
+            {
+                return;
+            }
+
+            switch (activeRun.trialMutatorId)
+            {
+                case 1: // Turbo (1.5x Speed)
+                    mods.moveSpeedMultiplier *= 1.25f;
+                    break;
+                case 2: // Glass Cannon (2x ATK / 0.6x HP)
+                    mods.damageMultiplier *= 2.0f;
+                    mods.maxHpPercentBonus -= 0.40f;
+                    break;
+            }
         }
 
         private void UnsubscribeGameplayEvents()
@@ -443,11 +624,13 @@ namespace SurvivorIO.Meta.Bridge
                 return "Run Complete";
             }
 
-            StringBuilder sb = new StringBuilder(128);
+            StringBuilder sb = new StringBuilder(160);
             int totalGold = 0;
             int totalGems = 0;
             int totalDesigns = 0;
             int totalKeys = 0;
+            int totalCookies = 0;
+            int totalEssence = 0;
 
             if (rewards.currencies != null)
             {
@@ -483,6 +666,12 @@ namespace SurvivorIO.Meta.Bridge
                         case CurrencyType.DesignBoots:
                             totalDesigns += c.amount;
                             break;
+                        case CurrencyType.PetCookie:
+                            totalCookies += c.amount;
+                            break;
+                        case CurrencyType.EnergyEssence:
+                            totalEssence += c.amount;
+                            break;
                     }
                 }
             }
@@ -491,11 +680,40 @@ namespace SurvivorIO.Meta.Bridge
             if (rewards.accountXp > 0) AppendToken(sb, "+" + rewards.accountXp.ToString("N0") + " XP");
             if (totalGems > 0) AppendToken(sb, "+" + totalGems.ToString("N0") + " Gems");
             if (totalDesigns > 0) AppendToken(sb, "+" + totalDesigns + " Designs");
+            if (totalCookies > 0) AppendToken(sb, "+" + totalCookies + " Cookies");
+            if (totalEssence > 0) AppendToken(sb, "+" + totalEssence + " Essence");
             if (totalKeys > 0) AppendToken(sb, "+" + totalKeys + " Keys");
 
             if (rewards.equipmentDrops != null && rewards.equipmentDrops.Count > 0)
             {
                 AppendToken(sb, "+" + rewards.equipmentDrops.Count + " Gear");
+            }
+
+            if (rewards.moduleDrops != null && rewards.moduleDrops.Count > 0)
+            {
+                int petCount = 0;
+                int techCount = 0;
+                int shardCount = 0;
+                for (int i = 0; i < rewards.moduleDrops.Count; i++)
+                {
+                    ModuleItemRewardGrant drop = rewards.moduleDrops[i];
+                    if (drop.category == ItemCategory.Pet)
+                    {
+                        petCount += Mathf.Max(1, drop.quantityOrShards);
+                    }
+                    else if (drop.category == ItemCategory.TechPart)
+                    {
+                        techCount += Mathf.Max(1, drop.quantityOrShards);
+                    }
+                    else
+                    {
+                        shardCount += Mathf.Max(1, drop.quantityOrShards);
+                    }
+                }
+
+                if (petCount > 0) AppendToken(sb, "+" + petCount + (petCount == 1 ? " Pet" : " Pets"));
+                if (techCount > 0) AppendToken(sb, "+" + techCount + " Tech");
+                if (shardCount > 0) AppendToken(sb, "+" + shardCount + " Shards");
             }
 
             return sb.Length > 0 ? sb.ToString() : "Run Complete";

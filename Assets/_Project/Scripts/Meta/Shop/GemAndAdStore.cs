@@ -189,10 +189,8 @@ namespace SurvivorIO.Meta.Shop
                     };
                     bundle.AddCurrency(CurrencyType.Gems, totalGems);
 
-                    save.GrantRewardBundle(bundle, emitPopup: true);
                     EnsureFirstTimeProductRecorded(save, productId);
-                    save.MarkDirty(true);
-                    RefreshRedDots();
+                    save.GrantRewardBundle(bundle, emitPopup: true);
 
                     onComplete?.Invoke(bundle);
                 },
@@ -252,10 +250,8 @@ namespace SurvivorIO.Meta.Shop
                     bundle.AddCurrency(CurrencyType.Gold, StarterBundleGold);
                     bundle.AddEquipment(kunaiItemId, StarterBundleWeaponRarity);
 
-                    save.GrantRewardBundle(bundle, emitPopup: true);
                     EnsureFirstTimeProductRecorded(save, StarterBundleProductId);
-                    save.MarkDirty(true);
-                    RefreshRedDots();
+                    save.GrantRewardBundle(bundle, emitPopup: true);
 
                     onComplete?.Invoke(bundle);
                 },
@@ -365,15 +361,14 @@ namespace SurvivorIO.Meta.Shop
                     {
                         MetaServices.TimeEnergy.AddEnergy(amount, allowOverflow: true);
                         save.MarkDirty(true);
+                        RefreshRedDots();
                         MetaEvents.RaiseRewardPopupRequested(bundle);
                     }
                     else
                     {
                         save.GrantRewardBundle(bundle, emitPopup: true);
-                        save.MarkDirty(true);
                     }
 
-                    RefreshRedDots();
                     onComplete?.Invoke(bundle);
                 },
                 onFailed: reason =>

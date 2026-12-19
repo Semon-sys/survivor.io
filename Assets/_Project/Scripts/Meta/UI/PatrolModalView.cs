@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using SurvivorIO.Meta.Battle;
 using SurvivorIO.Meta.Core;
 using TMPro;
 using UnityEngine;
@@ -20,6 +22,8 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private TMP_Text elapsedTimerText;
         [SerializeField] private TMP_Text idleRateText;
         [SerializeField] private TMP_Text idleRewardPreviewText;
+        [SerializeField] private Transform idleRewardGridRoot;
+        [SerializeField] private MetaItemSlotUI idleRewardSlotTemplate;
         [SerializeField] private Button claimIdleButton;
         [SerializeField] private TMP_Text claimIdleButtonText;
 
@@ -30,6 +34,7 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Button quickAdButton;
         [SerializeField] private TMP_Text quickAdButtonText;
 
+        private readonly List<MetaItemSlotUI> _pooledPreviewSlots = new List<MetaItemSlotUI>(8);
         private bool _subscribed;
         private bool _listenersWired;
         private float _secondAccumulator;
@@ -113,6 +118,21 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
+        public void SetupRewardPreviewGrid(Transform gridRoot, MetaItemSlotUI slotTemplate)
+        {
+            idleRewardGridRoot = gridRoot;
+            idleRewardSlotTemplate = slotTemplate;
+            if (idleRewardSlotTemplate != null)
+            {
+                idleRewardSlotTemplate.gameObject.SetActive(false);
+            }
+
+            if (Application.isPlaying && IsOpen)
+            {
+                RefreshIdleTimerAndPreview(forceRefresh: true);
+            }
+        }
+
         public void OpenModal()
         {
             if (modalRoot != null)
@@ -130,6 +150,7 @@ namespace SurvivorIO.Meta.UI
 
         public void CloseModal()
         {
+            MetaUIHelper.PlayUiClick();
             if (modalRoot != null)
             {
                 modalRoot.SetActive(false);
@@ -154,16 +175,18 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
+            // P1-18: PatrolSystem.ClaimIdlePatrol already emits RewardPopup and empty-accumulating toast
             RewardBundle rewards = patrol.ClaimIdlePatrol();
-            if (rewards == null || rewards.IsEmpty)
+            if (rewards != null && !rewards.IsEmpty)
             {
-                MetaEvents.RaiseToastRequested("Patrol rewards still accumulating — check back in a moment!");
-                return;
+                MetaUIHelper.PlayClaimSfx();
+                _lastElapsedSeconds = -1;
+                Refresh();
             }
-
-            MetaEvents.RaiseRewardPopupRequested(rewards);
-            _lastElapsedSeconds = -1;
-            Refresh();
+            else
+            {
+                MetaUIHelper.PlayUiClick();
+            }
         }
 
         public void ClaimQuickPatrolWithEnergy()
@@ -176,26 +199,26 @@ namespace SurvivorIO.Meta.UI
 
             if (patrol.QuickPatrolEnergyRemainingToday <= 0)
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("Daily Energy Quick Patrol limit reached!");
                 return;
             }
 
-            if (patrol.TryClaimQuickPatrolWithEnergy(out RewardBundle rewards))
+            // P1-18: PatrolSystem.TryClaimQuickPatrolWithEnergy emits RewardPopup & energy error toast
+            if (patrol.TryClaimQuickPatrolWithEnergy(out _))
             {
-                if (rewards != null && !rewards.IsEmpty)
-                {
-                    MetaEvents.RaiseRewardPopupRequested(rewards);
-                }
+                MetaUIHelper.PlayClaimSfx();
                 Refresh();
             }
             else
             {
-                MetaEvents.RaiseToastRequested("Need " + patrol.QuickPatrolEnergyCost + " Energy for Quick Patrol!");
+                MetaUIHelper.PlayUiClick();
             }
         }
 
         public void ClaimQuickPatrolWithAd()
         {
+            MetaUIHelper.PlayUiClick();
             IPatrolService patrol = MetaServices.Patrol;
             if (patrol == null)
             {
@@ -208,12 +231,10 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
-            patrol.ClaimQuickPatrolWithAd(rewards =>
+            // P1-18: PatrolSystem.ClaimQuickPatrolWithAd emits RewardPopup via GrantRewardBundle(rewards, true)
+            patrol.ClaimQuickPatrolWithAd(_ =>
             {
-                if (rewards != null && !rewards.IsEmpty)
-                {
-                    MetaEvents.RaiseRewardPopupRequested(rewards);
-                }
+                MetaUIHelper.PlayClaimSfx();
                 Refresh();
             });
         }
@@ -253,6 +274,8 @@ namespace SurvivorIO.Meta.UI
 
             RewardBundle preview = patrol.PreviewIdlePatrolRewards();
             bool hasRewards = preview != null && !preview.IsEmpty;
+            bool meetsMinTime = elapsed >= PatrolSystem.MinClaimableSeconds;
+            bool canClaim = meetsMinTime && hasRewards;
 
             if (idleRewardPreviewText != null)
             {
@@ -261,15 +284,90 @@ namespace SurvivorIO.Meta.UI
                     : "Accumulating patrol supplies...";
             }
 
+            PopulateIdlePreviewGrid(preview);
+
             if (claimIdleButton != null)
             {
-                claimIdleButton.interactable = hasRewards;
+                claimIdleButton.interactable = canClaim;
+                MetaUIHelper.ApplyButtonColor(claimIdleButton, canClaim ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
             }
 
             if (claimIdleButtonText != null)
             {
-                claimIdleButtonText.text = hasRewards ? "CLAIM" : "PATROLLING...";
+                if (canClaim)
+                {
+                    claimIdleButtonText.text = "CLAIM";
+                }
+                else if (!meetsMinTime)
+                {
+                    long waitSeconds = System.Math.Max(1L, PatrolSystem.MinClaimableSeconds - elapsed);
+                    claimIdleButtonText.text = "WAIT " + waitSeconds + "s";
+                }
+                else
+                {
+                    claimIdleButtonText.text = "PATROLLING...";
+                }
             }
+        }
+
+        private void PopulateIdlePreviewGrid(RewardBundle preview)
+        {
+            if (idleRewardGridRoot == null || idleRewardSlotTemplate == null)
+            {
+                return;
+            }
+
+            idleRewardSlotTemplate.gameObject.SetActive(false);
+            int slotCursor = 0;
+
+            if (preview != null && preview.currencies != null)
+            {
+                for (int i = 0; i < preview.currencies.Count; i++)
+                {
+                    CurrencyAmount entry = preview.currencies[i];
+                    if (entry.amount <= 0)
+                    {
+                        continue;
+                    }
+
+                    MetaItemSlotUI slot = GetOrCreatePreviewSlot(slotCursor++);
+                    slot.BindCurrencyReward(entry.currency, entry.amount, MetaUIHelper.GetCurrencyIcon(entry.currency));
+                }
+            }
+
+            if (preview != null && preview.equipmentDrops != null)
+            {
+                for (int i = 0; i < preview.equipmentDrops.Count; i++)
+                {
+                    EquipmentRewardGrant drop = preview.equipmentDrops[i];
+                    EquipmentItemSO def = MetaServices.Database != null
+                        ? MetaServices.Database.FindEquipment(drop.itemId)
+                        : MetaServices.Equipment?.GetDefinition(drop.itemId);
+                    MetaItemSlotUI slot = GetOrCreatePreviewSlot(slotCursor++);
+                    slot.BindEquipmentReward(drop, def);
+                }
+            }
+
+            for (int i = slotCursor; i < _pooledPreviewSlots.Count; i++)
+            {
+                if (_pooledPreviewSlots[i] != null)
+                {
+                    _pooledPreviewSlots[i].gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private MetaItemSlotUI GetOrCreatePreviewSlot(int index)
+        {
+            while (_pooledPreviewSlots.Count <= index)
+            {
+                MetaItemSlotUI instance = Instantiate(idleRewardSlotTemplate, idleRewardGridRoot);
+                _pooledPreviewSlots.Add(instance);
+            }
+
+            MetaItemSlotUI slot = _pooledPreviewSlots[index];
+            slot.gameObject.SetActive(true);
+            return slot;
         }
 
         private void RefreshQuickPatrolSection()
@@ -288,6 +386,7 @@ namespace SurvivorIO.Meta.UI
 
             int energyRem = patrol.QuickPatrolEnergyRemainingToday;
             int energyLimit = patrol.QuickPatrolDailyEnergyLimit;
+            bool canAffordEnergy = MetaServices.TimeEnergy == null || MetaServices.TimeEnergy.CanAffordEnergy(patrol.QuickPatrolEnergyCost);
             if (quickEnergyButtonText != null)
             {
                 quickEnergyButtonText.text = string.Format("{0} Energy ({1}/{2})", patrol.QuickPatrolEnergyCost, energyRem, energyLimit);
@@ -296,6 +395,9 @@ namespace SurvivorIO.Meta.UI
             if (quickEnergyButton != null)
             {
                 quickEnergyButton.interactable = energyRem > 0;
+                MetaUIHelper.ApplyButtonColor(
+                    quickEnergyButton,
+                    (energyRem > 0 && canAffordEnergy) ? MetaUIHelper.ColorBtnGold : MetaUIHelper.ColorBtnDisabled);
             }
 
             int adRem = patrol.QuickPatrolAdRemainingToday;
@@ -308,6 +410,9 @@ namespace SurvivorIO.Meta.UI
             if (quickAdButton != null)
             {
                 quickAdButton.interactable = adRem > 0;
+                MetaUIHelper.ApplyButtonColor(
+                    quickAdButton,
+                    adRem > 0 ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
             }
         }
 

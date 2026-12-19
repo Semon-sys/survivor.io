@@ -167,7 +167,14 @@ namespace SurvivorIO.Weapons
 
             if (firedAny)
             {
-                GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
+                if (SurvivorIO.Juice.ProceduralAudioManager.Instance != null)
+                {
+                    SurvivorIO.Juice.ProceduralAudioManager.Instance.PlayWeaponSfx(Data.id);
+                }
+                else
+                {
+                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
+                }
             }
         }
 
@@ -245,7 +252,14 @@ namespace SurvivorIO.Weapons
 
             if (firedAny)
             {
-                GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
+                if (SurvivorIO.Juice.ProceduralAudioManager.Instance != null)
+                {
+                    SurvivorIO.Juice.ProceduralAudioManager.Instance.PlayWeaponSfx(Data.id);
+                }
+                else
+                {
+                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
+                }
             }
         }
 

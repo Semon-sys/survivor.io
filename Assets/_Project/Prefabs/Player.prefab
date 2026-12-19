@@ -690,3 +690,5 @@ MonoBehaviour:
   - {fileID: 11400000, guid: cedfd6da62162914080d112212f3e233, type: 2}
   - {fileID: 11400000, guid: d3e68e2619a7774408dc1889540cae99, type: 2}
   startingWeapon: 0
+  fallbackHealIcon: {fileID: 21300000, guid: 5d8fc163315e6a8438689606ab929048, type: 3}
+  fallbackGoldIcon: {fileID: 21300000, guid: 7f2359a89bc12dd48a60f66b5102f316, type: 3}

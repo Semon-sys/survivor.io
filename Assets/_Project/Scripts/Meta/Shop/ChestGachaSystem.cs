@@ -569,206 +569,274 @@ namespace SurvivorIO.Meta.Shop
                 sourceTitle = sourceTitle
             };
 
+            bool batchFlushed = false;
             switch (type)
             {
                 case ChestType.PetSupplies:
-                    ExecutePetPulls(config, shop, save, count, bundle);
+                    batchFlushed = ExecutePetPulls(config, shop, save, count, bundle);
                     break;
 
                 case ChestType.TechPartCrate:
-                    ExecuteTechPartPulls(config, shop, count, bundle);
+                    batchFlushed = ExecuteTechPartPulls(config, shop, count, bundle);
                     break;
 
                 case ChestType.SurvivorCapsule:
-                    ExecuteSurvivorPulls(config, shop, save, count, bundle);
+                    batchFlushed = ExecuteSurvivorPulls(config, shop, save, count, bundle);
                     break;
 
                 default:
-                    ExecuteEquipmentPulls(config, shop, count, bundle);
+                    batchFlushed = ExecuteEquipmentPulls(config, shop, count, bundle);
                     break;
             }
 
-            MetaServices.Missions?.ReportProgress(MissionType.OpenChests, count);
-            save.MarkDirty(true);
-            RefreshRedDots();
+            if (!batchFlushed)
+            {
+                MetaServices.Missions?.ReportProgress(MissionType.OpenChests, count);
+                save.MarkDirty(true);
+                RefreshRedDots();
+            }
 
             return bundle;
         }
 
-        private void ExecuteEquipmentPulls(ChestConfigSO config, ShopPitySave shop, int count, RewardBundle bundle)
+        private bool ExecuteEquipmentPulls(ChestConfigSO config, ShopPitySave shop, int count, RewardBundle bundle)
         {
             IEquipmentService equipment = MetaServices.Equipment;
+            if (equipment == null)
+            {
+                return false;
+            }
+
             RebuildItemPoolBuffers(config);
 
-            for (int i = 0; i < count; i++)
+            equipment.BeginBatch();
+            try
             {
-                RollSingleEquipmentPull(config, shop, out EquipmentItemSO rolledDef, out ItemRarity rolledRarity);
-                if (rolledDef == null || string.IsNullOrEmpty(rolledDef.itemId))
+                for (int i = 0; i < count; i++)
                 {
-                    continue;
+                    RollSingleEquipmentPull(config, shop, out EquipmentItemSO rolledDef, out ItemRarity rolledRarity);
+                    if (rolledDef == null || string.IsNullOrEmpty(rolledDef.itemId))
+                    {
+                        continue;
+                    }
+
+                    EquipmentInstanceData instance = equipment.AddEquipment(
+                        rolledDef.itemId,
+                        rolledRarity,
+                        autoEquipIfEmpty: false);
+
+                    string grantedInstanceId = instance != null ? instance.instanceId : null;
+                    bundle.AddEquipment(rolledDef.itemId, rolledRarity, grantedInstanceId);
                 }
 
-                EquipmentInstanceData instance = equipment.AddEquipment(
-                    rolledDef.itemId,
-                    rolledRarity,
-                    autoEquipIfEmpty: false);
-
-                string grantedInstanceId = instance != null ? instance.instanceId : null;
-                bundle.AddEquipment(rolledDef.itemId, rolledRarity, grantedInstanceId);
+                MetaServices.Missions?.ReportProgress(MissionType.OpenChests, count);
             }
+            finally
+            {
+                equipment.EndBatch();
+            }
+
+            return true;
         }
 
-        private void ExecutePetPulls(ChestConfigSO config, ShopPitySave shop, ISaveService save, int count, RewardBundle bundle)
+        private bool ExecutePetPulls(ChestConfigSO config, ShopPitySave shop, ISaveService save, int count, RewardBundle bundle)
         {
             IPetService pets = MetaServices.Pets;
             RebuildPetPoolBuffer();
             if (_petPoolBuffer.Count == 0 || pets == null)
             {
-                return;
+                return false;
             }
 
             int excellentInterval = GetPetExcellentPityInterval(config);
+            int totalBonusCookies = 0;
 
-            for (int i = 0; i < count; i++)
+            pets.BeginBatch();
+            try
             {
-                bool forcedExcellent = false;
-                if (shop != null)
+                for (int i = 0; i < count; i++)
                 {
-                    shop.petExcellentPityCounter++;
-                    forcedExcellent = shop.petExcellentPityCounter >= excellentInterval;
+                    bool forcedExcellent = false;
+                    if (shop != null)
+                    {
+                        shop.petExcellentPityCounter++;
+                        forcedExcellent = shop.petExcellentPityCounter >= excellentInterval;
+                    }
+
+                    ItemRarity rolledRarity = forcedExcellent
+                        ? ItemRarity.Excellent
+                        : RollWeightedRarity(config, ItemRarity.Common, ChestType.PetSupplies);
+
+                    if (shop != null && rolledRarity >= ItemRarity.Excellent)
+                    {
+                        shop.petExcellentPityCounter = 0;
+                    }
+
+                    PetDefinitionSO rolledPet = _petPoolBuffer[UnityEngine.Random.Range(0, _petPoolBuffer.Count)];
+                    FutureModuleItemSave instance = pets.AddPet(rolledPet.petId, rolledRarity, autoEquipIfEmpty: true);
+                    string instId = instance != null ? instance.instanceId : null;
+
+                    bundle.AddModuleDrop(ItemCategory.Pet, rolledPet.petId, rolledRarity, 1, instId);
+                    totalBonusCookies += BonusPetCookiesPerPull;
                 }
 
-                ItemRarity rolledRarity = forcedExcellent
-                    ? ItemRarity.Excellent
-                    : RollWeightedRarity(config, ItemRarity.Common, ChestType.PetSupplies);
-
-                if (shop != null && rolledRarity >= ItemRarity.Excellent)
+                if (totalBonusCookies > 0)
                 {
-                    shop.petExcellentPityCounter = 0;
+                    save.AddCurrency(CurrencyType.PetCookie, totalBonusCookies);
+                    bundle.AddCurrency(CurrencyType.PetCookie, totalBonusCookies);
                 }
 
-                PetDefinitionSO rolledPet = _petPoolBuffer[UnityEngine.Random.Range(0, _petPoolBuffer.Count)];
-                FutureModuleItemSave instance = pets.AddPet(rolledPet.petId, rolledRarity, autoEquipIfEmpty: true);
-                string instId = instance != null ? instance.instanceId : null;
-
-                bundle.AddModuleDrop(ItemCategory.Pet, rolledPet.petId, rolledRarity, 1, instId);
-
-                save.AddCurrency(CurrencyType.PetCookie, BonusPetCookiesPerPull);
-                bundle.AddCurrency(CurrencyType.PetCookie, BonusPetCookiesPerPull);
+                MetaServices.Missions?.ReportProgress(MissionType.OpenChests, count);
             }
+            finally
+            {
+                pets.EndBatch();
+            }
+
+            return true;
         }
 
-        private void ExecuteTechPartPulls(ChestConfigSO config, ShopPitySave shop, int count, RewardBundle bundle)
+        private bool ExecuteTechPartPulls(ChestConfigSO config, ShopPitySave shop, int count, RewardBundle bundle)
         {
             ITechPartService techParts = MetaServices.TechParts;
             RebuildTechPoolBuffer();
             if (_techPoolBuffer.Count == 0 || techParts == null)
             {
-                return;
+                return false;
             }
 
             int excellentInterval = GetTechExcellentPityInterval(config);
 
-            for (int i = 0; i < count; i++)
+            techParts.BeginBatch();
+            try
             {
-                bool forcedExcellent = false;
-                if (shop != null)
+                for (int i = 0; i < count; i++)
                 {
-                    shop.techExcellentPityCounter++;
-                    forcedExcellent = shop.techExcellentPityCounter >= excellentInterval;
+                    bool forcedExcellent = false;
+                    if (shop != null)
+                    {
+                        shop.techExcellentPityCounter++;
+                        forcedExcellent = shop.techExcellentPityCounter >= excellentInterval;
+                    }
+
+                    ItemRarity rolledRarity = forcedExcellent
+                        ? ItemRarity.Excellent
+                        : RollWeightedRarity(config, ItemRarity.Common, ChestType.TechPartCrate);
+
+                    if (shop != null && rolledRarity >= ItemRarity.Excellent)
+                    {
+                        shop.techExcellentPityCounter = 0;
+                    }
+
+                    TechPartDefinitionSO rolledPart = _techPoolBuffer[UnityEngine.Random.Range(0, _techPoolBuffer.Count)];
+                    FutureModuleItemSave instance = techParts.AddTechPart(rolledPart.partId, rolledRarity, autoEquipIfSlotFree: true);
+                    string instId = instance != null ? instance.instanceId : null;
+
+                    bundle.AddModuleDrop(ItemCategory.TechPart, rolledPart.partId, rolledRarity, 1, instId);
                 }
 
-                ItemRarity rolledRarity = forcedExcellent
-                    ? ItemRarity.Excellent
-                    : RollWeightedRarity(config, ItemRarity.Common, ChestType.TechPartCrate);
-
-                if (shop != null && rolledRarity >= ItemRarity.Excellent)
-                {
-                    shop.techExcellentPityCounter = 0;
-                }
-
-                TechPartDefinitionSO rolledPart = _techPoolBuffer[UnityEngine.Random.Range(0, _techPoolBuffer.Count)];
-                FutureModuleItemSave instance = techParts.AddTechPart(rolledPart.partId, rolledRarity, autoEquipIfSlotFree: true);
-                string instId = instance != null ? instance.instanceId : null;
-
-                bundle.AddModuleDrop(ItemCategory.TechPart, rolledPart.partId, rolledRarity, 1, instId);
+                MetaServices.Missions?.ReportProgress(MissionType.OpenChests, count);
             }
+            finally
+            {
+                techParts.EndBatch();
+            }
+
+            return true;
         }
 
-        private void ExecuteSurvivorPulls(ChestConfigSO config, ShopPitySave shop, ISaveService save, int count, RewardBundle bundle)
+        private bool ExecuteSurvivorPulls(ChestConfigSO config, ShopPitySave shop, ISaveService save, int count, RewardBundle bundle)
         {
             ISurvivorService survivors = MetaServices.Survivors;
             RebuildSurvivorPoolBuffers();
             if (_allSurvivorPoolBuffer.Count == 0 || survivors == null)
             {
-                return;
+                return false;
             }
 
             int guaranteedInterval = GetSurvivorGuaranteedPityInterval(config);
+            int totalBonusEssence = 0;
 
-            for (int i = 0; i < count; i++)
+            survivors.BeginBatch();
+            try
             {
-                bool forcedJackpot = false;
-                if (shop != null)
+                for (int i = 0; i < count; i++)
                 {
-                    shop.survivorGuaranteedPityCounter++;
-                    forcedJackpot = shop.survivorGuaranteedPityCounter >= guaranteedInterval;
-                }
-
-                bool naturalJackpot = !forcedJackpot
-                    && _rareSurvivorPoolBuffer.Count > 0
-                    && UnityEngine.Random.value < survivorNaturalJackpotChance;
-
-                bool isJackpot = forcedJackpot || naturalJackpot;
-
-                SurvivorDefinitionSO rolledSurvivor;
-                int shardCount;
-                ItemRarity displayRarity;
-
-                if (isJackpot)
-                {
+                    bool forcedJackpot = false;
                     if (shop != null)
                     {
-                        shop.survivorGuaranteedPityCounter = 0;
+                        shop.survivorGuaranteedPityCounter++;
+                        forcedJackpot = shop.survivorGuaranteedPityCounter >= guaranteedInterval;
                     }
 
-                    rolledSurvivor = _rareSurvivorPoolBuffer.Count > 0
-                        ? _rareSurvivorPoolBuffer[UnityEngine.Random.Range(0, _rareSurvivorPoolBuffer.Count)]
-                        : _allSurvivorPoolBuffer[UnityEngine.Random.Range(0, _allSurvivorPoolBuffer.Count)];
-                    shardCount = SurvivorJackpotShards;
-                    displayRarity = rolledSurvivor.grade == ItemGrade.SGrade
-                        ? ItemRarity.Legend
-                        : ItemRarity.Epic;
-                }
-                else
-                {
-                    rolledSurvivor = _allSurvivorPoolBuffer[UnityEngine.Random.Range(0, _allSurvivorPoolBuffer.Count)];
-                    shardCount = UnityEngine.Random.Range(SurvivorNormalMinShards, SurvivorNormalMaxShards + 1);
-                    if (rolledSurvivor.grade == ItemGrade.SGrade)
+                    bool naturalJackpot = !forcedJackpot
+                        && _rareSurvivorPoolBuffer.Count > 0
+                        && UnityEngine.Random.value < survivorNaturalJackpotChance;
+
+                    bool isJackpot = forcedJackpot || naturalJackpot;
+
+                    SurvivorDefinitionSO rolledSurvivor;
+                    int shardCount;
+                    ItemRarity displayRarity;
+
+                    if (isJackpot)
                     {
-                        displayRarity = ItemRarity.Epic;
-                    }
-                    else if (string.Equals(rolledSurvivor.survivorId, CommonSurvivorId, StringComparison.Ordinal))
-                    {
-                        displayRarity = ItemRarity.Better;
+                        if (shop != null)
+                        {
+                            shop.survivorGuaranteedPityCounter = 0;
+                        }
+
+                        rolledSurvivor = _rareSurvivorPoolBuffer.Count > 0
+                            ? _rareSurvivorPoolBuffer[UnityEngine.Random.Range(0, _rareSurvivorPoolBuffer.Count)]
+                            : _allSurvivorPoolBuffer[UnityEngine.Random.Range(0, _allSurvivorPoolBuffer.Count)];
+                        shardCount = SurvivorJackpotShards;
+                        displayRarity = rolledSurvivor.grade == ItemGrade.SGrade
+                            ? ItemRarity.Legend
+                            : ItemRarity.Epic;
                     }
                     else
                     {
-                        displayRarity = ItemRarity.Excellent;
+                        rolledSurvivor = _allSurvivorPoolBuffer[UnityEngine.Random.Range(0, _allSurvivorPoolBuffer.Count)];
+                        shardCount = UnityEngine.Random.Range(SurvivorNormalMinShards, SurvivorNormalMaxShards + 1);
+                        if (rolledSurvivor.grade == ItemGrade.SGrade)
+                        {
+                            displayRarity = ItemRarity.Epic;
+                        }
+                        else if (string.Equals(rolledSurvivor.survivorId, CommonSurvivorId, StringComparison.Ordinal))
+                        {
+                            displayRarity = ItemRarity.Better;
+                        }
+                        else
+                        {
+                            displayRarity = ItemRarity.Excellent;
+                        }
                     }
+
+                    survivors.AddSurvivorShards(rolledSurvivor.survivorId, shardCount);
+                    bundle.AddModuleDrop(
+                        ItemCategory.Collectible,
+                        rolledSurvivor.survivorId,
+                        displayRarity,
+                        shardCount,
+                        SurvivorShardsGrantedMarker);
+
+                    totalBonusEssence += BonusEnergyEssencePerPull;
                 }
 
-                survivors.AddSurvivorShards(rolledSurvivor.survivorId, shardCount);
-                bundle.AddModuleDrop(
-                    ItemCategory.Collectible,
-                    rolledSurvivor.survivorId,
-                    displayRarity,
-                    shardCount,
-                    SurvivorShardsGrantedMarker);
+                if (totalBonusEssence > 0)
+                {
+                    save.AddCurrency(CurrencyType.EnergyEssence, totalBonusEssence);
+                    bundle.AddCurrency(CurrencyType.EnergyEssence, totalBonusEssence);
+                }
 
-                save.AddCurrency(CurrencyType.EnergyEssence, BonusEnergyEssencePerPull);
-                bundle.AddCurrency(CurrencyType.EnergyEssence, BonusEnergyEssencePerPull);
+                MetaServices.Missions?.ReportProgress(MissionType.OpenChests, count);
             }
+            finally
+            {
+                survivors.EndBatch();
+            }
+
+            return true;
         }
 
         private void RollSingleEquipmentPull(

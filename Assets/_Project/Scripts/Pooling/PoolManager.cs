@@ -51,12 +51,19 @@ namespace SurvivorIO.Pooling
         [SerializeField] private GameObject enemyProjectilePrefab;
         [SerializeField] private GameObject enemyHazardZonePrefab;
 
+        private const int MaxActiveGemsBeforeMerge = 250;
+        private const float SupplyCrateFallbackEnemyThresholdSqr = 36f; // 6u
+
         private readonly Dictionary<EntityId, ObjectPool<GameObject>> pools = new Dictionary<EntityId, ObjectPool<GameObject>>(32);
         private readonly Dictionary<EntityId, PoolInstanceRecord> instanceRecords = new Dictionary<EntityId, PoolInstanceRecord>(1024);
 
         private readonly List<EnemyController> activeEnemies = new List<EnemyController>(512);
         private readonly List<XPGem> activeGems = new List<XPGem>(512);
         private readonly List<SupplyCrate> activeSupplyCrates = new List<SupplyCrate>(16);
+        private readonly List<PickupItem> activePickups = new List<PickupItem>(32);
+        private readonly List<EnemyProjectile> activeEnemyProjectiles = new List<EnemyProjectile>(128);
+        private readonly List<EnemyHazardZone> activeEnemyHazardZones = new List<EnemyHazardZone>(32);
+        private readonly List<XPGem> gemMergeScratch = new List<XPGem>(24);
         private readonly int[] randomIndexScratch = new int[512];
         private readonly List<GameObject> prewarmScratch = new List<GameObject>(512);
 
@@ -64,14 +71,26 @@ namespace SurvivorIO.Pooling
         private int killCount;
         private int runBonusGold;
         private bool hasPrewarmed;
+        private bool suppressDamageNumbers;
+        private int enemyRelocateCursor;
 
         public Camera GameplayCamera => gameplayCamera;
         public IPlayerContext Player => GameServices.Player;
         public int ActiveEnemyCount => activeEnemies.Count;
         public int ActiveGemCount => activeGems.Count;
         public int ActiveSupplyCrateCount => activeSupplyCrates.Count;
+        public int ActivePickupCount => activePickups.Count;
+        public int ActiveEnemyProjectileCount => activeEnemyProjectiles.Count;
+        public int ActiveEnemyHazardZoneCount => activeEnemyHazardZones.Count;
+        public IReadOnlyList<EnemyController> ActiveEnemies => activeEnemies;
+        public IReadOnlyList<PickupItem> ActivePickups => activePickups;
+        public IReadOnlyList<SupplyCrate> ActiveSupplyCrates => activeSupplyCrates;
         public int KillCount => killCount;
         public int RunBonusGold => runBonusGold;
+
+        public EnemyController GetActiveEnemy(int index) => (index >= 0 && index < activeEnemies.Count) ? activeEnemies[index] : null;
+        public PickupItem GetActivePickup(int index) => (index >= 0 && index < activePickups.Count) ? activePickups[index] : null;
+        public SupplyCrate GetActiveSupplyCrate(int index) => (index >= 0 && index < activeSupplyCrates.Count) ? activeSupplyCrates[index] : null;
 
         public void AddRunBonusGold(int amount)
         {
@@ -118,6 +137,10 @@ namespace SurvivorIO.Pooling
             activeEnemies.Clear();
             activeGems.Clear();
             activeSupplyCrates.Clear();
+            activePickups.Clear();
+            activeEnemyProjectiles.Clear();
+            activeEnemyHazardZones.Clear();
+            gemMergeScratch.Clear();
             instanceRecords.Clear();
             pools.Clear();
         }
@@ -423,9 +446,121 @@ namespace SurvivorIO.Pooling
             crate.ActiveListIndex = -1;
         }
 
+        public void RegisterPickup(PickupItem pickup)
+        {
+            if (pickup == null || pickup.ActiveListIndex >= 0)
+            {
+                return;
+            }
+
+            pickup.ActiveListIndex = activePickups.Count;
+            activePickups.Add(pickup);
+        }
+
+        public void UnregisterPickup(PickupItem pickup)
+        {
+            if (pickup == null)
+            {
+                return;
+            }
+
+            int idx = pickup.ActiveListIndex;
+            int count = activePickups.Count;
+            if (idx < 0 || idx >= count || activePickups[idx] != pickup)
+            {
+                return;
+            }
+
+            int lastIdx = count - 1;
+            if (idx != lastIdx)
+            {
+                PickupItem last = activePickups[lastIdx];
+                activePickups[idx] = last;
+                last.ActiveListIndex = idx;
+            }
+
+            activePickups.RemoveAt(lastIdx);
+            pickup.ActiveListIndex = -1;
+        }
+
+        public void RegisterEnemyProjectile(EnemyProjectile proj)
+        {
+            if (proj == null || proj.ActiveListIndex >= 0)
+            {
+                return;
+            }
+
+            proj.ActiveListIndex = activeEnemyProjectiles.Count;
+            activeEnemyProjectiles.Add(proj);
+        }
+
+        public void UnregisterEnemyProjectile(EnemyProjectile proj)
+        {
+            if (proj == null)
+            {
+                return;
+            }
+
+            int idx = proj.ActiveListIndex;
+            int count = activeEnemyProjectiles.Count;
+            if (idx < 0 || idx >= count || activeEnemyProjectiles[idx] != proj)
+            {
+                return;
+            }
+
+            int lastIdx = count - 1;
+            if (idx != lastIdx)
+            {
+                EnemyProjectile last = activeEnemyProjectiles[lastIdx];
+                activeEnemyProjectiles[idx] = last;
+                last.ActiveListIndex = idx;
+            }
+
+            activeEnemyProjectiles.RemoveAt(lastIdx);
+            proj.ActiveListIndex = -1;
+        }
+
+        public void RegisterEnemyHazardZone(EnemyHazardZone zone)
+        {
+            if (zone == null || zone.ActiveListIndex >= 0)
+            {
+                return;
+            }
+
+            zone.ActiveListIndex = activeEnemyHazardZones.Count;
+            activeEnemyHazardZones.Add(zone);
+        }
+
+        public void UnregisterEnemyHazardZone(EnemyHazardZone zone)
+        {
+            if (zone == null)
+            {
+                return;
+            }
+
+            int idx = zone.ActiveListIndex;
+            int count = activeEnemyHazardZones.Count;
+            if (idx < 0 || idx >= count || activeEnemyHazardZones[idx] != zone)
+            {
+                return;
+            }
+
+            int lastIdx = count - 1;
+            if (idx != lastIdx)
+            {
+                EnemyHazardZone last = activeEnemyHazardZones[lastIdx];
+                activeEnemyHazardZones[idx] = last;
+                last.ActiveListIndex = idx;
+            }
+
+            activeEnemyHazardZones.RemoveAt(lastIdx);
+            zone.ActiveListIndex = -1;
+        }
+
         public IDamageable FindNearestEnemy(Vector2 origin, float maxRange)
         {
-            float bestSqrDist = maxRange > 0f ? maxRange * maxRange : float.MaxValue;
+            float rangeLimitSqr = maxRange > 0f ? maxRange * maxRange : float.MaxValue;
+            float bestSqrDist = rangeLimitSqr;
             EnemyController nearest = null;
             int count = activeEnemies.Count;
 
@@ -443,6 +578,40 @@ namespace SurvivorIO.Pooling
                 {
                     bestSqrDist = sqrDist;
                     nearest = enemy;
+                }
+            }
+
+            if (nearest != null && bestSqrDist <= SupplyCrateFallbackEnemyThresholdSqr)
+            {
+                return nearest;
+            }
+
+            // Low-priority fallback to SupplyCrates when no enemy is within 6u
+            int crateCount = activeSupplyCrates.Count;
+            if (crateCount > 0)
+            {
+                float bestCrateSqrDist = rangeLimitSqr;
+                SupplyCrate nearestCrate = null;
+                for (int i = 0; i < crateCount; i++)
+                {
+                    SupplyCrate crate = activeSupplyCrates[i];
+                    if (crate == null || !crate.IsAlive)
+                    {
+                        continue;
+                    }
+
+                    Vector2 delta = crate.WorldPosition - origin;
+                    float sqrDist = delta.sqrMagnitude;
+                    if (sqrDist < bestCrateSqrDist)
+                    {
+                        bestCrateSqrDist = sqrDist;
+                        nearestCrate = crate;
+                    }
+                }
+
+                if (nearestCrate != null)
+                {
+                    return nearestCrate;
                 }
             }
 
@@ -567,6 +736,11 @@ namespace SurvivorIO.Pooling
 
         public void SpawnDamageNumber(Vector2 worldPos, int amount, bool isCrit = false, bool isHeal = false)
         {
+            if (suppressDamageNumbers)
+            {
+                return;
+            }
+
             GameServices.DamageNumbers?.SpawnDamageNumber(worldPos, amount, isCrit, isHeal);
         }
 
@@ -592,30 +766,178 @@ namespace SurvivorIO.Pooling
                     gem.BeginMagnetPull(target);
                 }
             }
+
+            // Also scoop up all GoldPouches on screen-wide magnet
+            for (int i = activePickups.Count - 1; i >= 0; i--)
+            {
+                if (i >= activePickups.Count)
+                {
+                    continue;
+                }
+
+                PickupItem pickup = activePickups[i];
+                if (pickup != null && pickup.Kind == PickupKind.GoldPouch)
+                {
+                    pickup.BeginMagnetPull(target);
+                }
+            }
         }
 
         public void TriggerScreenClearBomb(float damage)
         {
             GameEvents.RaiseScreenFlashRequested(Color.white, 0.25f);
             GameEvents.RaiseCameraShakeRequested(0.45f, 0.3f);
+            GameEvents.RaiseHitstopRequested(0.045f);
 
-            for (int i = activeEnemies.Count - 1; i >= 0; i--)
+            // Clear all active enemy projectiles and ground hazard zones
+            for (int i = activeEnemyProjectiles.Count - 1; i >= 0; i--)
             {
-                if (i >= activeEnemies.Count)
+                if (i < activeEnemyProjectiles.Count && activeEnemyProjectiles[i] != null)
+                {
+                    ReleasePooled(activeEnemyProjectiles[i].gameObject);
+                }
+            }
+
+            for (int i = activeEnemyHazardZones.Count - 1; i >= 0; i--)
+            {
+                if (i < activeEnemyHazardZones.Count && activeEnemyHazardZones[i] != null)
+                {
+                    ReleasePooled(activeEnemyHazardZones[i].gameObject);
+                }
+            }
+
+            suppressDamageNumbers = true;
+            DamageAttribution.BeginSource("Bomb");
+            try
+            {
+                for (int i = activeEnemies.Count - 1; i >= 0; i--)
+                {
+                    if (i >= activeEnemies.Count)
+                    {
+                        continue;
+                    }
+
+                    EnemyController enemy = activeEnemies[i];
+                    if (enemy != null && enemy.IsAlive && !enemy.IsBoss)
+                    {
+                        enemy.TakeDamage(damage, Vector2.zero, false);
+                    }
+                }
+            }
+            finally
+            {
+                DamageAttribution.EndSource();
+                suppressDamageNumbers = false;
+            }
+        }
+
+        public void ClearEnemyAttacksNear(Vector2 center, float radius)
+        {
+            float radiusSqr = radius * radius;
+            for (int i = activeEnemyProjectiles.Count - 1; i >= 0; i--)
+            {
+                if (i < activeEnemyProjectiles.Count && activeEnemyProjectiles[i] != null)
+                {
+                    Vector2 delta = activeEnemyProjectiles[i].WorldPosition - center;
+                    if (delta.sqrMagnitude <= radiusSqr)
+                    {
+                        ReleasePooled(activeEnemyProjectiles[i].gameObject);
+                    }
+                }
+            }
+
+            for (int i = activeEnemyHazardZones.Count - 1; i >= 0; i--)
+            {
+                if (i < activeEnemyHazardZones.Count && activeEnemyHazardZones[i] != null)
+                {
+                    Vector2 delta = activeEnemyHazardZones[i].WorldPosition - center;
+                    if (delta.sqrMagnitude <= radiusSqr)
+                    {
+                        ReleasePooled(activeEnemyHazardZones[i].gameObject);
+                    }
+                }
+            }
+        }
+
+        public void RecycleDistantSupplyCrates(Vector2 center, float maxDist)
+        {
+            float maxDistSqr = maxDist * maxDist;
+            for (int i = activeSupplyCrates.Count - 1; i >= 0; i--)
+            {
+                if (i >= activeSupplyCrates.Count)
                 {
                     continue;
                 }
 
-                EnemyController enemy = activeEnemies[i];
-                if (enemy != null && enemy.IsAlive && !enemy.IsBoss)
+                SupplyCrate crate = activeSupplyCrates[i];
+                if (crate == null || !crate.IsAlive)
                 {
-                    enemy.TakeDamage(damage, Vector2.zero, false);
+                    continue;
+                }
+
+                Vector2 delta = crate.WorldPosition - center;
+                if (delta.sqrMagnitude > maxDistSqr)
+                {
+                    ReleasePooled(crate.gameObject);
+                }
+            }
+        }
+
+        public void RelocateDistantEnemies(
+            Vector2 center,
+            Vector2 moveBiasDir,
+            float maxDist,
+            float halfW,
+            float halfH,
+            float padding,
+            int maxChecksPerCall = 24)
+        {
+            int total = activeEnemies.Count;
+            if (total == 0)
+            {
+                return;
+            }
+
+            float maxDistSqr = maxDist * maxDist;
+            int checks = Mathf.Min(total, Mathf.Max(1, maxChecksPerCall));
+            Vector2 forwardDir = moveBiasDir.sqrMagnitude > 0.01f ? moveBiasDir.normalized : Vector2.up;
+            float baseAngle = Mathf.Atan2(forwardDir.y, forwardDir.x);
+            float ringRadius = Mathf.Sqrt(halfW * halfW + halfH * halfH) + Mathf.Max(1.5f, padding);
+
+            for (int n = 0; n < checks; n++)
+            {
+                if (enemyRelocateCursor >= activeEnemies.Count)
+                {
+                    enemyRelocateCursor = 0;
+                }
+
+                EnemyController enemy = activeEnemies[enemyRelocateCursor++];
+                if (enemy == null || !enemy.IsAlive || enemy.IsBoss)
+                {
+                    continue;
+                }
+
+                Vector2 delta = enemy.WorldPosition - center;
+                if (delta.sqrMagnitude > maxDistSqr)
+                {
+                    // Place enemy onto spawn ring ahead of player movement (+/- 65 deg arc)
+                    float angle = baseAngle + UnityEngine.Random.Range(-1.13f, 1.13f);
+                    float radiusJitter = ringRadius + UnityEngine.Random.Range(0.4f, 1.8f);
+                    Vector2 newPos = new Vector2(
+                        center.x + Mathf.Cos(angle) * radiusJitter,
+                        center.y + Mathf.Sin(angle) * radiusJitter);
+                    enemy.RelocateTo(newPos);
                 }
             }
         }
 
         public void SpawnXPGem(Vector2 worldPos, XPGemTier tier, int xpValue)
         {
+            if (activeGems.Count >= MaxActiveGemsBeforeMerge)
+            {
+                TryMergeOffscreenSmallGems();
+            }
+
             GameObject prefab = GetGemPrefab(tier);
             if (prefab == null)
             {
@@ -626,6 +948,91 @@ namespace SurvivorIO.Pooling
             if (go != null && go.TryGetComponent(out XPGem gem))
             {
                 gem.Configure(xpValue, tier, this);
+            }
+        }
+
+        private void TryMergeOffscreenSmallGems()
+        {
+            IPlayerContext player = GameServices.Player;
+            Vector2 center = player != null ? player.Position : Vector2.zero;
+            float offscreenRadius = 11.5f;
+            if (gameplayCamera != null && gameplayCamera.orthographic)
+            {
+                float halfH = gameplayCamera.orthographicSize;
+                float halfW = halfH * gameplayCamera.aspect;
+                offscreenRadius = Mathf.Sqrt(halfW * halfW + halfH * halfH) * 1.1f;
+            }
+
+            float offscreenSqr = offscreenRadius * offscreenRadius;
+            gemMergeScratch.Clear();
+
+            const int MaxMergeBatch = 16;
+            for (int i = 0; i < activeGems.Count && gemMergeScratch.Count < MaxMergeBatch; i++)
+            {
+                XPGem gem = activeGems[i];
+                if (gem == null || gem.IsMagnetized || gem.Tier != XPGemTier.Small)
+                {
+                    continue;
+                }
+
+                Vector2 delta = gem.WorldPosition - center;
+                if (delta.sqrMagnitude >= offscreenSqr)
+                {
+                    gemMergeScratch.Add(gem);
+                }
+            }
+
+            // Fallback if player stayed stationary and >= 250 gems piled up inside screen
+            if (gemMergeScratch.Count < 6)
+            {
+                gemMergeScratch.Clear();
+                for (int i = 0; i < activeGems.Count && gemMergeScratch.Count < 12; i++)
+                {
+                    XPGem gem = activeGems[i];
+                    if (gem == null || gem.IsMagnetized || gem.Tier != XPGemTier.Small)
+                    {
+                        continue;
+                    }
+
+                    Vector2 delta = gem.WorldPosition - center;
+                    if (delta.sqrMagnitude >= 16f) // keep close gems (<4u) visually crisp
+                    {
+                        gemMergeScratch.Add(gem);
+                    }
+                }
+            }
+
+            if (gemMergeScratch.Count < 4)
+            {
+                gemMergeScratch.Clear();
+                return;
+            }
+
+            int totalXp = 0;
+            Vector2 sumPos = Vector2.zero;
+            int mergeCount = gemMergeScratch.Count;
+            for (int i = 0; i < mergeCount; i++)
+            {
+                XPGem g = gemMergeScratch[i];
+                totalXp += g.XpValue;
+                sumPos += g.WorldPosition;
+            }
+
+            Vector2 centroid = sumPos / mergeCount;
+            for (int i = 0; i < mergeCount; i++)
+            {
+                ReleasePooled(gemMergeScratch[i].gameObject);
+            }
+            gemMergeScratch.Clear();
+
+            GameObject largePrefab = GetGemPrefab(XPGemTier.Large);
+            if (largePrefab != null && totalXp > 0)
+            {
+                GameObject mergedGo = SpawnPooled(largePrefab, new Vector3(centroid.x, centroid.y, 0f), Quaternion.identity);
+                if (mergedGo != null && mergedGo.TryGetComponent(out XPGem mergedGem))
+                {
+                    mergedGem.Configure(totalXp, XPGemTier.Large, this);
+                }
             }
         }
 

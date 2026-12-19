@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using SurvivorIO.Meta.Core;
 using UnityEngine;
 
@@ -14,9 +13,6 @@ namespace SurvivorIO.Meta.Services
     /// </summary>
     public class MockAdService : MonoBehaviour, IAdService
     {
-        private static readonly FieldInfo SimulatedAdEventField =
-            typeof(MetaEvents).GetField("OnSimulatedAdRequested", BindingFlags.Static | BindingFlags.NonPublic);
-
         [Header("Simulated Ad Settings")]
         [SerializeField] private float simulatedAdDurationSeconds = 2.0f;
         [SerializeField] private int cooldownSeconds = 3;
@@ -136,7 +132,7 @@ namespace SurvivorIO.Meta.Services
                 onFailed?.Invoke(string.IsNullOrEmpty(reason) ? "Ad was not completed." : reason);
             };
 
-            if (HasSimulatedAdListener())
+            if (MetaEvents.HasSimulatedAdListeners)
             {
                 MetaEvents.RaiseSimulatedAdRequested(
                     safePlacement,
@@ -146,20 +142,11 @@ namespace SurvivorIO.Meta.Services
             }
             else
             {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 Debug.Log($"[MockAd] No UI overlay listener attached for '{safePlacement}'; granting reward immediately.");
+#endif
                 wrappedOnRewarded();
             }
-        }
-
-        private static bool HasSimulatedAdListener()
-        {
-            if (SimulatedAdEventField == null)
-            {
-                return false;
-            }
-
-            Delegate handler = SimulatedAdEventField.GetValue(null) as Delegate;
-            return handler != null && handler.GetInvocationList().Length > 0;
         }
 
         private static long GetCurrentUtcSeconds()

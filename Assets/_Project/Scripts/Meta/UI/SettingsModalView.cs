@@ -25,6 +25,9 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Toggle hapticsToggle;
         [SerializeField] private Toggle joystickToggle;
         [SerializeField] private Toggle reducedVfxToggle;
+        [SerializeField] private TMP_Text hapticsStateText;
+        [SerializeField] private TMP_Text joystickStateText;
+        [SerializeField] private TMP_Text reducedVfxStateText;
 
         [Header("Player ID & Gift Code")]
         [SerializeField] private TMP_Text playerIdText;
@@ -127,6 +130,17 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
+        public void SetupToggleStateLabels(TMP_Text hapticsLabel, TMP_Text joystickLabel, TMP_Text reducedVfxLabel)
+        {
+            hapticsStateText = hapticsLabel;
+            joystickStateText = joystickLabel;
+            reducedVfxStateText = reducedVfxLabel;
+            if (Application.isPlaying)
+            {
+                RefreshToggleVisuals();
+            }
+        }
+
         public void OpenModal()
         {
             CancelResetConfirmation();
@@ -149,6 +163,7 @@ namespace SurvivorIO.Meta.UI
 
         public void CloseModal()
         {
+            MetaUIHelper.PlayUiClick();
             CancelResetConfirmation();
             if (modalRoot != null)
             {
@@ -205,6 +220,8 @@ namespace SurvivorIO.Meta.UI
             }
             _suppressCallbacks = false;
 
+            RefreshToggleVisuals();
+
             if (playerIdText != null)
             {
                 string id = MetaServices.Save != null && MetaServices.Save.Data?.profile != null
@@ -221,12 +238,9 @@ namespace SurvivorIO.Meta.UI
 
         public void CopyPlayerId()
         {
-            ISettingsAndCodesService settingsService = MetaServices.Settings;
-            string copied = settingsService != null ? settingsService.CopyPlayerIdToClipboard() : string.Empty;
-            if (!string.IsNullOrEmpty(copied))
-            {
-                MetaEvents.RaiseToastRequested("Copied Player ID: " + copied);
-            }
+            MetaUIHelper.PlayUiClick();
+            // P1-18: SettingsAndCodesService.CopyPlayerIdToClipboard already raises toast
+            MetaServices.Settings?.CopyPlayerIdToClipboard();
         }
 
         public void RedeemGiftCode()
@@ -243,29 +257,30 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
-            bool ok = settingsService.TryRedeemGiftCode(rawCode, out RewardBundle rewards, out string message);
+            // P1-18: SettingsAndCodesService.TryRedeemGiftCode already raises feedback toast & RewardPopup
+            bool ok = settingsService.TryRedeemGiftCode(rawCode, out _, out string message);
             if (giftCodeFeedbackText != null)
             {
                 giftCodeFeedbackText.text = message;
             }
 
-            MetaEvents.RaiseToastRequested(message);
             if (ok)
             {
+                MetaUIHelper.PlayClaimSfx();
                 if (giftCodeInput != null)
                 {
                     giftCodeInput.text = string.Empty;
                 }
-
-                if (rewards != null && !rewards.IsEmpty)
-                {
-                    MetaEvents.RaiseRewardPopupRequested(rewards);
-                }
+            }
+            else
+            {
+                MetaUIHelper.PlayUiClick();
             }
         }
 
         public void OnResetSaveClicked()
         {
+            MetaUIHelper.PlayUiClick();
             if (!_awaitingResetConfirm)
             {
                 _awaitingResetConfirm = true;
@@ -329,25 +344,104 @@ namespace SurvivorIO.Meta.UI
 
         private void OnHapticsChanged(bool enabled)
         {
+            RefreshToggleVisual(hapticsToggle, ref hapticsStateText, enabled);
             if (!_suppressCallbacks)
             {
+                MetaUIHelper.PlayUiClick();
                 MetaServices.Settings?.SetHapticsEnabled(enabled);
             }
         }
 
         private void OnJoystickChanged(bool enabled)
         {
+            RefreshToggleVisual(joystickToggle, ref joystickStateText, enabled);
             if (!_suppressCallbacks)
             {
+                MetaUIHelper.PlayUiClick();
                 MetaServices.Settings?.SetShowVirtualJoystick(enabled);
             }
         }
 
         private void OnReducedVfxChanged(bool enabled)
         {
+            RefreshToggleVisual(reducedVfxToggle, ref reducedVfxStateText, enabled);
             if (!_suppressCallbacks)
             {
+                MetaUIHelper.PlayUiClick();
                 MetaServices.Settings?.SetReducedVfx(enabled);
+            }
+        }
+
+        private void RefreshToggleVisuals()
+        {
+            if (hapticsToggle != null)
+            {
+                RefreshToggleVisual(hapticsToggle, ref hapticsStateText, hapticsToggle.isOn);
+            }
+
+            if (joystickToggle != null)
+            {
+                RefreshToggleVisual(joystickToggle, ref joystickStateText, joystickToggle.isOn);
+            }
+
+            if (reducedVfxToggle != null)
+            {
+                RefreshToggleVisual(reducedVfxToggle, ref reducedVfxStateText, reducedVfxToggle.isOn);
+            }
+        }
+
+        private static void RefreshToggleVisual(Toggle toggle, ref TMP_Text stateLabel, bool isOn)
+        {
+            if (toggle == null)
+            {
+                return;
+            }
+
+            // P2-3: Make ON vs OFF state unmistakably clear with pill color + explicit ON/OFF badge
+            if (toggle.targetGraphic != null)
+            {
+                RectTransform boxRt = toggle.targetGraphic.rectTransform;
+                if (boxRt != null && boxRt.sizeDelta.x < 96f)
+                {
+                    boxRt.sizeDelta = new Vector2(104f, Mathf.Max(46f, boxRt.sizeDelta.y));
+                }
+                toggle.targetGraphic.color = isOn ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled;
+            }
+
+            if (toggle.graphic != null)
+            {
+                toggle.graphic.color = isOn ? new Color(0.16f, 0.68f, 0.32f, 1f) : new Color(0f, 0f, 0f, 0f);
+            }
+
+            if (stateLabel == null && toggle.targetGraphic != null)
+            {
+                Transform existing = toggle.targetGraphic.transform.Find("ToggleStateLabel");
+                if (existing != null)
+                {
+                    stateLabel = existing.GetComponent<TMP_Text>();
+                }
+                else
+                {
+                    GameObject go = new GameObject("ToggleStateLabel", typeof(RectTransform), typeof(TextMeshProUGUI));
+                    go.transform.SetParent(toggle.targetGraphic.transform, false);
+                    RectTransform rt = go.GetComponent<RectTransform>();
+                    rt.anchorMin = Vector2.zero;
+                    rt.anchorMax = Vector2.one;
+                    rt.offsetMin = Vector2.zero;
+                    rt.offsetMax = Vector2.zero;
+                    TextMeshProUGUI tmp = go.GetComponent<TextMeshProUGUI>();
+                    tmp.fontSize = 22f;
+                    tmp.fontStyle = FontStyles.Bold;
+                    tmp.alignment = TextAlignmentOptions.Center;
+                    tmp.raycastTarget = false;
+                    stateLabel = tmp;
+                }
+            }
+
+            if (stateLabel != null)
+            {
+                stateLabel.text = isOn ? "ON" : "OFF";
+                stateLabel.color = isOn ? Color.white : new Color(0.72f, 0.78f, 0.88f, 1f);
             }
         }
 

@@ -5,7 +5,7 @@ namespace SurvivorIO.Weapons
 {
     public sealed class SoccerBallProjectile : MonoBehaviour, IPoolable
     {
-        private const int HitHistoryCapacity = 12;
+        private const int HitHistoryCapacity = 64;
         private const int MaxActiveSplitBalls = 10;
         private const float BouncePulseDuration = 0.14f;
         private const float EvoTrailSparkInterval = 0.14f;
@@ -20,7 +20,7 @@ namespace SurvivorIO.Weapons
         [SerializeField] private float viewportPadding = 0.45f;
         [SerializeField] private float spinSpeedFactor = 70f;
 
-        private readonly Collider2D[] hitBuffer = new Collider2D[8];
+        private readonly Collider2D[] hitBuffer = new Collider2D[16];
         private readonly int[] recentIds = new int[HitHistoryCapacity];
         private readonly float[] recentTimestamps = new float[HitHistoryCapacity];
         private int ringCursor;
@@ -353,7 +353,10 @@ namespace SurvivorIO.Weapons
                 RecordHit(entityId, now);
 
                 Vector2 velDir = velocity.sqrMagnitude > 0.0001f ? velocity.normalized : Vector2.right;
-                target.TakeDamage(damage, velDir * knockbackForce, false);
+                using (DamageAttribution.Push("Soccer Ball"))
+                {
+                    target.TakeDamage(damage, velDir * knockbackForce, false);
+                }
 
                 // Reflect cleanly off hit enemy
                 Vector2 normal = center - target.WorldPosition;

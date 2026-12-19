@@ -10,6 +10,8 @@ namespace SurvivorIO.Enemies
     /// </summary>
     public sealed class EnemyProjectile : MonoBehaviour, IPoolable
     {
+        private const float PlayerBulletHurtboxRadius = 0.26f;
+
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private float hitRadius = 0.34f;
         [SerializeField] private float knockbackForce = 3.2f;
@@ -20,9 +22,12 @@ namespace SurvivorIO.Enemies
         private float damage;
         private float lifetime;
         private float spinSpeedDeg;
+        private float effectiveHitRadius = 0.24f;
         private bool isActive;
 
         public int PoolKey { get; set; }
+        internal int ActiveListIndex { get; set; } = -1;
+        public Vector2 WorldPosition => cachedTransform != null ? (Vector2)cachedTransform.position : (Vector2)transform.position;
 
         private void Awake()
         {
@@ -57,7 +62,9 @@ namespace SurvivorIO.Enemies
             spinSpeedDeg = spin ? 360f : 0f;
             isActive = true;
 
-            cachedTransform.localScale = new Vector3(scale, scale, 1f);
+            float clampedScale = Mathf.Max(0.25f, scale);
+            effectiveHitRadius = Mathf.Max(0.08f, hitRadius * clampedScale);
+            cachedTransform.localScale = new Vector3(clampedScale, clampedScale, 1f);
             float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
             cachedTransform.rotation = Quaternion.Euler(0f, 0f, angle);
 
@@ -68,6 +75,11 @@ namespace SurvivorIO.Enemies
                     spriteRenderer.sprite = sprite;
                 }
                 spriteRenderer.color = tint;
+            }
+
+            if (poolManager != null)
+            {
+                poolManager.RegisterEnemyProjectile(this);
             }
         }
 
@@ -80,6 +92,10 @@ namespace SurvivorIO.Enemies
         {
             isActive = false;
             velocity = Vector2.zero;
+            if (poolManager != null)
+            {
+                poolManager.UnregisterEnemyProjectile(this);
+            }
         }
 
         private void Update()
@@ -111,7 +127,7 @@ namespace SurvivorIO.Enemies
             if (player != null && player.IsAlive)
             {
                 Vector2 delta = player.Position - new Vector2(pos.x, pos.y);
-                float combinedRadius = hitRadius + 0.38f;
+                float combinedRadius = effectiveHitRadius + PlayerBulletHurtboxRadius;
                 if (delta.sqrMagnitude <= combinedRadius * combinedRadius)
                 {
                     if (player is IDamageable damageable)

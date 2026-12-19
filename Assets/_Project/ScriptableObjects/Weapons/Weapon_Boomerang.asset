@@ -81,7 +81,7 @@ MonoBehaviour:
     upgradeSummary: 4 razor boomerangs carve the arena.
   evoStats:
     damage: 78
-    cooldown: 1.6
+    cooldown: 1.25
     areaScale: 1.42
     duration: 4.4
     projectileSpeed: 16

@@ -70,3 +70,42 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 21402730b9b8636458248df226450a5f, type: 2}
   - {fileID: 11400000, guid: b9efc8dfb1935bf448bbe87860b41fdc, type: 2}
   - {fileID: 11400000, guid: c302515ed0a90e941bcc1f8afdd6d587, type: 2}
+  iconGold: {fileID: 21300000, guid: bedd51acda8e4014a851b038d277685f, type: 3}
+  iconGem: {fileID: 21300000, guid: 6b37b4ac4ef98ee4094c57af62fcd934, type: 3}
+  iconEnergy: {fileID: 21300000, guid: 1c06ae361431d7040bf475034cc815c2, type: 3}
+  iconKeyArmy: {fileID: 21300000, guid: 05c487871b9876f42a95ea2ebf871440, type: 3}
+  iconKeyEdf: {fileID: 21300000, guid: 6690d73b4a08c65408a00ec149b21326, type: 3}
+  iconKeySGrade: {fileID: 21300000, guid: fea68f18bc5b49c40921d3db4737231e, type: 3}
+  iconDesign: {fileID: 21300000, guid: 9b85d98c900f7834eb5b1722b7b233c0, type: 3}
+  iconKeyPet: {fileID: 21300000, guid: 6b0159e120118444e9ad94e435b76322, type: 3}
+  iconKeyTech: {fileID: 21300000, guid: 21ca661725b05db4e890a2435843cdd1, type: 3}
+  iconTicketSurvivor: {fileID: 21300000, guid: 06d026ba37417d9439bfeaab464fe8e7, type: 3}
+  iconPetCookie: {fileID: 21300000, guid: 2e8a737ff132fb14389bcfb14002c80c, type: 3}
+  iconEnergyEssence: {fileID: 21300000, guid: 67b61e919294e9f4ab09537b2f5105e1, type: 3}
+  slotWeapon: {fileID: 21300000, guid: cab805dd86c339442951e271f27d5e8c, type: 3}
+  slotNecklace: {fileID: 21300000, guid: 7a2f88637f6413d489908f81a1c09a7f, type: 3}
+  slotGloves: {fileID: 21300000, guid: 5ec68e3ee428c60439aa8bd4d3a1861d, type: 3}
+  slotSuit: {fileID: 21300000, guid: 1707c71f984033a4f805d6f1d8b2384c, type: 3}
+  slotBelt: {fileID: 21300000, guid: 10269cf0c55e2894c8ae4d6394fc719c, type: 3}
+  slotBoots: {fileID: 21300000, guid: d28969a57df03b34083dd39067cecf27, type: 3}
+  frameCommon: {fileID: 21300000, guid: 8051e62da2ac4e14992d950efdb510b5, type: 3}
+  frameGood: {fileID: 21300000, guid: e84a5d5b6b0f2b145a6bbba7ab2149af, type: 3}
+  frameBetter: {fileID: 21300000, guid: 42052766fce69d1418bb0a718eb22bcc, type: 3}
+  frameExcellent: {fileID: 21300000, guid: 7c8adfe7799e43445bea3c176b64cba7, type: 3}
+  frameEpic: {fileID: 21300000, guid: a5b32b6422a434241bfb8075d2bc3434, type: 3}
+  frameLegend: {fileID: 21300000, guid: 79e03bc230ccb144c8be55993d38f1d6, type: 3}
+  iconMail: {fileID: 21300000, guid: 1f59de20f8ac4c74eb3caea0023ec662, type: 3}
+  iconMission: {fileID: 21300000, guid: 82c2f6148739c7e4395173214b55bc04, type: 3}
+  iconCalendar: {fileID: 21300000, guid: fa02524f3b6a878408f78b9df676ed8b, type: 3}
+  iconPatrol: {fileID: 21300000, guid: c53524e544659ab41b929b85b4a01cf3, type: 3}
+  iconAdPlay: {fileID: 21300000, guid: c6124adb40ddbdf41832195b86d7612a, type: 3}
+  iconLock: {fileID: 21300000, guid: d2dab015399abe448aac118480b47c37, type: 3}
+  iconSBadge: {fileID: 21300000, guid: 08700cb6c66e6664a9ec13c484f1886e, type: 3}
+  iconRecycle: {fileID: 21300000, guid: 5c03dea5b02473245ab93966f0b6450e, type: 3}
+  iconUnlimited: {fileID: 21300000, guid: 732d06f78067a794287a9036461246e2, type: 3}
+  chestArmy: {fileID: 21300000, guid: 6e2be212642102a4da67f1abf25547b5, type: 3}
+  chestEdf: {fileID: 21300000, guid: 430e1c83c9f385641bc6a486b4ba2ff5, type: 3}
+  chestSGrade: {fileID: 21300000, guid: 7ae9582b6a3113a4e876298b0d8fafc4, type: 3}
+  chestPet: {fileID: 21300000, guid: dcc3e3874edf0664eac46498ce295876, type: 3}
+  chestTech: {fileID: 21300000, guid: 9b1dd450e54378b49bf538a0f5787358, type: 3}
+  chestSurvivor: {fileID: 21300000, guid: fbfc48ed3fb2d774abed1b8ec32f2f67, type: 3}

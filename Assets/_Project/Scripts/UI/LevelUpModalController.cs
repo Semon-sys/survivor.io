@@ -3,35 +3,54 @@ using System.Collections.Generic;
 using SurvivorIO.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace SurvivorIO.UI
 {
     /// <summary>
-    /// Controls the Level-Up Upgrade Draft modal with multi-level queueing support.
+    /// Controls the Level-Up Upgrade Draft modal with multi-level queueing support,
+    /// maxed-build Heal/Gold fallback options, and once-per-run free draft reroll.
     /// Pauses gameplay via Time.timeScale = 0f while drafting and resumes cleanly after all queued level-ups resolve.
     /// </summary>
     public sealed class LevelUpModalController : MonoBehaviour
     {
         private const int MaxDraftOptions = 3;
+        private const float FallbackHealPercent = 0.30f;
+        private const int FallbackGoldAmount = 100;
 
         [SerializeField] private GameObject modalRoot;
         [SerializeField] private UpgradeCardUI[] cards;
         [SerializeField] private TMP_Text headerText;
 
+        [Header("Reroll Button")]
+        [SerializeField] private Button rerollButton;
+        [SerializeField] private TMP_Text rerollButtonLabel;
+        [SerializeField] private int freeRerollsPerRun = 1;
+
+        [Header("Maxed-Build Fallback Icons (Optional)")]
+        [SerializeField] private Sprite fallbackHealIcon;
+        [SerializeField] private Sprite fallbackGoldIcon;
+
         private readonly List<UpgradeOption> _cachedOptions = new List<UpgradeOption>(MaxDraftOptions);
+        private readonly char[] _rerollLabelBuffer = new char[20];
         private Action<int> _cachedSelectCallback;
 
+        private GamePhase _currentPhase = GamePhase.Playing;
         private int _pendingLevelUps;
         private int _currentOptionCount;
+        private int _rerollsRemaining;
         private bool _isOpen;
+        private bool _isFallbackDraft;
         private bool _isSessionEnded;
 
         public bool IsOpen => _isOpen;
         public int CurrentOptionCount => _currentOptionCount;
+        public int RerollsRemaining => _rerollsRemaining;
 
         private void Awake()
         {
             _cachedSelectCallback = SelectOption;
+            _rerollsRemaining = Mathf.Max(0, freeRerollsPerRun);
         }
 
         private void OnEnable()
@@ -39,6 +58,12 @@ namespace SurvivorIO.UI
             GameEvents.OnPlayerLevelUp += HandlePlayerLevelUp;
             GameEvents.OnPlayerDied += HandleSessionEnded;
             GameEvents.OnVictoryAchieved += HandleSessionEnded;
+            GameEvents.OnGamePhaseChanged += HandleGamePhaseChanged;
+
+            if (rerollButton != null)
+            {
+                rerollButton.onClick.AddListener(HandleRerollClicked);
+            }
         }
 
         private void OnDisable()
@@ -46,6 +71,12 @@ namespace SurvivorIO.UI
             GameEvents.OnPlayerLevelUp -= HandlePlayerLevelUp;
             GameEvents.OnPlayerDied -= HandleSessionEnded;
             GameEvents.OnVictoryAchieved -= HandleSessionEnded;
+            GameEvents.OnGamePhaseChanged -= HandleGamePhaseChanged;
+
+            if (rerollButton != null)
+            {
+                rerollButton.onClick.RemoveListener(HandleRerollClicked);
+            }
         }
 
         private void Start()
@@ -54,6 +85,8 @@ namespace SurvivorIO.UI
             {
                 modalRoot.SetActive(false);
             }
+
+            RefreshRerollButtonVisual();
         }
 
         public void SetupReferences(GameObject root, UpgradeCardUI[] upgradeCards, TMP_Text titleLabel = null)
@@ -61,6 +94,30 @@ namespace SurvivorIO.UI
             modalRoot = root;
             cards = upgradeCards;
             headerText = titleLabel;
+        }
+
+        public void SetupRerollButton(Button btn, TMP_Text label)
+        {
+            if (Application.isPlaying && isActiveAndEnabled && rerollButton != null)
+            {
+                rerollButton.onClick.RemoveListener(HandleRerollClicked);
+            }
+
+            rerollButton = btn;
+            rerollButtonLabel = label;
+
+            if (Application.isPlaying && isActiveAndEnabled && rerollButton != null)
+            {
+                rerollButton.onClick.AddListener(HandleRerollClicked);
+            }
+
+            RefreshRerollButtonVisual();
+        }
+
+        public void SetupFallbackIcons(Sprite healSprite, Sprite goldSprite)
+        {
+            fallbackHealIcon = healSprite;
+            fallbackGoldIcon = goldSprite;
         }
 
         public void SelectOption(int index)
@@ -73,10 +130,17 @@ namespace SurvivorIO.UI
             UpgradeOption chosen = _cachedOptions[index];
             _currentOptionCount = 0;
 
-            IUpgradeProvider provider = GameServices.UpgradeProvider;
-            if (provider != null)
+            if (_isFallbackDraft)
             {
-                provider.ApplyUpgrade(in chosen);
+                ApplyFallbackOption(index);
+            }
+            else
+            {
+                IUpgradeProvider provider = GameServices.UpgradeProvider;
+                if (provider != null)
+                {
+                    provider.ApplyUpgrade(in chosen);
+                }
             }
 
             GameEvents.RaiseUpgradeChosen(chosen);
@@ -95,6 +159,52 @@ namespace SurvivorIO.UI
             {
                 CloseModalAndResume();
             }
+        }
+
+        public void HandleRerollClicked()
+        {
+            if (!_isOpen || _isSessionEnded || _isFallbackDraft || _rerollsRemaining <= 0)
+            {
+                return;
+            }
+
+            IUpgradeProvider provider = GameServices.UpgradeProvider;
+            if (provider == null)
+            {
+                return;
+            }
+
+            int maxToRoll = cards != null && cards.Length > 0
+                ? Mathf.Min(MaxDraftOptions, cards.Length)
+                : MaxDraftOptions;
+
+            string prevFirstTitle = _cachedOptions.Count > 0 ? _cachedOptions[0].title : null;
+            _cachedOptions.Clear();
+            int rolledCount = provider.RollUpgradeOptions(_cachedOptions, maxToRoll);
+
+            // One zero-GC retry if the first card came up identical to give a fresher hand when pool allows.
+            if (rolledCount > 0 && _cachedOptions.Count > 0 && prevFirstTitle != null && _cachedOptions[0].title == prevFirstTitle)
+            {
+                _cachedOptions.Clear();
+                rolledCount = provider.RollUpgradeOptions(_cachedOptions, maxToRoll);
+            }
+
+            if (rolledCount <= 0 || _cachedOptions.Count == 0)
+            {
+                return;
+            }
+
+            _rerollsRemaining--;
+            _currentOptionCount = Mathf.Min(rolledCount, _cachedOptions.Count);
+            GameEvents.RaiseCombatSfxRequested(CombatSfxId.UiClick);
+
+            BindCards();
+            RefreshRerollButtonVisual();
+        }
+
+        private void HandleGamePhaseChanged(GamePhase phase)
+        {
+            _currentPhase = phase;
         }
 
         private void HandlePlayerLevelUp(int newLevel)
@@ -145,6 +255,14 @@ namespace SurvivorIO.UI
 
             _cachedOptions.Clear();
             int rolledCount = provider.RollUpgradeOptions(_cachedOptions, maxToRoll);
+            _isFallbackDraft = false;
+
+            if (rolledCount <= 0 || _cachedOptions.Count == 0)
+            {
+                PopulateMaxedBuildFallbacks(maxToRoll);
+                rolledCount = _cachedOptions.Count;
+                _isFallbackDraft = rolledCount > 0;
+            }
 
             if (rolledCount <= 0 || _cachedOptions.Count == 0)
             {
@@ -158,6 +276,7 @@ namespace SurvivorIO.UI
             _currentOptionCount = Mathf.Min(rolledCount, _cachedOptions.Count);
 
             Time.timeScale = 0f;
+            _currentPhase = GamePhase.LevelUpDraft;
             GameEvents.RaiseGamePhaseChanged(GamePhase.LevelUpDraft);
 
             if (modalRoot != null)
@@ -167,41 +286,147 @@ namespace SurvivorIO.UI
 
             if (headerText != null)
             {
-                headerText.text = "LEVEL UP!";
+                headerText.text = _isFallbackDraft ? "MAX BUILD BONUS!" : "LEVEL UP!";
             }
 
-            if (cards != null)
+            BindCards();
+            RefreshRerollButtonVisual();
+        }
+
+        private void PopulateMaxedBuildFallbacks(int maxToRoll)
+        {
+            _cachedOptions.Clear();
+            if (maxToRoll <= 0)
             {
-                if (_cachedSelectCallback == null)
+                return;
+            }
+
+            _cachedOptions.Add(new UpgradeOption
+            {
+                kind = UpgradeKind.NewPassive,
+                targetLevel = 1,
+                isEvo = false,
+                title = "Heal Meat",
+                description = "Restore +30% Max HP immediately.",
+                icon = fallbackHealIcon
+            });
+
+            if (maxToRoll >= 2)
+            {
+                _cachedOptions.Add(new UpgradeOption
                 {
-                    _cachedSelectCallback = SelectOption;
+                    kind = UpgradeKind.NewPassive,
+                    targetLevel = 1,
+                    isEvo = false,
+                    title = "Gold Bag",
+                    description = "Collect +100 Bonus Gold.",
+                    icon = fallbackGoldIcon
+                });
+            }
+        }
+
+        private static void ApplyFallbackOption(int index)
+        {
+            if (index == 0)
+            {
+                IPlayerContext player = GameServices.Player;
+                if (player != null && player.IsAlive)
+                {
+                    float healAmount = player.MaxHp * FallbackHealPercent;
+                    player.Heal(healAmount);
+                    int healInt = Mathf.Max(1, Mathf.RoundToInt(healAmount));
+                    GameServices.CombatWorld?.SpawnDamageNumber(
+                        new Vector2(player.Position.x, player.Position.y + 0.55f),
+                        healInt,
+                        false,
+                        true);
+                }
+                GameEvents.RaiseCombatSfxRequested(CombatSfxId.PowerupPickup);
+            }
+            else
+            {
+                GameServices.CombatWorld?.AddRunBonusGold(FallbackGoldAmount);
+                IPlayerContext player = GameServices.Player;
+                if (player != null)
+                {
+                    GameServices.CombatWorld?.SpawnDamageNumber(
+                        new Vector2(player.Position.x, player.Position.y + 0.55f),
+                        FallbackGoldAmount,
+                        true,
+                        false);
+                }
+                GameEvents.RaiseCombatSfxRequested(CombatSfxId.PowerupPickup);
+            }
+        }
+
+        private void BindCards()
+        {
+            if (cards == null)
+            {
+                return;
+            }
+
+            if (_cachedSelectCallback == null)
+            {
+                _cachedSelectCallback = SelectOption;
+            }
+
+            for (int i = 0; i < cards.Length; i++)
+            {
+                UpgradeCardUI card = cards[i];
+                if (card == null)
+                {
+                    continue;
                 }
 
-                for (int i = 0; i < cards.Length; i++)
+                if (i < _currentOptionCount)
                 {
-                    UpgradeCardUI card = cards[i];
-                    if (card == null)
-                    {
-                        continue;
-                    }
+                    card.gameObject.SetActive(true);
+                    UpgradeOption option = _cachedOptions[i];
+                    card.Bind(i, in option, _cachedSelectCallback);
+                }
+                else
+                {
+                    card.gameObject.SetActive(false);
+                }
+            }
+        }
 
-                    if (i < _currentOptionCount)
+        private void RefreshRerollButtonVisual()
+        {
+            if (rerollButton == null)
+            {
+                return;
+            }
+
+            bool canReroll = _isOpen && !_isFallbackDraft && _rerollsRemaining > 0;
+            rerollButton.gameObject.SetActive(!_isFallbackDraft);
+            rerollButton.interactable = canReroll;
+
+            if (rerollButtonLabel != null)
+            {
+                if (_rerollsRemaining > 0)
+                {
+                    int pos = FastCharFormatter.WritePrefixInt(_rerollLabelBuffer, "REFRESH (", _rerollsRemaining);
+                    if (pos < _rerollLabelBuffer.Length)
                     {
-                        card.gameObject.SetActive(true);
-                        UpgradeOption option = _cachedOptions[i];
-                        card.Bind(i, in option, _cachedSelectCallback);
+                        _rerollLabelBuffer[pos++] = ')';
                     }
-                    else
-                    {
-                        card.gameObject.SetActive(false);
-                    }
+                    rerollButtonLabel.SetCharArray(_rerollLabelBuffer, 0, pos);
+                }
+                else
+                {
+                    rerollButtonLabel.text = "REFRESH (0)";
                 }
             }
         }
 
         private void CloseModalAndResume()
         {
+            bool shouldRestoreTimeScale = _isOpen && _currentPhase == GamePhase.LevelUpDraft;
+
             _isOpen = false;
+            _isFallbackDraft = false;
             _currentOptionCount = 0;
 
             if (modalRoot != null)
@@ -209,13 +434,18 @@ namespace SurvivorIO.UI
                 modalRoot.SetActive(false);
             }
 
-            Time.timeScale = 1f;
-            GameEvents.RaiseGamePhaseChanged(GamePhase.Playing);
+            if (shouldRestoreTimeScale)
+            {
+                Time.timeScale = 1f;
+                _currentPhase = GamePhase.Playing;
+                GameEvents.RaiseGamePhaseChanged(GamePhase.Playing);
+            }
         }
 
         private void CloseModalWithoutResume()
         {
             _isOpen = false;
+            _isFallbackDraft = false;
             _currentOptionCount = 0;
 
             if (modalRoot != null)

@@ -74,6 +74,7 @@ namespace SurvivorIO.UI
 
         private bool _announcementActive;
         private float _announcementElapsed;
+        private int _activeBossCount;
 
         private void OnEnable()
         {
@@ -119,7 +120,7 @@ namespace SurvivorIO.UI
 
         private void Start()
         {
-            if (bossBarRoot != null)
+            if (bossBarRoot != null && _activeBossCount <= 0)
             {
                 bossBarRoot.SetActive(false);
             }
@@ -537,6 +538,8 @@ namespace SurvivorIO.UI
 
         private void HandleBossSpawned(string bossName, float currentHp, float maxHp)
         {
+            _activeBossCount++;
+
             if (bossBarRoot != null)
             {
                 bossBarRoot.SetActive(true);
@@ -563,7 +566,12 @@ namespace SurvivorIO.UI
 
         private void HandleBossDefeated(string bossName)
         {
-            if (bossBarRoot != null)
+            if (_activeBossCount > 0)
+            {
+                _activeBossCount--;
+            }
+
+            if (_activeBossCount <= 0 && bossBarRoot != null)
             {
                 bossBarRoot.SetActive(false);
             }

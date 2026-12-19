@@ -14,12 +14,34 @@ namespace SurvivorIO.Meta.UI
     /// </summary>
     public sealed class BattleTabView : MonoBehaviour
     {
+        private static readonly string[] BiomeNames =
+        {
+            "Urban Asphalt",
+            "Neon Sewer",
+            "Wasteland Sand",
+            "Bio-Lab Grid",
+            "Frozen Highway",
+            "Citadel Floor"
+        };
+
+        private static readonly Color[] BiomeAccentColors =
+        {
+            new Color(0.18f, 0.23f, 0.32f, 0.96f),
+            new Color(0.14f, 0.28f, 0.26f, 0.96f),
+            new Color(0.32f, 0.24f, 0.16f, 0.96f),
+            new Color(0.18f, 0.20f, 0.36f, 0.96f),
+            new Color(0.16f, 0.26f, 0.38f, 0.96f),
+            new Color(0.32f, 0.16f, 0.22f, 0.96f)
+        };
+
         [Header("Chapter Card")]
         [SerializeField] private TMP_Text chapterNumberText;
         [SerializeField] private TMP_Text chapterNameText;
         [SerializeField] private TMP_Text chapterSubtitleText;
         [SerializeField] private TMP_Text chapterBestRecordText;
         [SerializeField] private TMP_Text chapterPreviewText;
+        [SerializeField] private Image chapterBiomeBannerImage;
+        [SerializeField] private TMP_Text chapterBiomeTagText;
         [SerializeField] private Button prevChapterButton;
         [SerializeField] private Button nextChapterButton;
 
@@ -178,6 +200,17 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
+        public void SetupBiomePreview(Image biomeBannerImage, TMP_Text biomeTagLabel)
+        {
+            chapterBiomeBannerImage = biomeBannerImage;
+            chapterBiomeTagText = biomeTagLabel;
+
+            if (Application.isPlaying)
+            {
+                RefreshChapterCard();
+            }
+        }
+
         public void Refresh()
         {
             RefreshChapterCard();
@@ -191,6 +224,7 @@ namespace SurvivorIO.Meta.UI
 
         public void SelectPreviousChapter()
         {
+            MetaUIHelper.PlayUiClick();
             IChapterService chapters = MetaServices.Chapters;
             if (chapters == null)
             {
@@ -206,6 +240,7 @@ namespace SurvivorIO.Meta.UI
 
         public void SelectNextChapter()
         {
+            MetaUIHelper.PlayUiClick();
             IChapterService chapters = MetaServices.Chapters;
             if (chapters == null)
             {
@@ -235,12 +270,14 @@ namespace SurvivorIO.Meta.UI
             int selected = chapters.SelectedChapterIndex;
             if (chapters.IsMilestoneClaimed(selected, milestoneIndex))
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("Milestone chest already claimed.");
                 return;
             }
 
             if (!chapters.IsMilestoneUnlocked(selected, milestoneIndex))
             {
+                MetaUIHelper.PlayUiClick();
                 ChapterConfigSO config = chapters.GetSelectedChapter();
                 float mins = config != null && config.milestoneMinutes != null && milestoneIndex < config.milestoneMinutes.Length
                     ? config.milestoneMinutes[milestoneIndex]
@@ -249,18 +286,17 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
-            if (chapters.TryClaimMilestone(selected, milestoneIndex, out RewardBundle rewards))
+            // P1-18: ChapterManager.TryClaimMilestone already emits RewardPopup via GrantRewardBundle(..., true)
+            if (chapters.TryClaimMilestone(selected, milestoneIndex, out _))
             {
-                if (rewards != null && !rewards.IsEmpty)
-                {
-                    MetaEvents.RaiseRewardPopupRequested(rewards);
-                }
+                MetaUIHelper.PlayClaimSfx();
                 Refresh();
             }
         }
 
         public void StartSelectedChapter()
         {
+            MetaUIHelper.PlayUiClick();
             IChapterService chapters = MetaServices.Chapters;
             if (chapters == null)
             {
@@ -268,16 +304,13 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
-            if (!chapters.TryStartSelectedChapter())
-            {
-                ChapterConfigSO cfg = chapters.GetSelectedChapter();
-                int cost = cfg != null ? cfg.energyCost : 5;
-                MetaEvents.RaiseToastRequested("Not enough Energy! Need " + cost + " Energy to start.");
-            }
+            // P1-18: ChapterManager.TryStartSelectedChapter already raises exact locked-chapter / energy toasts
+            chapters.TryStartSelectedChapter();
         }
 
         public void OpenPatrolModal()
         {
+            MetaUIHelper.PlayUiClick();
             if (patrolModal != null)
             {
                 patrolModal.OpenModal();
@@ -290,6 +323,7 @@ namespace SurvivorIO.Meta.UI
 
         public void OpenMissionsModal()
         {
+            MetaUIHelper.PlayUiClick();
             if (missionsModal != null)
             {
                 missionsModal.OpenModal();
@@ -302,6 +336,7 @@ namespace SurvivorIO.Meta.UI
 
         public void OpenMailModal()
         {
+            MetaUIHelper.PlayUiClick();
             if (mailAndLoginModal != null)
             {
                 mailAndLoginModal.OpenMail();
@@ -314,6 +349,7 @@ namespace SurvivorIO.Meta.UI
 
         public void OpenLoginModal()
         {
+            MetaUIHelper.PlayUiClick();
             if (mailAndLoginModal != null)
             {
                 mailAndLoginModal.OpenLogin();
@@ -326,6 +362,7 @@ namespace SurvivorIO.Meta.UI
 
         public void OpenSettingsModal()
         {
+            MetaUIHelper.PlayUiClick();
             if (settingsModal != null)
             {
                 settingsModal.OpenModal();
@@ -389,6 +426,17 @@ namespace SurvivorIO.Meta.UI
                     cfg.difficultyHpMult,
                     MetaUIHelper.FormatExact(cfg.baseGoldReward),
                     MetaUIHelper.FormatExact(cfg.patrolGoldPerHour));
+            }
+
+            int biomeIdx = Mathf.Clamp(index - 1, 0, BiomeNames.Length - 1);
+            if (chapterBiomeBannerImage != null)
+            {
+                chapterBiomeBannerImage.color = BiomeAccentColors[biomeIdx];
+            }
+
+            if (chapterBiomeTagText != null)
+            {
+                chapterBiomeTagText.text = "BIOME: " + BiomeNames[biomeIdx].ToUpperInvariant();
             }
 
             if (prevChapterButton != null)
@@ -752,6 +800,7 @@ namespace SurvivorIO.Meta.UI
 
         public void StartUnlimitedMode()
         {
+            MetaUIHelper.PlayUiClick();
             MetaServices.Chapters?.TryStartUnlimitedMode();
         }
     }

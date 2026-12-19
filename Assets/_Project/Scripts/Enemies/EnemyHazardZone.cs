@@ -10,7 +10,10 @@ namespace SurvivorIO.Enemies
     /// </summary>
     public sealed class EnemyHazardZone : MonoBehaviour, IPoolable
     {
+        private const float DefaultSpriteWorldWidth = 2.56f;
+
         [SerializeField] private SpriteRenderer spriteRenderer;
+        [SerializeField] private float initialWarningDelay = 0.70f;
         [SerializeField] private float tickInterval = 0.55f;
         [SerializeField] private float slowMultiplier = 0.78f;
         [SerializeField] private float slowDuration = 0.75f;
@@ -19,6 +22,7 @@ namespace SurvivorIO.Enemies
         private PoolManager poolManager;
         private float damagePerTick;
         private float radius;
+        private float targetWorldScale = 1f;
         private float duration;
         private float elapsed;
         private float tickTimer;
@@ -26,6 +30,8 @@ namespace SurvivorIO.Enemies
         private bool isActive;
 
         public int PoolKey { get; set; }
+        internal int ActiveListIndex { get; set; } = -1;
+        public Vector2 WorldPosition => cachedTransform != null ? (Vector2)cachedTransform.position : (Vector2)transform.position;
 
         private void Awake()
         {
@@ -52,9 +58,10 @@ namespace SurvivorIO.Enemies
             poolManager = pool;
             damagePerTick = Mathf.Max(1f, dmgPerTick);
             radius = Mathf.Max(0.6f, zoneRadius);
-            duration = Mathf.Max(0.8f, zoneDuration);
+            float warningDelay = Mathf.Max(0.70f, initialWarningDelay);
+            duration = Mathf.Max(warningDelay + 0.5f, zoneDuration);
             elapsed = 0f;
-            tickTimer = 0.35f; // brief warning grace before first damage tick
+            tickTimer = warningDelay; // 0.70s fair warning telegraph before first damage tick
             baseColor = tint;
             isActive = true;
 
@@ -64,11 +71,19 @@ namespace SurvivorIO.Enemies
                 {
                     spriteRenderer.sprite = sprite;
                 }
-                spriteRenderer.color = new Color(baseColor.r, baseColor.g, baseColor.b, 0.25f);
+                spriteRenderer.color = new Color(baseColor.r, baseColor.g, baseColor.b, 0.22f);
             }
 
-            float targetScale = (radius * 2f) / 2.56f; // 256px sprite @ PPU 100 = 2.56 world units
-            cachedTransform.localScale = new Vector3(targetScale * 0.25f, targetScale * 0.25f, 1f);
+            float spriteWidth = (spriteRenderer != null && spriteRenderer.sprite != null && spriteRenderer.sprite.bounds.size.x > 0.01f)
+                ? spriteRenderer.sprite.bounds.size.x
+                : DefaultSpriteWorldWidth;
+            targetWorldScale = (radius * 2f) / spriteWidth;
+            cachedTransform.localScale = new Vector3(targetWorldScale * 0.30f, targetWorldScale * 0.30f, 1f);
+
+            if (poolManager != null)
+            {
+                poolManager.RegisterEnemyHazardZone(this);
+            }
         }
 
         public void OnSpawnFromPool()
@@ -80,6 +95,10 @@ namespace SurvivorIO.Enemies
         public void OnReturnToPool()
         {
             isActive = false;
+            if (poolManager != null)
+            {
+                poolManager.UnregisterEnemyHazardZone(this);
+            }
         }
 
         private void Update()
@@ -97,17 +116,39 @@ namespace SurvivorIO.Enemies
                 return;
             }
 
-            float targetScale = (radius * 2f) / 2.56f;
-            float growT = Mathf.Clamp01(elapsed / 0.28f);
-            float pulse = 1f + Mathf.Sin(elapsed * 7f) * 0.045f;
-            float scale = Mathf.Lerp(targetScale * 0.25f, targetScale, growT) * pulse;
-            cachedTransform.localScale = new Vector3(scale, scale, 1f);
+            float warningDelay = Mathf.Max(0.70f, initialWarningDelay);
+            bool isWarningPhase = elapsed < warningDelay;
 
-            if (spriteRenderer != null)
+            if (isWarningPhase)
             {
-                float fadeOutT = duration - elapsed < 0.6f ? Mathf.Clamp01((duration - elapsed) / 0.6f) : 1f;
-                float alpha = baseColor.a * growT * fadeOutT;
-                spriteRenderer.color = new Color(baseColor.r, baseColor.g, baseColor.b, alpha);
+                // Filling pulsing telegraph ring so player has a clear 0.70s dodge window
+                float warnT = Mathf.Clamp01(elapsed / warningDelay);
+                float warnPulse = 1f + Mathf.Sin(elapsed * 22f) * 0.06f;
+                float warnScale = Mathf.Lerp(targetWorldScale * 0.35f, targetWorldScale, warnT) * warnPulse;
+                cachedTransform.localScale = new Vector3(warnScale, warnScale, 1f);
+
+                if (spriteRenderer != null)
+                {
+                    float flash = 0.20f + 0.26f * (0.5f + 0.5f * Mathf.Sin(elapsed * 24f));
+                    spriteRenderer.color = new Color(
+                        Mathf.Lerp(baseColor.r, 1f, 0.35f),
+                        Mathf.Lerp(baseColor.g, 0.9f, 0.2f),
+                        baseColor.b * 0.6f,
+                        flash);
+                }
+            }
+            else
+            {
+                float pulse = 1f + Mathf.Sin(elapsed * 7f) * 0.045f;
+                float scale = targetWorldScale * pulse;
+                cachedTransform.localScale = new Vector3(scale, scale, 1f);
+
+                if (spriteRenderer != null)
+                {
+                    float fadeOutT = duration - elapsed < 0.6f ? Mathf.Clamp01((duration - elapsed) / 0.6f) : 1f;
+                    float alpha = baseColor.a * fadeOutT;
+                    spriteRenderer.color = new Color(baseColor.r, baseColor.g, baseColor.b, alpha);
+                }
             }
 
             tickTimer -= dt;
@@ -123,8 +164,13 @@ namespace SurvivorIO.Enemies
                     {
                         if (player is IDamageable damageable)
                         {
+                            float hpBefore = player.CurrentHp;
                             damageable.TakeDamage(damagePerTick, Vector2.zero, false);
-                            damageable.ApplySlow(slowMultiplier, slowDuration);
+                            // Apply slow ONLY when damage actually connects (not through i-frames or Aegis Shield)
+                            if (player.IsAlive && player.CurrentHp < hpBefore)
+                            {
+                                damageable.ApplySlow(slowMultiplier, slowDuration);
+                            }
                         }
                     }
                 }

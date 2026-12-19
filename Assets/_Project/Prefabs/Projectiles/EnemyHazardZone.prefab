@@ -106,6 +106,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Enemies.EnemyHazardZone
   spriteRenderer: {fileID: 2335943506165631243}
+  initialWarningDelay: 0.7
   tickInterval: 0.55
   slowMultiplier: 0.78
   slowDuration: 0.75

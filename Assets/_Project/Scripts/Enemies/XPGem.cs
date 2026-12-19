@@ -37,6 +37,7 @@ namespace SurvivorIO.Enemies
         public bool IsMagnetized => isMagnetized;
         public int XpValue => xpValue;
         public XPGemTier Tier => tier;
+        public Vector2 WorldPosition => cachedTransform != null ? (Vector2)cachedTransform.position : (Vector2)transform.position;
 
         private void Awake()
         {
@@ -56,6 +57,9 @@ namespace SurvivorIO.Enemies
             {
                 circleCollider.isTrigger = true;
             }
+
+            // Keep Update() disabled until magnetized for zero idle per-frame overhead.
+            enabled = false;
         }
 
         public void SetupReferences(SpriteRenderer sr, CircleCollider2D col)
@@ -87,6 +91,8 @@ namespace SurvivorIO.Enemies
                 circleCollider.enabled = true;
             }
 
+            enabled = false;
+
             if (poolManager != null)
             {
                 poolManager.RegisterGem(this);
@@ -100,6 +106,7 @@ namespace SurvivorIO.Enemies
             magnetTarget = null;
             popTimer = 0f;
             currentPullSpeed = initialPullSpeed;
+            enabled = false;
 
             if (circleCollider != null)
             {
@@ -113,6 +120,7 @@ namespace SurvivorIO.Enemies
             isMagnetized = false;
             magnetTarget = null;
             popTimer = 0f;
+            enabled = false;
 
             if (poolManager != null)
             {
@@ -130,6 +138,7 @@ namespace SurvivorIO.Enemies
             if (isMagnetized)
             {
                 magnetTarget = target;
+                enabled = true;
                 return;
             }
 
@@ -145,6 +154,7 @@ namespace SurvivorIO.Enemies
 
             Vector2 away = (Vector2)cachedTransform.position - (Vector2)target.position;
             popDirection = away.sqrMagnitude > 0.0001f ? away.normalized : Vector2.up;
+            enabled = true;
         }
 
         private void Update()
@@ -164,6 +174,7 @@ namespace SurvivorIO.Enemies
                 else
                 {
                     isMagnetized = false;
+                    enabled = false;
                     return;
                 }
             }

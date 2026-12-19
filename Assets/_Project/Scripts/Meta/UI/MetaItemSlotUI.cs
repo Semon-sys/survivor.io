@@ -26,12 +26,17 @@ namespace SurvivorIO.Meta.UI
         private Action _onClickCallback;
         private string _boundInstanceId;
         private bool _buttonWired;
+        private Sprite _defaultFrameSprite;
 
         public string BoundInstanceId => _boundInstanceId;
         public Button Button => button;
 
         private void Awake()
         {
+            if (frameImage != null && _defaultFrameSprite == null)
+            {
+                _defaultFrameSprite = frameImage.sprite;
+            }
             WireButton();
         }
 
@@ -75,20 +80,26 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
-        public void SetEmpty(string emptyLabelText, Action onClick = null)
+        public void SetEmpty(string emptyLabelText, Action onClick = null, Sprite silhouette = null)
         {
             _boundInstanceId = null;
             _onClickCallback = onClick;
 
             if (frameImage != null)
             {
+                Sprite baseFrame = _defaultFrameSprite != null ? _defaultFrameSprite : MetaUIHelper.GetRarityFrame(ItemRarity.Common);
+                if (baseFrame != null)
+                {
+                    frameImage.sprite = baseFrame;
+                }
                 frameImage.color = emptyFrameColor;
             }
 
             if (iconImage != null)
             {
-                iconImage.sprite = null;
-                iconImage.enabled = false;
+                iconImage.sprite = silhouette;
+                iconImage.enabled = silhouette != null;
+                iconImage.color = silhouette != null ? new Color(1f, 1f, 1f, 0.38f) : Color.white;
             }
 
             if (sGradeBadge != null)
@@ -138,15 +149,13 @@ namespace SurvivorIO.Meta.UI
             _boundInstanceId = instance.instanceId;
             _onClickCallback = onClick;
 
-            if (frameImage != null)
-            {
-                frameImage.color = MetaSlotUtility.GetRarityColor(instance.rarity);
-            }
+            ApplyRarityFrame(instance.rarity);
 
             if (iconImage != null)
             {
                 Sprite sprite = definition != null ? definition.icon : null;
                 iconImage.sprite = sprite;
+                iconImage.color = Color.white;
                 iconImage.enabled = sprite != null;
             }
 
@@ -189,15 +198,13 @@ namespace SurvivorIO.Meta.UI
             _boundInstanceId = grant.grantedInstanceId;
             _onClickCallback = onClick;
 
-            if (frameImage != null)
-            {
-                frameImage.color = MetaSlotUtility.GetRarityColor(grant.rarity);
-            }
+            ApplyRarityFrame(grant.rarity);
 
             if (iconImage != null)
             {
                 Sprite sprite = definition != null ? definition.icon : null;
                 iconImage.sprite = sprite;
+                iconImage.color = Color.white;
                 iconImage.enabled = sprite != null;
             }
 
@@ -241,13 +248,20 @@ namespace SurvivorIO.Meta.UI
 
             if (frameImage != null)
             {
+                Sprite baseFrame = _defaultFrameSprite != null ? _defaultFrameSprite : MetaUIHelper.GetRarityFrame(ItemRarity.Common);
+                if (baseFrame != null)
+                {
+                    frameImage.sprite = baseFrame;
+                }
                 frameImage.color = MetaUIHelper.GetCurrencyBadgeColor(currency);
             }
 
             if (iconImage != null)
             {
-                iconImage.sprite = icon;
-                iconImage.enabled = icon != null;
+                Sprite resolvedIcon = icon != null ? icon : MetaUIHelper.GetCurrencyIcon(currency);
+                iconImage.sprite = resolvedIcon;
+                iconImage.color = Color.white;
+                iconImage.enabled = resolvedIcon != null;
             }
 
             if (sGradeBadge != null)
@@ -295,14 +309,12 @@ namespace SurvivorIO.Meta.UI
             _boundInstanceId = instanceId;
             _onClickCallback = onClick;
 
-            if (frameImage != null)
-            {
-                frameImage.color = MetaSlotUtility.GetRarityColor(rarity);
-            }
+            ApplyRarityFrame(rarity);
 
             if (iconImage != null)
             {
                 iconImage.sprite = icon;
+                iconImage.color = Color.white;
                 iconImage.enabled = icon != null;
             }
 
@@ -407,6 +419,25 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
+        private void ApplyRarityFrame(ItemRarity rarity)
+        {
+            if (frameImage == null)
+            {
+                return;
+            }
+
+            Sprite raritySprite = MetaUIHelper.GetRarityFrame(rarity);
+            if (raritySprite != null)
+            {
+                frameImage.sprite = raritySprite;
+                frameImage.color = Color.white;
+            }
+            else
+            {
+                frameImage.color = MetaSlotUtility.GetRarityColor(rarity);
+            }
+        }
+
         private void WireButton()
         {
             if (button != null && !_buttonWired)
@@ -418,6 +449,7 @@ namespace SurvivorIO.Meta.UI
 
         private void HandleClick()
         {
+            MetaUIHelper.PlayUiClick();
             _onClickCallback?.Invoke();
         }
     }

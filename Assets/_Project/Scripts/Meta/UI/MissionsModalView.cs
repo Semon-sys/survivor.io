@@ -23,6 +23,8 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Button weeklyTabButton;
         [SerializeField] private Image dailyTabBg;
         [SerializeField] private Image weeklyTabBg;
+        [SerializeField] private Sprite tabActiveSprite;
+        [SerializeField] private Sprite tabInactiveSprite;
         [SerializeField] private Color activeTabColor = new Color(0.98f, 0.72f, 0.18f, 1f);
         [SerializeField] private Color inactiveTabColor = new Color(0.20f, 0.24f, 0.32f, 1f);
 
@@ -36,9 +38,11 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Color chestClaimableColor = new Color(0.98f, 0.78f, 0.20f, 1f);
         [SerializeField] private Color chestClaimedColor = new Color(0.28f, 0.78f, 0.42f, 1f);
 
-        [Header("Mission Rows")]
+        [Header("Mission Rows & Claim All")]
         [SerializeField] private Transform missionListContainer;
         [SerializeField] private MetaCardRowUI missionRowTemplate;
+        [SerializeField] private Button claimAllButton;
+        [SerializeField] private TMP_Text claimAllButtonText;
 
         private readonly List<MetaCardRowUI> _pooledRows = new List<MetaCardRowUI>(12);
         private UnityAction[] _chestActions;
@@ -51,6 +55,7 @@ namespace SurvivorIO.Meta.UI
 
         private void Awake()
         {
+            CaptureInitialTabSprites();
             WireListeners();
             if (missionRowTemplate != null)
             {
@@ -110,6 +115,7 @@ namespace SurvivorIO.Meta.UI
             chestImages = milestoneChestImgs;
             missionListContainer = listContainer;
             missionRowTemplate = rowTemplate;
+            CaptureInitialTabSprites();
 
             if (missionRowTemplate != null)
             {
@@ -119,6 +125,28 @@ namespace SurvivorIO.Meta.UI
             if (Application.isPlaying)
             {
                 WireListeners();
+            }
+        }
+
+        public void SetupTabSprites(Sprite activeSprite, Sprite inactiveSprite)
+        {
+            tabActiveSprite = activeSprite;
+            tabInactiveSprite = inactiveSprite;
+            if (Application.isPlaying)
+            {
+                RefreshTabHighlight();
+            }
+        }
+
+        public void SetupClaimAllButton(Button btn, TMP_Text label = null)
+        {
+            UnwireListeners();
+            claimAllButton = btn;
+            claimAllButtonText = label;
+            if (Application.isPlaying)
+            {
+                WireListeners();
+                RefreshClaimAllButton();
             }
         }
 
@@ -138,6 +166,7 @@ namespace SurvivorIO.Meta.UI
 
         public void CloseModal()
         {
+            MetaUIHelper.PlayUiClick();
             if (modalRoot != null)
             {
                 modalRoot.SetActive(false);
@@ -150,6 +179,10 @@ namespace SurvivorIO.Meta.UI
 
         public void SelectMode(bool weekly)
         {
+            if (_showingWeekly != weekly)
+            {
+                MetaUIHelper.PlayTabSwitchSfx();
+            }
             _showingWeekly = weekly;
             Refresh();
         }
@@ -159,6 +192,58 @@ namespace SurvivorIO.Meta.UI
             RefreshTabHighlight();
             RefreshActivityBarAndChests();
             RefreshMissionList();
+            RefreshClaimAllButton();
+        }
+
+        public void ClaimAllAvailable()
+        {
+            IMissionService missions = MetaServices.Missions;
+            MetaGameDatabaseSO db = MetaServices.Database;
+            if (missions == null)
+            {
+                return;
+            }
+
+            int claimedCount = 0;
+
+            if (db != null && db.missionConfigs != null)
+            {
+                for (int i = 0; i < db.missionConfigs.Length; i++)
+                {
+                    MissionConfigSO cfg = db.missionConfigs[i];
+                    if (cfg == null || cfg.isWeekly != _showingWeekly)
+                    {
+                        continue;
+                    }
+
+                    if (missions.CanClaimMission(cfg.missionId) && missions.TryClaimMission(cfg.missionId, out _))
+                    {
+                        claimedCount++;
+                    }
+                }
+            }
+
+            for (int i = 0; i < ChestThresholds.Length; i++)
+            {
+                int threshold = ChestThresholds[i];
+                if (missions.CanClaimActivityChest(_showingWeekly, threshold)
+                    && missions.TryClaimActivityChest(_showingWeekly, threshold, out _))
+                {
+                    claimedCount++;
+                }
+            }
+
+            if (claimedCount > 0)
+            {
+                MetaUIHelper.PlayClaimSfx();
+                MetaEvents.RaiseToastRequested("Claimed " + claimedCount + " mission reward(s)!");
+                Refresh();
+            }
+            else
+            {
+                MetaUIHelper.PlayUiClick();
+                MetaEvents.RaiseToastRequested("No completed missions ready to claim yet.");
+            }
         }
 
         public void ClaimActivityChest(int chestIndex)
@@ -177,22 +262,22 @@ namespace SurvivorIO.Meta.UI
             int threshold = ChestThresholds[chestIndex];
             if (missions.IsActivityChestClaimed(_showingWeekly, threshold))
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("Activity chest (" + threshold + " pts) already claimed.");
                 return;
             }
 
             if (!missions.CanClaimActivityChest(_showingWeekly, threshold))
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("Earn " + threshold + " Activity Points to unlock this chest!");
                 return;
             }
 
-            if (missions.TryClaimActivityChest(_showingWeekly, threshold, out RewardBundle rewards))
+            // P1-18: MissionSystem.TryClaimActivityChest emits RewardPopup via GrantRewardBundle(rewards, true)
+            if (missions.TryClaimActivityChest(_showingWeekly, threshold, out _))
             {
-                if (rewards != null && !rewards.IsEmpty)
-                {
-                    MetaEvents.RaiseRewardPopupRequested(rewards);
-                }
+                MetaUIHelper.PlayClaimSfx();
                 Refresh();
             }
         }
@@ -205,26 +290,135 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
-            if (missions.TryClaimMission(missionId, out RewardBundle rewards))
+            // P1-18: MissionSystem.TryClaimMission emits RewardPopup via GrantRewardBundle(rewards, true)
+            if (missions.TryClaimMission(missionId, out _))
             {
-                if (rewards != null && !rewards.IsEmpty)
-                {
-                    MetaEvents.RaiseRewardPopupRequested(rewards);
-                }
+                MetaUIHelper.PlayClaimSfx();
                 Refresh();
+            }
+        }
+
+        private void NavigateToMissionObjective(MissionConfigSO cfg)
+        {
+            CloseModal();
+            if (cfg == null)
+            {
+                return;
+            }
+
+            switch (cfg.missionType)
+            {
+                case MissionType.OpenChests:
+                case MissionType.WatchAd:
+                    MetaEvents.RaiseNavigateTabRequested(MetaNavigationController.TabShop);
+                    break;
+                case MissionType.UpgradeGear:
+                    MetaEvents.RaiseNavigateTabRequested(MetaNavigationController.TabEquipment);
+                    break;
+                case MissionType.DoQuickPatrol:
+                    MetaEvents.RaiseNavigateTabRequested(MetaNavigationController.TabBattle);
+                    Transform root = transform.root != null ? transform.root : transform;
+                    PatrolModalView patrol = root.GetComponentInChildren<PatrolModalView>(true);
+                    if (patrol != null)
+                    {
+                        patrol.OpenModal();
+                    }
+                    break;
+                case MissionType.KillEnemies:
+                case MissionType.PlayBattle:
+                default:
+                    MetaEvents.RaiseNavigateTabRequested(MetaNavigationController.TabBattle);
+                    break;
             }
         }
 
         private void RefreshTabHighlight()
         {
+            bool hasBothSprites = tabActiveSprite != null && tabInactiveSprite != null;
             if (dailyTabBg != null)
             {
-                dailyTabBg.color = !_showingWeekly ? activeTabColor : inactiveTabColor;
+                if (hasBothSprites)
+                {
+                    dailyTabBg.sprite = !_showingWeekly ? tabActiveSprite : tabInactiveSprite;
+                    dailyTabBg.color = !_showingWeekly ? MetaUIHelper.ColorTabSpriteActive : MetaUIHelper.ColorTabSpriteInactive;
+                }
+                else
+                {
+                    dailyTabBg.color = !_showingWeekly ? activeTabColor : inactiveTabColor;
+                }
             }
 
             if (weeklyTabBg != null)
             {
-                weeklyTabBg.color = _showingWeekly ? activeTabColor : inactiveTabColor;
+                if (hasBothSprites)
+                {
+                    weeklyTabBg.sprite = _showingWeekly ? tabActiveSprite : tabInactiveSprite;
+                    weeklyTabBg.color = _showingWeekly ? MetaUIHelper.ColorTabSpriteActive : MetaUIHelper.ColorTabSpriteInactive;
+                }
+                else
+                {
+                    weeklyTabBg.color = _showingWeekly ? activeTabColor : inactiveTabColor;
+                }
+            }
+        }
+
+        private void CaptureInitialTabSprites()
+        {
+            if (tabActiveSprite == null && dailyTabBg != null)
+            {
+                tabActiveSprite = dailyTabBg.sprite;
+            }
+
+            if (tabInactiveSprite == null && weeklyTabBg != null && weeklyTabBg.sprite != tabActiveSprite)
+            {
+                tabInactiveSprite = weeklyTabBg.sprite;
+            }
+        }
+
+        private void RefreshClaimAllButton()
+        {
+            if (claimAllButton == null)
+            {
+                return;
+            }
+
+            IMissionService missions = MetaServices.Missions;
+            MetaGameDatabaseSO db = MetaServices.Database;
+            bool anyClaimable = false;
+
+            if (missions != null)
+            {
+                if (db != null && db.missionConfigs != null)
+                {
+                    for (int i = 0; i < db.missionConfigs.Length; i++)
+                    {
+                        MissionConfigSO cfg = db.missionConfigs[i];
+                        if (cfg != null && cfg.isWeekly == _showingWeekly && missions.CanClaimMission(cfg.missionId))
+                        {
+                            anyClaimable = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!anyClaimable)
+                {
+                    for (int i = 0; i < ChestThresholds.Length; i++)
+                    {
+                        if (missions.CanClaimActivityChest(_showingWeekly, ChestThresholds[i]))
+                        {
+                            anyClaimable = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            claimAllButton.interactable = anyClaimable;
+            MetaUIHelper.ApplyButtonColor(claimAllButton, anyClaimable ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
+            if (claimAllButtonText != null)
+            {
+                claimAllButtonText.text = anyClaimable ? "CLAIM ALL" : "ALL CLAIMED";
             }
         }
 
@@ -297,7 +491,14 @@ namespace SurvivorIO.Meta.UI
                     string subtitle = string.Format("Progress: {0}/{1}  |  +{2} Activity", Mathf.Min(progress, target), target, cfg.activityPoints);
                     string detail = string.Format("Reward: +{0} Gold, +{1} Gems", cfg.goldReward, cfg.gemReward);
                     string btnLabel = claimed ? "CLAIMED" : (canClaim ? "CLAIM" : "GO");
+                    Color btnColor = claimed
+                        ? MetaUIHelper.ColorBtnDisabled
+                        : (canClaim ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnBlue);
                     string capturedId = cfg.missionId;
+                    MissionConfigSO capturedCfg = cfg;
+                    Sprite missionIcon = db != null && db.iconMission != null
+                        ? db.iconMission
+                        : MetaUIHelper.GetCurrencyIcon(cfg.gemReward > 0 ? CurrencyType.Gems : CurrencyType.Gold);
 
                     row.Bind(
                         cfg.title,
@@ -313,12 +514,14 @@ namespace SurvivorIO.Meta.UI
                             }
                             else
                             {
-                                MetaEvents.RaiseToastRequested("Complete \"" + cfg.title + "\" to claim!");
+                                NavigateToMissionObjective(capturedCfg);
                             }
                         },
                         Mathf.Clamp01((float)progress / target),
                         "+" + cfg.activityPoints + " pts",
-                        claimed ? new Color(0.16f, 0.22f, 0.20f, 0.9f) : new Color(0.17f, 0.21f, 0.29f, 0.95f));
+                        claimed ? new Color(0.16f, 0.22f, 0.20f, 0.9f) : new Color(0.17f, 0.21f, 0.29f, 0.95f),
+                        missionIcon,
+                        btnColor);
                 }
             }
 
@@ -398,6 +601,11 @@ namespace SurvivorIO.Meta.UI
                 weeklyTabButton.onClick.AddListener(SelectWeekly);
             }
 
+            if (claimAllButton != null)
+            {
+                claimAllButton.onClick.AddListener(ClaimAllAvailable);
+            }
+
             if (chestButtons != null)
             {
                 _chestActions = new UnityAction[chestButtons.Length];
@@ -436,6 +644,11 @@ namespace SurvivorIO.Meta.UI
             if (weeklyTabButton != null)
             {
                 weeklyTabButton.onClick.RemoveListener(SelectWeekly);
+            }
+
+            if (claimAllButton != null)
+            {
+                claimAllButton.onClick.RemoveListener(ClaimAllAvailable);
             }
 
             if (chestButtons != null && _chestActions != null)

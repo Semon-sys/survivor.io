@@ -635,6 +635,11 @@ namespace SurvivorIO.Meta.Core
         public int equippedPetStars = 0;
         public bool isUnlimitedMode;
         public float playerPowerScore;
+        public int biomeIndex;
+        public int trialMutatorId;
+        public string trialModeName;
+        public bool isDailyChallenge;
+        public bool isEndersEcho;
     }
 
     // -------------------------------------------------------------------------
@@ -729,6 +734,9 @@ namespace SurvivorIO.Meta.Core
         int MergeAllLowTiers(out int totalRefundedGold, out int totalRefundedDesigns);
         float ComputeItemStatValue(EquipmentInstanceData item);
         void GetSortedInventory(List<EquipmentInstanceData> output, EquipmentSortMode sortMode);
+        int EquipBestAll();
+        void BeginBatch();
+        void EndBatch();
     }
 
     public interface IPatrolService : IRedDotProvider
@@ -746,7 +754,7 @@ namespace SurvivorIO.Meta.Core
         void ClaimQuickPatrolWithAd(Action<RewardBundle> onComplete);
     }
 
-    public interface IChapterService
+    public interface IChapterService : IRedDotProvider
     {
         int ChapterCount { get; }
         int HighestUnlockedChapter { get; }
@@ -759,6 +767,8 @@ namespace SurvivorIO.Meta.Core
         bool TryClaimMilestone(int chapterIndex, int milestoneIdx, out RewardBundle rewards);
         bool TryStartSelectedChapter();
         bool TryStartUnlimitedMode();
+        bool TryStartDailyChallenge(int mutatorId);
+        bool TryStartEndersEcho();
         RewardBundle RecordRunResult(int chapterIndex, float survivalSeconds, int kills, bool victory);
     }
 
@@ -863,11 +873,15 @@ namespace SurvivorIO.Meta.Core
         int GetUpgradeCookieCost(FutureModuleItemSave pet);
         bool CanUpgradePet(string instanceId);
         bool TryUpgradePet(string instanceId);
+        bool CanLevelDownPet(string instanceId);
+        bool TryLevelDownPet(string instanceId, out int refundedGold, out int refundedCookies);
         bool CanMergePet(string primaryId, string fodderAId, string fodderBId);
         bool TryMergePet(string primaryId, string fodderAId, string fodderBId, out int refundedGold, out int refundedCookies);
         int MergeAllPets(out int totalRefundedGold, out int totalRefundedCookies);
         float ComputePetAtk(FutureModuleItemSave pet);
         float ComputePetHp(FutureModuleItemSave pet);
+        void BeginBatch();
+        void EndBatch();
     }
 
     public interface ITechPartService : IStatProvider, IRedDotProvider
@@ -884,6 +898,8 @@ namespace SurvivorIO.Meta.Core
         int MergeAllTechParts();
         float ComputePartStat(FutureModuleItemSave part);
         float ComputePartResonanceMagnitude(FutureModuleItemSave part);
+        void BeginBatch();
+        void EndBatch();
     }
 
     public interface ISurvivorService : IStatProvider, IRedDotProvider
@@ -905,6 +921,8 @@ namespace SurvivorIO.Meta.Core
         bool TryStarUp(string survivorId);
         float ComputeSurvivorAtk(string survivorId);
         float ComputeSurvivorHp(string survivorId);
+        void BeginBatch();
+        void EndBatch();
     }
 
     /// <summary>
@@ -956,6 +974,13 @@ namespace SurvivorIO.Meta.Core
         public static event Action<int> OnNavigateTabRequested;
         public static event Action<string, float, Action, Action<string>> OnSimulatedAdRequested;
         public static event Action<string, string, string, Action, Action<string>> OnSimulatedIapRequested;
+        public static event Action<string, Action> OnSceneLoadRequested;
+        public static event Action<RewardBundle, long> OnOfflinePatrolWelcomeRequested;
+
+        public static bool HasSimulatedAdListeners => OnSimulatedAdRequested != null;
+        public static bool HasSimulatedIapListeners => OnSimulatedIapRequested != null;
+        public static bool HasSceneLoadListeners => OnSceneLoadRequested != null;
+        public static bool HasOfflinePatrolWelcomeListeners => OnOfflinePatrolWelcomeRequested != null;
 
         public static void RaiseCurrencyChanged(CurrencyType type, int newAmount) => OnCurrencyChanged?.Invoke(type, newAmount);
         public static void RaiseInventoryChanged() => OnInventoryChanged?.Invoke();
@@ -970,5 +995,9 @@ namespace SurvivorIO.Meta.Core
             => OnSimulatedAdRequested?.Invoke(placementId, durationSeconds, onComplete, onFail);
         public static void RaiseSimulatedIapRequested(string productId, string title, string priceLabel, Action onConfirm, Action<string> onCancel)
             => OnSimulatedIapRequested?.Invoke(productId, title, priceLabel, onConfirm, onCancel);
+        public static void RaiseSceneLoadRequested(string sceneName, Action onBeforeLoad = null)
+            => OnSceneLoadRequested?.Invoke(sceneName, onBeforeLoad);
+        public static void RaiseOfflinePatrolWelcomeRequested(RewardBundle previewBundle, long elapsedSeconds)
+            => OnOfflinePatrolWelcomeRequested?.Invoke(previewBundle, elapsedSeconds);
     }
 }

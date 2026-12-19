@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 71efc8737d5641a43a6351b1ea48342f, type: 3}
+  m_Name: Enemy_Boss_VoidElfArchmage
+  m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Core.EnemyDataSO
+  archetype: 4
+  displayName: Void Elf Archmage
+  sprite: {fileID: 21300000, guid: 8b3600fd8e30d9340b879adb94117ccd, type: 3}
+  prefab: {fileID: 3174705864855068526, guid: a501095a9a170cf4dbbf72bf1f9a0733, type: 3}
+  tint: {r: 0.78, g: 0.52, b: 1, a: 1}
+  visualScale: 2.05
+  maxHp: 3200
+  moveSpeed: 2.75
+  contactDamage: 24
+  knockbackResistance: 0.9
+  colliderRadius: 0.9
+  xpValue: 180
+  xpTier: 2
+  pickupDropChance: 1
+  isElite: 0
+  isBoss: 1
+  enemyClass: 6
+  attackKind: 2
+  preferredRange: 6.5
+  attackCooldown: 2.75
+  telegraphDuration: 0.5
+  projectileDamage: 18
+  projectileSpeed: 7
+  projectileSprite: {fileID: 21300000, guid: f23ab1630099e9e4f99c0446b169bd36, type: 3}
+  projectileTint: {r: 0.84, g: 0.42, b: 1, a: 1}
+  hazardRadius: 1.65
+  hazardDuration: 4
+  flutterAmplitude: 0

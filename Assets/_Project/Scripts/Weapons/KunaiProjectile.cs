@@ -150,7 +150,10 @@ namespace SurvivorIO.Weapons
                 }
 
                 RecordHitInstance(instanceId);
-                target.TakeDamage(damage, direction * knockbackForce, isCrit);
+                using (DamageAttribution.Push("Kunai"))
+                {
+                    target.TakeDamage(damage, direction * knockbackForce, isCrit);
+                }
 
                 remainingHits--;
                 if (remainingHits <= 0)

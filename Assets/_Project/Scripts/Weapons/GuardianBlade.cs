@@ -5,14 +5,14 @@ namespace SurvivorIO.Weapons
 {
     public sealed class GuardianBlade : MonoBehaviour, IPoolable
     {
-        private const int HitHistoryCapacity = 16;
+        private const int HitHistoryCapacity = 64;
 
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private float baseHitRadius = 0.55f;
         [SerializeField] private float hitCooldownPerTarget = 0.35f;
         [SerializeField] private float baseSpinSpeedDeg = 540f;
 
-        private readonly Collider2D[] hitBuffer = new Collider2D[16];
+        private readonly Collider2D[] hitBuffer = new Collider2D[32];
         private readonly int[] recentIds = new int[HitHistoryCapacity];
         private readonly float[] recentTimestamps = new float[HitHistoryCapacity];
         private int ringCursor;
@@ -128,7 +128,10 @@ namespace SurvivorIO.Weapons
                     ? outward.normalized * knockbackForce
                     : Vector2.right * knockbackForce;
 
-                target.TakeDamage(damage, kbVec, false);
+                using (DamageAttribution.Push("Guardian"))
+                {
+                    target.TakeDamage(damage, kbVec, false);
+                }
             }
         }
 

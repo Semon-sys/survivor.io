@@ -74,6 +74,9 @@ namespace SurvivorIO.Meta.UI
 
             int totalLevels = 0;
             int maxLevels = 0;
+            int accountLv = MetaServices.Save != null && MetaServices.Save.Data?.profile != null
+                ? MetaServices.Save.Data.profile.accountLevel
+                : 1;
 
             if (talentListContainer != null && talentCardTemplate != null && configs != null)
             {
@@ -93,20 +96,26 @@ namespace SurvivorIO.Meta.UI
                     string lockReason = string.Empty;
                     bool canUpgrade = talents != null && talents.CanUpgradeTalent(cfg.talentId, out lockReason);
                     bool atMax = currentLevel >= cfg.maxLevel;
+                    bool isLevelLocked = !atMax && accountLv < cfg.requiredAccountLevel;
 
                     string title = string.Format("{0}  (Lv.{1}/{2})", cfg.displayName, currentLevel, cfg.maxLevel);
                     string subtitle = FormatTalentBonus(cfg, currentLevel);
                     string detail = atMax
                         ? "MAXED OUT"
-                        : (!string.IsNullOrEmpty(lockReason)
-                            ? lockReason
-                            : "Upgrade Cost: " + MetaUIHelper.FormatExact(goldCost) + " Gold");
+                        : (isLevelLocked
+                            ? (!string.IsNullOrEmpty(lockReason) ? lockReason : "Requires Account Lv." + cfg.requiredAccountLevel)
+                            : (!canUpgrade
+                                ? "<color=#FF6B6B>Need " + MetaUIHelper.FormatExact(goldCost) + " Gold</color>"
+                                : "Upgrade Cost: " + MetaUIHelper.FormatExact(goldCost) + " Gold"));
+
+                    // P2-3: Show "LOCKED" ONLY when accountLevel < requiredAccountLevel; when short on Gold show Gold cost in dimmed style
                     string btnLabel = atMax
                         ? "MAX"
-                        : (canUpgrade ? MetaUIHelper.FormatNumber(goldCost) + " G" : "LOCKED");
+                        : (isLevelLocked ? "LOCKED" : MetaUIHelper.FormatNumber(goldCost) + " G");
+                    Color btnColor = canUpgrade ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled;
+                    Sprite talentIcon = ResolveTalentIcon(cfg, db);
 
                     string capturedId = cfg.talentId;
-                    string capturedLock = lockReason;
                     MetaCardRowUI card = GetOrCreateCard(i);
                     card.Bind(
                         title,
@@ -114,12 +123,14 @@ namespace SurvivorIO.Meta.UI
                         detail,
                         btnLabel,
                         !atMax,
-                        () => UpgradeTalent(capturedId, capturedLock),
+                        () => UpgradeTalent(capturedId),
                         cfg.maxLevel > 0 ? (float)currentLevel / cfg.maxLevel : 0f,
                         "Lv." + currentLevel,
                         canUpgrade
                             ? new Color(0.20f, 0.28f, 0.24f, 0.96f)
-                            : new Color(0.17f, 0.20f, 0.28f, 0.94f));
+                            : new Color(0.17f, 0.20f, 0.28f, 0.94f),
+                        talentIcon,
+                        btnColor);
                 }
 
                 for (int i = configs.Length; i < _pooledCards.Count; i++)
@@ -133,9 +144,6 @@ namespace SurvivorIO.Meta.UI
 
             if (headerSummaryText != null)
             {
-                int accountLv = MetaServices.Save != null && MetaServices.Save.Data?.profile != null
-                    ? MetaServices.Save.Data.profile.accountLevel
-                    : 1;
                 headerSummaryText.text = string.Format("EVOLVE TALENTS  |  Total Rank: {0}/{1}  |  Account Lv.{2}", totalLevels, maxLevels, accountLv);
             }
         }
@@ -148,40 +156,75 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
+            // P1-18: TalentSystem.TryUpgradeTalent already raises exact lock/gold error toast on failure
             if (talents.TryUpgradeTalent(talentId))
             {
+                MetaUIHelper.PlayUpgradeSfx();
                 TalentConfigSO cfg = MetaServices.Database != null ? MetaServices.Database.FindTalent(talentId) : null;
                 string name = cfg != null ? cfg.displayName : talentId;
                 MetaEvents.RaiseToastRequested("Upgraded " + name + "!");
                 Refresh();
             }
-            else
+        }
+
+        private static Sprite ResolveTalentIcon(TalentConfigSO cfg, MetaGameDatabaseSO db)
+        {
+            if (cfg == null || db == null)
             {
-                talents.CanUpgradeTalent(talentId, out string reason);
-                string msg = !string.IsNullOrEmpty(reason) ? reason : (!string.IsNullOrEmpty(fallbackReason) ? fallbackReason : "Cannot upgrade talent yet.");
-                MetaEvents.RaiseToastRequested(msg);
+                return null;
+            }
+
+            switch (cfg.statType)
+            {
+                case TalentStatType.PatrolYieldPct:
+                    return db.iconPatrol != null ? db.iconPatrol : db.iconGold;
+                case TalentStatType.FlatAtk:
+                    return db.slotWeapon;
+                case TalentStatType.FlatHp:
+                    return db.slotSuit;
+                case TalentStatType.MoveSpeedPct:
+                    return db.slotBoots;
+                case TalentStatType.CritChancePct:
+                    return db.slotGloves;
+                case TalentStatType.HealOnLevelUp:
+                    return db.iconEnergy;
+                default:
+                    return db.iconGold;
             }
         }
 
         private string FormatTalentBonus(TalentConfigSO cfg, int currentLevel)
         {
             float currentVal = cfg.valuePerLevel * currentLevel;
+            bool atMax = currentLevel >= cfg.maxLevel;
             float nextVal = cfg.valuePerLevel * (currentLevel + 1);
 
             switch (cfg.statType)
             {
                 case TalentStatType.FlatAtk:
-                    return string.Format("Current: +{0:0} ATK  ->  Next: +{1:0} ATK", currentVal, nextVal);
+                    return atMax
+                        ? string.Format("Current: +{0:0} ATK (MAX)", currentVal)
+                        : string.Format("Current: +{0:0} ATK  ->  Next: +{1:0} ATK", currentVal, nextVal);
                 case TalentStatType.FlatHp:
-                    return string.Format("Current: +{0:0} HP  ->  Next: +{1:0} HP", currentVal, nextVal);
+                    return atMax
+                        ? string.Format("Current: +{0:0} HP (MAX)", currentVal)
+                        : string.Format("Current: +{0:0} HP  ->  Next: +{1:0} HP", currentVal, nextVal);
                 case TalentStatType.PatrolYieldPct:
-                    return string.Format("Current: +{0:0.#}% Patrol Yield  ->  Next: +{1:0.#}%", currentVal * 100f, nextVal * 100f);
+                    return atMax
+                        ? string.Format("Current: +{0:0.#}% Patrol Yield (MAX)", currentVal * 100f)
+                        : string.Format("Current: +{0:0.#}% Patrol Yield  ->  Next: +{1:0.#}%", currentVal * 100f, nextVal * 100f);
                 case TalentStatType.HealOnLevelUp:
-                    return string.Format("Current: +{0:0} HP on LvUp  ->  Next: +{1:0} HP", currentVal, nextVal);
+                    return atMax
+                        ? string.Format("Current: +{0:0} HP on LvUp (MAX)", currentVal)
+                        : string.Format("Current: +{0:0} HP on LvUp  ->  Next: +{1:0} HP", currentVal, nextVal);
                 case TalentStatType.MoveSpeedPct:
-                    return string.Format("Current: +{0:0.#}% Move Speed  ->  Next: +{1:0.#}%", currentVal * 100f, nextVal * 100f);
+                    return atMax
+                        ? string.Format("Current: +{0:0.#}% Move Speed (MAX)", currentVal * 100f)
+                        : string.Format("Current: +{0:0.#}% Move Speed  ->  Next: +{1:0.#}%", currentVal * 100f, nextVal * 100f);
                 case TalentStatType.CritChancePct:
-                    return string.Format("Current: +{0:0.#}% Crit Chance  ->  Next: +{1:0.#}%", currentVal * 100f, nextVal * 100f);
+                    return atMax
+                        ? string.Format("Current: +{0:0.#}% Crit Chance (MAX)", currentVal * 100f)
+                        : string.Format("Current: +{0:0.#}% Crit Chance  ->  Next: +{1:0.#}%", currentVal * 100f, nextVal * 100f);
                 default:
                     return cfg.description;
             }

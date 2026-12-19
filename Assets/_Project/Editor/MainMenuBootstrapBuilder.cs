@@ -70,6 +70,7 @@ namespace SurvivorIO.Editor
             public Sprite iconRedDot, iconLock, iconSBadge, iconRecycle, iconUnlimited;
             public Sprite chestArmy, chestEdf, chestSGrade, chestPet, chestTech, chestSurvivor;
             public Sprite keyArmy, keyEdf, keySGrade, keyPet, keyTech, ticketSurvivor, iconDesign, iconPetCookie, iconEssence;
+            public Sprite slotWeapon, slotNecklace, slotGloves, slotSuit, slotBelt, slotBoots;
             public Sprite frameCommon, frameGood, frameBetter, frameExcellent, frameEpic, frameLegend;
             public Sprite panel, card, btnPrimary, btnGreen, btnGold, btnRed, tabActive, tabInactive;
             public Sprite uiBarFill;
@@ -205,6 +206,12 @@ namespace SurvivorIO.Editor
                 iconDesign = LoadMetaSprite("icon_design"),
                 iconPetCookie = LoadMetaSprite("icon_pet_cookie"),
                 iconEssence = LoadMetaSprite("icon_essence"),
+                slotWeapon = LoadMetaSprite("slot_weapon"),
+                slotNecklace = LoadMetaSprite("slot_necklace"),
+                slotGloves = LoadMetaSprite("slot_gloves"),
+                slotSuit = LoadMetaSprite("slot_suit"),
+                slotBelt = LoadMetaSprite("slot_belt"),
+                slotBoots = LoadMetaSprite("slot_boots"),
                 frameCommon = LoadMetaSprite("frame_common"),
                 frameGood = LoadMetaSprite("frame_good"),
                 frameBetter = LoadMetaSprite("frame_better"),
@@ -511,6 +518,46 @@ namespace SurvivorIO.Editor
             db.petDefinitions = pets;
             db.survivorDefinitions = survivors;
             db.techPartDefinitions = techParts;
+            db.SetupVisualCatalog(
+                sprites.iconGold,
+                sprites.iconGem,
+                sprites.iconEnergy,
+                sprites.keyArmy,
+                sprites.keyEdf,
+                sprites.keySGrade,
+                sprites.iconDesign,
+                sprites.keyPet,
+                sprites.keyTech,
+                sprites.ticketSurvivor,
+                sprites.iconPetCookie,
+                sprites.iconEssence,
+                sprites.slotWeapon,
+                sprites.slotNecklace,
+                sprites.slotGloves,
+                sprites.slotSuit,
+                sprites.slotBelt,
+                sprites.slotBoots,
+                sprites.frameCommon,
+                sprites.frameGood,
+                sprites.frameBetter,
+                sprites.frameExcellent,
+                sprites.frameEpic,
+                sprites.frameLegend,
+                mail: sprites.iconMail,
+                mission: sprites.iconMission,
+                calendar: sprites.iconCalendar,
+                patrol: sprites.iconPatrol,
+                adPlay: sprites.iconAdPlay,
+                lockIcon: sprites.iconLock,
+                sBadge: sprites.iconSBadge,
+                recycle: sprites.iconRecycle,
+                unlimited: sprites.iconUnlimited,
+                armyChest: sprites.chestArmy,
+                edfChest: sprites.chestEdf,
+                sGradeChest: sprites.chestSGrade,
+                petChest: sprites.chestPet,
+                techChest: sprites.chestTech,
+                survivorChest: sprites.chestSurvivor);
             EditorUtility.SetDirty(db);
             return db;
         }
@@ -843,7 +890,7 @@ namespace SurvivorIO.Editor
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1080f, 1920f);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.matchWidthOrHeight = 0f;
 
             canvasGo.AddComponent<GraphicRaycaster>();
             MetaNavigationController navController = canvasGo.AddComponent<MetaNavigationController>();
@@ -920,24 +967,35 @@ namespace SurvivorIO.Editor
             barBg.type = Image.Type.Sliced;
             barBg.color = PanelSlate;
 
-            // 1. Account Level & XP Bar (left)
+            // P1-17: Responsive stretched HorizontalLayoutGroup so 20:9 / 21:9 screens never clip
+            HorizontalLayoutGroup topHlg = topBar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            topHlg.padding = new RectOffset(14, 14, 16, 16);
+            topHlg.spacing = 12f;
+            topHlg.childAlignment = TextAnchor.MiddleCenter;
+            topHlg.childControlWidth = true;
+            topHlg.childControlHeight = true;
+            topHlg.childForceExpandWidth = true;
+            topHlg.childForceExpandHeight = true;
+
+            // 1. Account Level & XP Bar
             RectTransform lvlBox = CreateRect("AccountLevelBox", topBar);
-            lvlBox.anchorMin = new Vector2(0f, 0.5f);
-            lvlBox.anchorMax = new Vector2(0f, 0.5f);
-            lvlBox.pivot = new Vector2(0f, 0.5f);
-            lvlBox.anchoredPosition = new Vector2(18f, 0f);
-            lvlBox.sizeDelta = new Vector2(246f, 82f);
+            LayoutElement lvlLe = lvlBox.gameObject.AddComponent<LayoutElement>();
+            lvlLe.flexibleWidth = 0.88f;
+            lvlLe.minWidth = 180f;
 
             Image lvlBg = lvlBox.gameObject.AddComponent<Image>();
             lvlBg.sprite = sprites.card;
             lvlBg.type = Image.Type.Sliced;
             lvlBg.color = CardInset;
 
-            TMP_Text accountLvlText = CreateTMP("AccountLevelText", lvlBox, "Lv.1", 28f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
-            accountLvlText.rectTransform.anchorMin = new Vector2(0f, 0.45f);
+            TMP_Text accountLvlText = CreateTMP("AccountLevelText", lvlBox, "Lv.1", 26f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            accountLvlText.rectTransform.anchorMin = new Vector2(0f, 0.44f);
             accountLvlText.rectTransform.anchorMax = new Vector2(1f, 1f);
             accountLvlText.rectTransform.offsetMin = new Vector2(14f, 0f);
             accountLvlText.rectTransform.offsetMax = new Vector2(-12f, -4f);
+            accountLvlText.enableAutoSizing = true;
+            accountLvlText.fontSizeMin = 16f;
+            accountLvlText.fontSizeMax = 26f;
 
             RectTransform xpTrack = CreateRect("XpTrack", lvlBox);
             xpTrack.anchorMin = new Vector2(0f, 0f);
@@ -958,37 +1016,49 @@ namespace SurvivorIO.Editor
             xpFillImg.fillAmount = 0.25f;
             xpFillImg.color = AccentBlue;
 
-            // 2. Energy Pill (x: 280, w: 266)
-            RectTransform energyBox = CreateTopCurrencyPill("EnergyPill", topBar, 280f, 266f, sprites.card, sprites.iconEnergy);
-            TMP_Text energyText = CreateTMP("EnergyText", energyBox, "30/30", 26f, FontStyles.Bold, Color.white, TextAlignmentOptions.MidlineLeft);
-            energyText.rectTransform.anchorMin = new Vector2(0f, 0.42f);
+            // 2. Energy Pill
+            RectTransform energyBox = CreateTopCurrencyPill("EnergyPill", topBar, 1.16f, sprites.card, sprites.iconEnergy);
+            TMP_Text energyText = CreateTMP("EnergyText", energyBox, "30/30", 24f, FontStyles.Bold, Color.white, TextAlignmentOptions.MidlineLeft);
+            energyText.rectTransform.anchorMin = new Vector2(0f, 0.44f);
             energyText.rectTransform.anchorMax = new Vector2(1f, 1f);
-            energyText.rectTransform.offsetMin = new Vector2(64f, 0f);
-            energyText.rectTransform.offsetMax = new Vector2(-58f, -4f);
+            energyText.rectTransform.offsetMin = new Vector2(58f, 0f);
+            energyText.rectTransform.offsetMax = new Vector2(-74f, -4f);
+            energyText.enableAutoSizing = true;
+            energyText.fontSizeMin = 14f;
+            energyText.fontSizeMax = 24f;
 
             TMP_Text energyTimerText = CreateTMP("EnergyTimerText", energyBox, "FULL", 18f, FontStyles.Normal, TextMuted, TextAlignmentOptions.MidlineLeft);
             energyTimerText.rectTransform.anchorMin = new Vector2(0f, 0f);
             energyTimerText.rectTransform.anchorMax = new Vector2(1f, 0.46f);
-            energyTimerText.rectTransform.offsetMin = new Vector2(64f, 4f);
-            energyTimerText.rectTransform.offsetMax = new Vector2(-58f, 0f);
+            energyTimerText.rectTransform.offsetMin = new Vector2(58f, 4f);
+            energyTimerText.rectTransform.offsetMax = new Vector2(-74f, 0f);
+            energyTimerText.enableAutoSizing = true;
+            energyTimerText.fontSizeMin = 12f;
+            energyTimerText.fontSizeMax = 18f;
 
             Button energyPlusBtn = CreateSmallPlusButton("EnergyPlusButton", energyBox, sprites.btnGreen, AccentGreen);
 
-            // 3. Gold Pill (x: 562, w: 224)
-            RectTransform goldBox = CreateTopCurrencyPill("GoldPill", topBar, 562f, 224f, sprites.card, sprites.iconGold);
-            TMP_Text goldText = CreateTMP("GoldText", goldBox, "1,200", 26f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            // 3. Gold Pill
+            RectTransform goldBox = CreateTopCurrencyPill("GoldPill", topBar, 0.88f, sprites.card, sprites.iconGold);
+            TMP_Text goldText = CreateTMP("GoldText", goldBox, "1,200", 25f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
             goldText.rectTransform.anchorMin = Vector2.zero;
             goldText.rectTransform.anchorMax = Vector2.one;
-            goldText.rectTransform.offsetMin = new Vector2(64f, 0f);
-            goldText.rectTransform.offsetMax = new Vector2(-12f, 0f);
+            goldText.rectTransform.offsetMin = new Vector2(58f, 0f);
+            goldText.rectTransform.offsetMax = new Vector2(-10f, 0f);
+            goldText.enableAutoSizing = true;
+            goldText.fontSizeMin = 15f;
+            goldText.fontSizeMax = 25f;
 
-            // 4. Gems Pill (x: 802, w: 260)
-            RectTransform gemsBox = CreateTopCurrencyPill("GemsPill", topBar, 802f, 260f, sprites.card, sprites.iconGem);
-            TMP_Text gemsText = CreateTMP("GemsText", gemsBox, "200", 26f, FontStyles.Bold, new Color(0.45f, 0.90f, 1f, 1f), TextAlignmentOptions.MidlineLeft);
+            // 4. Gems Pill
+            RectTransform gemsBox = CreateTopCurrencyPill("GemsPill", topBar, 1.12f, sprites.card, sprites.iconGem);
+            TMP_Text gemsText = CreateTMP("GemsText", gemsBox, "200", 25f, FontStyles.Bold, new Color(0.45f, 0.90f, 1f, 1f), TextAlignmentOptions.MidlineLeft);
             gemsText.rectTransform.anchorMin = Vector2.zero;
             gemsText.rectTransform.anchorMax = Vector2.one;
-            gemsText.rectTransform.offsetMin = new Vector2(64f, 0f);
-            gemsText.rectTransform.offsetMax = new Vector2(-58f, 0f);
+            gemsText.rectTransform.offsetMin = new Vector2(58f, 0f);
+            gemsText.rectTransform.offsetMax = new Vector2(-74f, 0f);
+            gemsText.enableAutoSizing = true;
+            gemsText.fontSizeMin = 15f;
+            gemsText.fontSizeMax = 25f;
 
             Button gemsPlusBtn = CreateSmallPlusButton("GemsPlusButton", gemsBox, sprites.btnGold, AccentGold);
 
@@ -1003,14 +1073,12 @@ namespace SurvivorIO.Editor
                 gemsPlusBtn);
         }
 
-        private static RectTransform CreateTopCurrencyPill(string name, RectTransform parent, float xPos, float width, Sprite cardSprite, Sprite iconSprite)
+        private static RectTransform CreateTopCurrencyPill(string name, RectTransform parent, float flexibleWeight, Sprite cardSprite, Sprite iconSprite)
         {
             RectTransform pill = CreateRect(name, parent);
-            pill.anchorMin = new Vector2(0f, 0.5f);
-            pill.anchorMax = new Vector2(0f, 0.5f);
-            pill.pivot = new Vector2(0f, 0.5f);
-            pill.anchoredPosition = new Vector2(xPos, 0f);
-            pill.sizeDelta = new Vector2(width, 82f);
+            LayoutElement le = pill.gameObject.AddComponent<LayoutElement>();
+            le.flexibleWidth = flexibleWeight;
+            le.minWidth = 180f;
 
             Image bg = pill.gameObject.AddComponent<Image>();
             bg.sprite = cardSprite;
@@ -1021,8 +1089,8 @@ namespace SurvivorIO.Editor
             iconRt.anchorMin = new Vector2(0f, 0.5f);
             iconRt.anchorMax = new Vector2(0f, 0.5f);
             iconRt.pivot = new Vector2(0f, 0.5f);
-            iconRt.anchoredPosition = new Vector2(10f, 0f);
-            iconRt.sizeDelta = new Vector2(46f, 46f);
+            iconRt.anchoredPosition = new Vector2(8f, 0f);
+            iconRt.sizeDelta = new Vector2(44f, 44f);
             Image iconImg = iconRt.gameObject.AddComponent<Image>();
             iconImg.sprite = iconSprite;
             iconImg.preserveAspect = true;
@@ -1037,18 +1105,19 @@ namespace SurvivorIO.Editor
             rt.anchorMin = new Vector2(1f, 0.5f);
             rt.anchorMax = new Vector2(1f, 0.5f);
             rt.pivot = new Vector2(1f, 0.5f);
-            rt.anchoredPosition = new Vector2(-8f, 0f);
-            rt.sizeDelta = new Vector2(46f, 46f);
+            rt.anchoredPosition = new Vector2(-6f, 0f);
+            rt.sizeDelta = new Vector2(64f, 64f);
 
             Image img = rt.gameObject.AddComponent<Image>();
             img.sprite = btnSprite;
             img.type = Image.Type.Sliced;
             img.color = color;
+            img.raycastPadding = new Vector4(-12f, -12f, -12f, -12f); // >= 88x88 effective touch target
 
             Button btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
 
-            TMP_Text lbl = CreateTMP("Label", rt, "+", 32f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+            TMP_Text lbl = CreateTMP("Label", rt, "+", 36f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
             StretchFull(lbl.rectTransform);
             AddShadow(lbl.gameObject);
             return btn;
@@ -1126,6 +1195,7 @@ namespace SurvivorIO.Editor
             }
 
             nav.SetupNavigationReferences(buttons, tabRoots, bgs, redDots);
+            nav.SetupTabSprites(sprites.tabActive, sprites.tabInactive);
         }
 
         // ---------------------------------------------------------------------
@@ -1198,12 +1268,32 @@ namespace SurvivorIO.Editor
             stageBg.type = Image.Type.Sliced;
             stageBg.color = CardInset;
 
+            // Stylish Biome Preview Banner at top of StagePreviewBox (P5-6)
+            RectTransform biomeBannerRt = CreateRect("BiomePreviewBanner", stageBox);
+            biomeBannerRt.anchorMin = new Vector2(0f, 1f);
+            biomeBannerRt.anchorMax = new Vector2(1f, 1f);
+            biomeBannerRt.pivot = new Vector2(0.5f, 1f);
+            biomeBannerRt.anchoredPosition = new Vector2(0f, -10f);
+            biomeBannerRt.sizeDelta = new Vector2(-24f, 40f);
+            Image biomeBannerImg = biomeBannerRt.gameObject.AddComponent<Image>();
+            biomeBannerImg.sprite = sprites.card;
+            biomeBannerImg.type = Image.Type.Sliced;
+            biomeBannerImg.color = new Color(0.24f, 0.30f, 0.42f, 0.92f);
+            biomeBannerImg.raycastTarget = false;
+
+            TMP_Text biomeTagLbl = CreateTMP("BiomeTagLabel", biomeBannerRt, "BIOME: URBAN ASPHALT", 20f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+            StretchFull(biomeTagLbl.rectTransform, 12f, 12f, 2f, 2f);
+            biomeTagLbl.enableAutoSizing = true;
+            biomeTagLbl.fontSizeMin = 15f;
+            biomeTagLbl.fontSizeMax = 20f;
+            AddShadow(biomeTagLbl.gameObject);
+
             RectTransform heroRt = CreateRect("HeroPreview", stageBox);
             heroRt.anchorMin = new Vector2(0.5f, 1f);
             heroRt.anchorMax = new Vector2(0.5f, 1f);
             heroRt.pivot = new Vector2(0.5f, 1f);
-            heroRt.anchoredPosition = new Vector2(0f, -18f);
-            heroRt.sizeDelta = new Vector2(132f, 132f);
+            heroRt.anchoredPosition = new Vector2(0f, -58f);
+            heroRt.sizeDelta = new Vector2(118f, 118f);
             Image heroPreviewImg = heroRt.gameObject.AddComponent<Image>();
             heroPreviewImg.sprite = sprites.playerHero;
             heroPreviewImg.preserveAspect = true;
@@ -1213,31 +1303,42 @@ namespace SurvivorIO.Editor
             loadoutBadgeText.rectTransform.anchorMin = new Vector2(0f, 1f);
             loadoutBadgeText.rectTransform.anchorMax = new Vector2(1f, 1f);
             loadoutBadgeText.rectTransform.pivot = new Vector2(0.5f, 1f);
-            loadoutBadgeText.rectTransform.anchoredPosition = new Vector2(0f, -156f);
+            loadoutBadgeText.rectTransform.anchoredPosition = new Vector2(0f, -182f);
             loadoutBadgeText.rectTransform.sizeDelta = new Vector2(-32f, 34f);
+            loadoutBadgeText.enableAutoSizing = true;
+            loadoutBadgeText.fontSizeMin = 16f;
+            loadoutBadgeText.fontSizeMax = 22f;
 
-            TMP_Text chapterSubtitle = CreateTMP("ChapterSubtitleText", stageBox, "Survive the first outbreak in the downtown streets.", 24f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
+            TMP_Text chapterSubtitle = CreateTMP("ChapterSubtitleText", stageBox, "Survive the first outbreak in the downtown streets.", 23f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
             chapterSubtitle.textWrappingMode = TextWrappingModes.Normal;
             chapterSubtitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             chapterSubtitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             chapterSubtitle.rectTransform.pivot = new Vector2(0.5f, 1f);
-            chapterSubtitle.rectTransform.anchoredPosition = new Vector2(0f, -196f);
-            chapterSubtitle.rectTransform.sizeDelta = new Vector2(-48f, 72f);
+            chapterSubtitle.rectTransform.anchoredPosition = new Vector2(0f, -220f);
+            chapterSubtitle.rectTransform.sizeDelta = new Vector2(-48f, 68f);
+            chapterSubtitle.enableAutoSizing = true;
+            chapterSubtitle.fontSizeMin = 17f;
+            chapterSubtitle.fontSizeMax = 23f;
+            chapterSubtitle.overflowMode = TextOverflowModes.Ellipsis;
 
-            TMP_Text chapterPreview = CreateTMP("ChapterPreviewText", stageBox, "Enemy HP x1.00  |  Rewards x1.00  |  Patrol 180 Gold/hr", 23f, FontStyles.Bold, new Color(0.55f, 0.88f, 1f, 1f), TextAlignmentOptions.Center);
+            TMP_Text chapterPreview = CreateTMP("ChapterPreviewText", stageBox, "Enemy HP x1.00  |  Rewards x1.00  |  Patrol 180 Gold/hr", 22f, FontStyles.Bold, new Color(0.55f, 0.88f, 1f, 1f), TextAlignmentOptions.Center);
             chapterPreview.textWrappingMode = TextWrappingModes.Normal;
             chapterPreview.rectTransform.anchorMin = new Vector2(0f, 0f);
             chapterPreview.rectTransform.anchorMax = new Vector2(1f, 0f);
             chapterPreview.rectTransform.pivot = new Vector2(0.5f, 0f);
-            chapterPreview.rectTransform.anchoredPosition = new Vector2(0f, 84f);
+            chapterPreview.rectTransform.anchoredPosition = new Vector2(0f, 70f);
             chapterPreview.rectTransform.sizeDelta = new Vector2(-40f, 68f);
+            chapterPreview.enableAutoSizing = true;
+            chapterPreview.fontSizeMin = 16f;
+            chapterPreview.fontSizeMax = 22f;
+            chapterPreview.overflowMode = TextOverflowModes.Ellipsis;
 
-            TMP_Text chapterBest = CreateTMP("ChapterBestRecordText", stageBox, "Best Time: 00:00", 25f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text chapterBest = CreateTMP("ChapterBestRecordText", stageBox, "Best Time: 00:00", 24f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
             chapterBest.rectTransform.anchorMin = new Vector2(0f, 0f);
             chapterBest.rectTransform.anchorMax = new Vector2(1f, 0f);
             chapterBest.rectTransform.pivot = new Vector2(0.5f, 0f);
-            chapterBest.rectTransform.anchoredPosition = new Vector2(0f, 22f);
-            chapterBest.rectTransform.sizeDelta = new Vector2(-40f, 44f);
+            chapterBest.rectTransform.anchoredPosition = new Vector2(0f, 18f);
+            chapterBest.rectTransform.sizeDelta = new Vector2(-40f, 42f);
 
             // Prev / Next Chapter Carousel Buttons
             Button prevBtn = CreateStyledButton("PrevChapterButton", chapterCard, new Vector2(-438f, -26f), new Vector2(84f, 180f), sprites.btnPrimary, CardSlate, "<", 48f, out _);
@@ -1279,8 +1380,8 @@ namespace SurvivorIO.Editor
                 mIconRt.anchorMin = new Vector2(0.5f, 1f);
                 mIconRt.anchorMax = new Vector2(0.5f, 1f);
                 mIconRt.pivot = new Vector2(0.5f, 1f);
-                mIconRt.anchoredPosition = new Vector2(0f, -14f);
-                mIconRt.sizeDelta = new Vector2(72f, 72f);
+                mIconRt.anchoredPosition = new Vector2(0f, -10f);
+                mIconRt.sizeDelta = new Vector2(64f, 64f);
                 Image mIcon = mIconRt.gameObject.AddComponent<Image>();
                 mIcon.sprite = mSprites[i];
                 mIcon.preserveAspect = true;
@@ -1290,8 +1391,12 @@ namespace SurvivorIO.Editor
                 mLbl.rectTransform.anchorMin = new Vector2(0f, 0f);
                 mLbl.rectTransform.anchorMax = new Vector2(1f, 0f);
                 mLbl.rectTransform.pivot = new Vector2(0.5f, 0f);
-                mLbl.rectTransform.anchoredPosition = new Vector2(0f, 12f);
-                mLbl.rectTransform.sizeDelta = new Vector2(-12f, 44f);
+                mLbl.rectTransform.anchoredPosition = new Vector2(0f, 14f);
+                mLbl.rectTransform.sizeDelta = new Vector2(-12f, 56f);
+                mLbl.enableAutoSizing = true;
+                mLbl.fontSizeMin = 18f;
+                mLbl.fontSizeMax = 24f;
+                mLbl.overflowMode = TextOverflowModes.Ellipsis;
 
                 milestoneBtns[i] = mBtn;
                 milestoneLbls[i] = mLbl;
@@ -1478,6 +1583,7 @@ namespace SurvivorIO.Editor
                 settingsModal);
             view.SetupHeroPreviewReferences(heroPreviewImg, loadoutBadgeText);
             view.SetupUnlimitedButton(unlimitedBtn);
+            view.SetupBiomePreview(biomeBannerImg, biomeTagLbl);
 
             return root.gameObject;
         }
@@ -1594,13 +1700,13 @@ namespace SurvivorIO.Editor
             Button freeGoldBtn = CreateAdRewardCard("AdFreeGoldButton", videoRow, sprites.card, sprites.iconGold, sprites.iconAdPlay, "+1,500 Gold\n(3/3)", AccentGold, out TMP_Text freeGoldLbl);
             Button freeEnergyBtn = CreateAdRewardCard("AdFreeEnergyButton", videoRow, sprites.card, sprites.iconEnergy, sprites.iconAdPlay, "+15 Energy\n(2/2)", AccentGreen, out TMP_Text freeEnergyLbl);
 
-            // SECTION 4: GEM STORE (IAP)
+            // SECTION 4: GEM STORE (IAP - all 6 packs including Vault of Gems)
             CreateSimpleSectionHeader("GemStoreHeader", scrollContent, "GEM STORE & BUNDLES");
 
-            MetaCardRowUI[] iapCards = new MetaCardRowUI[5];
-            for (int i = 0; i < 5; i++)
+            MetaCardRowUI[] iapCards = new MetaCardRowUI[6];
+            for (int i = 0; i < 6; i++)
             {
-                iapCards[i] = CreateHorizontalCardRow("IapPack_" + i, scrollContent, 146f, sprites, sprites.iconGem);
+                iapCards[i] = CreateHorizontalCardRow("IapPack_" + i, scrollContent, 158f, sprites, sprites.iconGem);
             }
 
             view.SetupVideoAndIapReferences(freeGemsBtn, freeGemsLbl, freeGoldBtn, freeGoldLbl, freeEnergyBtn, freeEnergyLbl, iapCards);
@@ -1652,6 +1758,10 @@ namespace SurvivorIO.Editor
             title.rectTransform.pivot = new Vector2(0.5f, 1f);
             title.rectTransform.anchoredPosition = new Vector2(0f, -94f);
             title.rectTransform.sizeDelta = new Vector2(-18f, 52f);
+            title.enableAutoSizing = true;
+            title.fontSizeMin = 15f;
+            title.fontSizeMax = 22f;
+            title.overflowMode = TextOverflowModes.Ellipsis;
 
             TMP_Text subtitle = CreateTMP("Subtitle", rt, "Reward", 20f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
             subtitle.rectTransform.anchorMin = new Vector2(0f, 1f);
@@ -1659,6 +1769,10 @@ namespace SurvivorIO.Editor
             subtitle.rectTransform.pivot = new Vector2(0.5f, 1f);
             subtitle.rectTransform.anchoredPosition = new Vector2(0f, -148f);
             subtitle.rectTransform.sizeDelta = new Vector2(-18f, 34f);
+            subtitle.enableAutoSizing = true;
+            subtitle.fontSizeMin = 14f;
+            subtitle.fontSizeMax = 20f;
+            subtitle.overflowMode = TextOverflowModes.Ellipsis;
 
             Button btn = CreateStyledButton("BuyButton", rt, new Vector2(0f, -92f), new Vector2(276f, 60f), sprites.btnPrimary, AccentBlue, "BUY", 22f, out TMP_Text btnLbl);
             btn.GetComponent<RectTransform>().anchorMin = new Vector2(0.5f, 0f);
@@ -1833,34 +1947,55 @@ namespace SurvivorIO.Editor
         private static void BuildChestRevealModal(RectTransform modalsLayer, ShopTabView shopView, MetaSprites sprites)
         {
             RectTransform modalRoot = CreateModalBackdrop("ChestRevealModalRoot", modalsLayer);
-            RectTransform card = CreateModalCard("ChestRevealCard", modalRoot, new Vector2(960f, 920f), sprites.panel);
+            RectTransform card = CreateModalCard("ChestRevealCard", modalRoot, new Vector2(960f, 980f), sprites.panel);
 
             TMP_Text title = CreateTMP("Title", card, "SUPPLY CHEST REWARDS", 40f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
-            title.rectTransform.anchoredPosition = new Vector2(0f, -46f);
+            title.rectTransform.anchoredPosition = new Vector2(0f, -44f);
             title.rectTransform.sizeDelta = new Vector2(-40f, 60f);
             AddShadow(title.gameObject);
 
             RectTransform gridRt = CreateRect("RevealGrid", card);
             gridRt.anchorMin = new Vector2(0.5f, 0.5f);
             gridRt.anchorMax = new Vector2(0.5f, 0.5f);
-            gridRt.anchoredPosition = new Vector2(0f, 18f);
-            gridRt.sizeDelta = new Vector2(880f, 620f);
+            gridRt.anchoredPosition = new Vector2(0f, 34f);
+            gridRt.sizeDelta = new Vector2(880f, 640f);
 
+            // P2-1: cellSize.y = 184px fits 3 rows (11 cards on 10x Pet/Survivor pulls = 576px < 640px) with 0 overflow!
             GridLayoutGroup glg = gridRt.gameObject.AddComponent<GridLayoutGroup>();
-            glg.cellSize = new Vector2(162f, 200f);
-            glg.spacing = new Vector2(14f, 18f);
+            glg.cellSize = new Vector2(162f, 184f);
+            glg.spacing = new Vector2(14f, 12f);
             glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             glg.constraintCount = 5;
             glg.childAlignment = TextAnchor.MiddleCenter;
 
-            MetaItemSlotUI template = CreateItemSlotWidget("RevealCardTemplate", gridRt, new Vector2(162f, 200f), sprites);
+            MetaItemSlotUI template = CreateItemSlotWidget("RevealCardTemplate", gridRt, new Vector2(162f, 184f), sprites);
             template.gameObject.SetActive(false);
 
-            Button confirmBtn = CreateStyledButton("ConfirmButton", card, new Vector2(0f, -386f), new Vector2(440f, 92f), sprites.btnGold, AccentGold, "AWESOME!", 34f, out _);
+            // Bottom action buttons row: Skip | Open Again | Awesome!
+            RectTransform btnRow = CreateRect("RevealButtonsRow", card);
+            btnRow.anchorMin = new Vector2(0.5f, 0f);
+            btnRow.anchorMax = new Vector2(0.5f, 0f);
+            btnRow.pivot = new Vector2(0.5f, 0f);
+            btnRow.anchoredPosition = new Vector2(0f, 34f);
+            btnRow.sizeDelta = new Vector2(880f, 88f);
+            HorizontalLayoutGroup bHlg = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            bHlg.spacing = 16f;
+            bHlg.childControlWidth = true;
+            bHlg.childControlHeight = true;
+            bHlg.childForceExpandWidth = true;
+            bHlg.childForceExpandHeight = true;
+
+            Button skipBtn = CreateFlexButton("SkipRevealButton", btnRow, sprites.btnPrimary, AccentBlue, "SKIP", 26f, out _);
+            Button openAgainBtn = CreateFlexButton("OpenAgainButton", btnRow, sprites.btnGreen, AccentGreen, "OPEN AGAIN", 26f, out TMP_Text openAgainLbl);
+            Button confirmBtn = CreateFlexButton("ConfirmButton", btnRow, sprites.btnGold, AccentGold, "AWESOME!", 28f, out _);
+            openAgainLbl.enableAutoSizing = true;
+            openAgainLbl.fontSizeMin = 17f;
+            openAgainLbl.fontSizeMax = 26f;
 
             shopView.SetupChestRevealReferences(modalRoot.gameObject, title, gridRt, template, confirmBtn);
+            shopView.SetupChestRevealExtras(skipBtn, openAgainBtn, openAgainLbl);
             modalRoot.gameObject.SetActive(false);
         }
 
@@ -1985,11 +2120,13 @@ namespace SurvivorIO.Editor
             string[] subLabels = { "Gear", "Tech Parts", "Pets", "Survivors" };
             Button[] subBtns = new Button[4];
             Image[] subBgs = new Image[4];
+            GameObject[] subRedDots = new GameObject[4];
             for (int i = 0; i < 4; i++)
             {
                 Button b = CreateFlexButton("SubTab_" + subLabels[i].Replace(" ", ""), subTabRow, i == 0 ? sprites.tabActive : sprites.tabInactive, i == 0 ? AccentGold : CardSlate, subLabels[i], 23f, out _);
                 subBtns[i] = b;
                 subBgs[i] = b.GetComponent<Image>();
+                subRedDots[i] = CreateRedDot(b.GetComponent<RectTransform>(), sprites.iconRedDot, new Vector2(-6f, -6f));
             }
 
             // Lower Area (fills rest below y=-696)
@@ -2015,9 +2152,14 @@ namespace SurvivorIO.Editor
             cHlg.childForceExpandWidth = true;
             cHlg.childForceExpandHeight = true;
 
-            Button sortBtn = CreateFlexButton("SortButton", controlsRow, sprites.btnPrimary, CardSlate, "Sort: Rarity", 24f, out TMP_Text sortLbl);
-            Button mergeAllBtn = CreateFlexButton("MergeAllButton", controlsRow, sprites.btnGold, AccentGold, "Merge All", 24f, out _);
-            Button mergeModeBtn = CreateFlexButton("MergeModeButton", controlsRow, sprites.btnPrimary, AccentBlue, "Merge Mode", 24f, out TMP_Text mergeModeLbl);
+            Button sortBtn = CreateFlexButton("SortButton", controlsRow, sprites.btnPrimary, CardSlate, "Sort: Rarity", 21f, out TMP_Text sortLbl);
+            Button equipBestBtn = CreateFlexButton("EquipBestButton", controlsRow, sprites.btnGreen, AccentGreen, "Equip Best", 21f, out TMP_Text equipBestLbl);
+            Button mergeAllBtn = CreateFlexButton("MergeAllButton", controlsRow, sprites.btnGold, AccentGold, "Merge All", 21f, out TMP_Text mergeAllLbl);
+            Button mergeModeBtn = CreateFlexButton("MergeModeButton", controlsRow, sprites.btnPrimary, AccentBlue, "Merge Mode", 21f, out TMP_Text mergeModeLbl);
+            sortLbl.enableAutoSizing = true; sortLbl.fontSizeMin = 15f; sortLbl.fontSizeMax = 21f;
+            equipBestLbl.enableAutoSizing = true; equipBestLbl.fontSizeMin = 15f; equipBestLbl.fontSizeMax = 21f;
+            mergeAllLbl.enableAutoSizing = true; mergeAllLbl.fontSizeMin = 15f; mergeAllLbl.fontSizeMax = 21f;
+            mergeModeLbl.enableAutoSizing = true; mergeModeLbl.fontSizeMin = 15f; mergeModeLbl.fontSizeMax = 21f;
 
             // Merge Mode Panel (hidden by default)
             RectTransform mergePanel = CreateRect("MergeModePanel", gearRoot);
@@ -2094,31 +2236,7 @@ namespace SurvivorIO.Editor
             MetaItemSlotUI bagTemplate = CreateItemSlotWidget("BagSlotTemplate", bagContent, new Vector2(188f, 206f), sprites);
             bagTemplate.gameObject.SetActive(false);
 
-            // Roadmap Drawer Root (hidden by default)
-            RectTransform roadmapRoot = CreateRect("RoadmapDrawerRoot", lowerArea);
-            StretchFull(roadmapRoot);
-            Image rmBg = roadmapRoot.gameObject.AddComponent<Image>();
-            rmBg.sprite = sprites.panel;
-            rmBg.type = Image.Type.Sliced;
-            rmBg.color = PanelSlate;
-
-            TMP_Text rmTitle = CreateTMP("RoadmapTitle", roadmapRoot, "TECH PARTS", 40f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
-            rmTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
-            rmTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
-            rmTitle.rectTransform.anchoredPosition = new Vector2(0f, -86f);
-            rmTitle.rectTransform.sizeDelta = new Vector2(-48f, 60f);
-
-            TMP_Text rmBody = CreateTMP("RoadmapBody", roadmapRoot, "Coming soon!", 28f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
-            rmBody.textWrappingMode = TextWrappingModes.Normal;
-            rmBody.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-            rmBody.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-            rmBody.rectTransform.anchoredPosition = new Vector2(0f, 20f);
-            rmBody.rectTransform.sizeDelta = new Vector2(-80f, 340f);
-
-            Button rmBackBtn = CreateStyledButton("RoadmapBackButton", roadmapRoot, new Vector2(0f, -260f), new Vector2(400f, 88f), sprites.btnPrimary, AccentBlue, "BACK TO GEAR", 30f, out _);
-            roadmapRoot.gameObject.SetActive(false);
-
-            // Live Expansion Sub-Views (Tech Parts, Pets, Survivors — start inactive)
+            // Live Expansion Sub-Views (Tech Parts, Pets, Survivors — start inactive; dead RoadmapDrawer removed)
             TechPartsSubView techView = BuildTechPartsSubView(lowerArea, sprites);
             PetsSubView petsView = BuildPetsSubView(lowerArea, sprites);
             SurvivorsSubView survivorsView = BuildSurvivorsSubView(lowerArea, sprites);
@@ -2131,10 +2249,10 @@ namespace SurvivorIO.Editor
                 subBtns,
                 subBgs,
                 gearRoot.gameObject,
-                roadmapRoot.gameObject,
-                rmTitle,
-                rmBody,
-                rmBackBtn,
+                null,
+                null,
+                null,
+                null,
                 sortBtn,
                 sortLbl,
                 mergeAllBtn,
@@ -2147,6 +2265,9 @@ namespace SurvivorIO.Editor
                 mergeConfirmBtn,
                 mergeCancelBtn);
             view.SetupExpansionSubViews(techView, petsView, survivorsView, paperDollHeroImg);
+            view.SetupTabSprites(sprites.tabActive, sprites.tabInactive);
+            view.SetupEquipBestButton(equipBestBtn);
+            view.SetupSubTabRedDots(subRedDots);
 
             // Item Detail Inspector Modal (on modalsLayer)
             BuildItemInspectorModal(modalsLayer, view, sprites);
@@ -2355,8 +2476,12 @@ namespace SurvivorIO.Editor
             bHlg.childForceExpandWidth = true;
             bHlg.childForceExpandHeight = true;
 
-            Button feedBtn = CreateFlexButton("FeedLevelUpButton", btnRow, sprites.btnGreen, AccentGreen, "FEED / LEVEL UP", 24f, out TMP_Text feedBtnLbl);
-            Button mergeAllBtn = CreateFlexButton("MergeAllPetsButton", btnRow, sprites.btnGold, AccentGold, "MERGE ALL PETS", 24f, out TMP_Text mergeAllLbl);
+            Button feedBtn = CreateFlexButton("FeedLevelUpButton", btnRow, sprites.btnGreen, AccentGreen, "FEED / LEVEL UP", 21f, out TMP_Text feedBtnLbl);
+            Button levelDownPetBtn = CreateFlexButton("LevelDownPetButton", btnRow, sprites.btnRed, new Color(0.68f, 0.28f, 0.26f, 1f), "LEVEL DOWN", 21f, out TMP_Text levelDownPetLbl);
+            Button mergeAllBtn = CreateFlexButton("MergeAllPetsButton", btnRow, sprites.btnGold, AccentGold, "MERGE ALL PETS", 21f, out TMP_Text mergeAllLbl);
+            feedBtnLbl.enableAutoSizing = true; feedBtnLbl.fontSizeMin = 15f; feedBtnLbl.fontSizeMax = 21f;
+            levelDownPetLbl.enableAutoSizing = true; levelDownPetLbl.fontSizeMin = 15f; levelDownPetLbl.fontSizeMax = 21f;
+            mergeAllLbl.enableAutoSizing = true; mergeAllLbl.fontSizeMin = 15f; mergeAllLbl.fontSizeMax = 21f;
 
             // Owned Pets Grid ScrollView
             RectTransform gridScrollRt = CreateRect("OwnedPetsScrollView", root);
@@ -2411,6 +2536,7 @@ namespace SurvivorIO.Editor
                 gridContent,
                 template,
                 mergeAllLbl);
+            view.SetupLevelDownButton(levelDownPetBtn, levelDownPetLbl);
             root.gameObject.SetActive(false);
             return view;
         }
@@ -2489,7 +2615,7 @@ namespace SurvivorIO.Editor
             rosterBg.color = CardInset;
 
             RectTransform rosterContent = CreateVerticalScrollView("SurvivorRosterScroll", rosterScrollArea, 12f, 12f);
-            MetaCardRowUI heroCardTemplate = CreateHorizontalCardRow("SurvivorCardTemplate", rosterContent, 158f, sprites, sprites.playerHero);
+            MetaCardRowUI heroCardTemplate = CreateHorizontalCardRow("SurvivorCardTemplate", rosterContent, 184f, sprites, sprites.playerHero);
             heroCardTemplate.gameObject.SetActive(false);
 
             view.SetupReferences(
@@ -2692,14 +2818,14 @@ namespace SurvivorIO.Editor
             PatrolModalView view = host.gameObject.AddComponent<PatrolModalView>();
 
             RectTransform modalRoot = CreateModalBackdrop("PatrolModalRoot", host);
-            RectTransform card = CreateModalCard("PatrolCard", modalRoot, new Vector2(920f, 1020f), sprites.panel);
+            RectTransform card = CreateModalCard("PatrolCard", modalRoot, new Vector2(920f, 1140f), sprites.panel);
             Button closeBtn = CreateCloseXButton(card, sprites.btnRed);
 
             TMP_Text title = CreateTMP("Title", card, "PATROL EARNINGS", 42f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.anchoredPosition = new Vector2(0f, -48f);
-            title.rectTransform.sizeDelta = new Vector2(-120f, 56f);
+            title.rectTransform.sizeDelta = new Vector2(-140f, 56f);
 
             // Idle Patrol Section
             RectTransform idleBox = CreateRect("IdleSection", card);
@@ -2707,40 +2833,66 @@ namespace SurvivorIO.Editor
             idleBox.anchorMax = new Vector2(0.5f, 1f);
             idleBox.pivot = new Vector2(0.5f, 1f);
             idleBox.anchoredPosition = new Vector2(0f, -112f);
-            idleBox.sizeDelta = new Vector2(840f, 430f);
+            idleBox.sizeDelta = new Vector2(840f, 540f);
             Image idleBg = idleBox.gameObject.AddComponent<Image>();
             idleBg.sprite = sprites.card;
             idleBg.type = Image.Type.Sliced;
             idleBg.color = CardInset;
 
-            TMP_Text elapsedTimer = CreateTMP("ElapsedTimer", idleBox, "Patrol Time: 00:45:00 / 24:00:00", 30f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text elapsedTimer = CreateTMP("ElapsedTimer", idleBox, "Patrol Time: 00:45:00 / 24:00:00", 28f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
             elapsedTimer.rectTransform.anchorMin = new Vector2(0f, 1f);
             elapsedTimer.rectTransform.anchorMax = new Vector2(1f, 1f);
-            elapsedTimer.rectTransform.anchoredPosition = new Vector2(0f, -38f);
-            elapsedTimer.rectTransform.sizeDelta = new Vector2(-32f, 44f);
+            elapsedTimer.rectTransform.anchoredPosition = new Vector2(0f, -34f);
+            elapsedTimer.rectTransform.sizeDelta = new Vector2(-32f, 40f);
 
-            TMP_Text idleRate = CreateTMP("IdleRate", idleBox, "180 Gold/hr  |  25 XP/hr", 24f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
+            TMP_Text idleRate = CreateTMP("IdleRate", idleBox, "180 Gold/hr  |  25 XP/hr", 22f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
             idleRate.rectTransform.anchorMin = new Vector2(0f, 1f);
             idleRate.rectTransform.anchorMax = new Vector2(1f, 1f);
-            idleRate.rectTransform.anchoredPosition = new Vector2(0f, -84f);
-            idleRate.rectTransform.sizeDelta = new Vector2(-32f, 38f);
+            idleRate.rectTransform.anchoredPosition = new Vector2(0f, -74f);
+            idleRate.rectTransform.sizeDelta = new Vector2(-32f, 34f);
 
-            TMP_Text idlePreview = CreateTMP("IdlePreview", idleBox, "+135 Gold  |  +18 XP", 26f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+            TMP_Text idlePreview = CreateTMP("IdlePreview", idleBox, "+135 Gold  |  +18 XP", 23f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
             idlePreview.textWrappingMode = TextWrappingModes.Normal;
-            idlePreview.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-            idlePreview.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-            idlePreview.rectTransform.anchoredPosition = new Vector2(0f, -8f);
-            idlePreview.rectTransform.sizeDelta = new Vector2(-48f, 160f);
+            idlePreview.rectTransform.anchorMin = new Vector2(0f, 1f);
+            idlePreview.rectTransform.anchorMax = new Vector2(1f, 1f);
+            idlePreview.rectTransform.anchoredPosition = new Vector2(0f, -124f);
+            idlePreview.rectTransform.sizeDelta = new Vector2(-48f, 64f);
+            idlePreview.enableAutoSizing = true;
+            idlePreview.fontSizeMin = 16f;
+            idlePreview.fontSizeMax = 23f;
+            idlePreview.overflowMode = TextOverflowModes.Ellipsis;
 
-            Button claimIdleBtn = CreateStyledButton("ClaimIdleButton", idleBox, new Vector2(0f, -156f), new Vector2(520f, 84f), sprites.btnGold, AccentGold, "CLAIM PATROL", 30f, out TMP_Text claimIdleLbl);
+            // Visual Reward Icon Grid for Patrol Loot (P5)
+            RectTransform idleGridRt = CreateRect("IdleRewardGrid", idleBox);
+            idleGridRt.anchorMin = new Vector2(0.5f, 1f);
+            idleGridRt.anchorMax = new Vector2(0.5f, 1f);
+            idleGridRt.pivot = new Vector2(0.5f, 1f);
+            idleGridRt.anchoredPosition = new Vector2(0f, -166f);
+            idleGridRt.sizeDelta = new Vector2(790f, 240f);
+            GridLayoutGroup pGlg = idleGridRt.gameObject.AddComponent<GridLayoutGroup>();
+            pGlg.cellSize = new Vector2(146f, 160f);
+            pGlg.spacing = new Vector2(12f, 10f);
+            pGlg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            pGlg.constraintCount = 5;
+            pGlg.childAlignment = TextAnchor.MiddleCenter;
+
+            MetaItemSlotUI patrolSlotTemplate = CreateItemSlotWidget("PatrolRewardSlotTemplate", idleGridRt, new Vector2(146f, 160f), sprites);
+            patrolSlotTemplate.gameObject.SetActive(false);
+
+            Button claimIdleBtn = CreateStyledButton("ClaimIdleButton", idleBox, Vector2.zero, new Vector2(520f, 84f), sprites.btnGold, AccentGold, "CLAIM PATROL", 30f, out TMP_Text claimIdleLbl);
+            RectTransform ciRt = claimIdleBtn.GetComponent<RectTransform>();
+            ciRt.anchorMin = new Vector2(0.5f, 0f);
+            ciRt.anchorMax = new Vector2(0.5f, 0f);
+            ciRt.pivot = new Vector2(0.5f, 0f);
+            ciRt.anchoredPosition = new Vector2(0f, 20f);
 
             // Quick Patrol Section
             RectTransform quickBox = CreateRect("QuickSection", card);
             quickBox.anchorMin = new Vector2(0.5f, 1f);
             quickBox.anchorMax = new Vector2(0.5f, 1f);
             quickBox.pivot = new Vector2(0.5f, 1f);
-            quickBox.anchoredPosition = new Vector2(0f, -568f);
-            quickBox.sizeDelta = new Vector2(840f, 404f);
+            quickBox.anchoredPosition = new Vector2(0f, -674f);
+            quickBox.sizeDelta = new Vector2(840f, 416f);
             Image quickBg = quickBox.gameObject.AddComponent<Image>();
             quickBg.sprite = sprites.card;
             quickBg.type = Image.Type.Sliced;
@@ -2758,6 +2910,10 @@ namespace SurvivorIO.Editor
             quickPreview.rectTransform.anchorMax = new Vector2(1f, 0.5f);
             quickPreview.rectTransform.anchoredPosition = new Vector2(0f, 24f);
             quickPreview.rectTransform.sizeDelta = new Vector2(-48f, 140f);
+            quickPreview.enableAutoSizing = true;
+            quickPreview.fontSizeMin = 17f;
+            quickPreview.fontSizeMax = 24f;
+            quickPreview.overflowMode = TextOverflowModes.Ellipsis;
 
             Button quickEnergyBtn = CreateStyledButton("QuickEnergyButton", quickBox, new Vector2(-204f, -126f), new Vector2(380f, 92f), sprites.btnPrimary, AccentBlue, "15 Energy (3/3)", 24f, out TMP_Text quickEnergyLbl);
             Button quickAdBtn = CreateStyledButton("QuickAdButton", quickBox, new Vector2(204f, -126f), new Vector2(380f, 92f), sprites.btnGreen, AccentGreen, "Free Ad (1/1)", 24f, out TMP_Text quickAdLbl);
@@ -2775,6 +2931,7 @@ namespace SurvivorIO.Editor
                 quickEnergyLbl,
                 quickAdBtn,
                 quickAdLbl);
+            view.SetupRewardPreviewGrid(idleGridRt, patrolSlotTemplate);
 
             modalRoot.gameObject.SetActive(false);
             return view;
@@ -2902,11 +3059,18 @@ namespace SurvivorIO.Editor
 
             // Mission Rows Scroll
             RectTransform listArea = CreateRect("MissionListArea", card);
-            StretchFull(listArea, 24f, 24f, 24f, 420f);
+            StretchFull(listArea, 24f, 24f, 120f, 420f);
             RectTransform listContent = CreateVerticalScrollView("MissionScroll", listArea, 8f, 14f);
 
-            MetaCardRowUI rowTemplate = CreateHorizontalCardRow("MissionRowTemplate", listContent, 144f, sprites, sprites.iconMission);
+            MetaCardRowUI rowTemplate = CreateHorizontalCardRow("MissionRowTemplate", listContent, 158f, sprites, sprites.iconMission);
             rowTemplate.gameObject.SetActive(false);
+
+            Button claimAllMissionsBtn = CreateStyledButton("ClaimAllMissionsButton", card, Vector2.zero, new Vector2(480f, 84f), sprites.btnGold, AccentGold, "CLAIM ALL", 30f, out TMP_Text claimAllMissionsLbl);
+            RectTransform camRt = claimAllMissionsBtn.GetComponent<RectTransform>();
+            camRt.anchorMin = new Vector2(0.5f, 0f);
+            camRt.anchorMax = new Vector2(0.5f, 0f);
+            camRt.pivot = new Vector2(0.5f, 0f);
+            camRt.anchoredPosition = new Vector2(0f, 22f);
 
             view.SetupReferences(
                 modalRoot.gameObject,
@@ -2922,6 +3086,8 @@ namespace SurvivorIO.Editor
                 chestImgs,
                 listContent,
                 rowTemplate);
+            view.SetupTabSprites(sprites.tabActive, sprites.tabInactive);
+            view.SetupClaimAllButton(claimAllMissionsBtn, claimAllMissionsLbl);
 
             modalRoot.gameObject.SetActive(false);
             return view;
@@ -2967,7 +3133,7 @@ namespace SurvivorIO.Editor
             StretchFull(mailScrollArea, 0f, 0f, 108f, 0f);
             RectTransform mailContainer = CreateVerticalScrollView("MailScroll", mailScrollArea, 8f, 14f);
 
-            MetaCardRowUI mailTemplate = CreateHorizontalCardRow("MailRowTemplate", mailContainer, 168f, sprites, sprites.iconMail);
+            MetaCardRowUI mailTemplate = CreateHorizontalCardRow("MailRowTemplate", mailContainer, 224f, sprites, sprites.iconMail);
             mailTemplate.gameObject.SetActive(false);
 
             TMP_Text emptyMailLbl = CreateTMP("EmptyMailText", mailScrollArea, "No messages in inbox.", 28f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
@@ -2998,7 +3164,7 @@ namespace SurvivorIO.Editor
             MetaCardRowUI[] sevenDayCards = new MetaCardRowUI[7];
             for (int i = 0; i < 7; i++)
             {
-                sevenDayCards[i] = CreateHorizontalCardRow("LoginDay_" + (i + 1), loginContent, 124f, sprites, sprites.iconCalendar);
+                sevenDayCards[i] = CreateHorizontalCardRow("LoginDay_" + (i + 1), loginContent, 142f, sprites, sprites.iconCalendar);
             }
 
             Button claimTodayBtn = CreateStyledButton("ClaimTodayButton", loginRoot, Vector2.zero, new Vector2(500f, 88f), sprites.btnGreen, AccentGreen, "CLAIM TODAY'S REWARD", 28f, out TMP_Text claimTodayLbl);
@@ -3027,6 +3193,7 @@ namespace SurvivorIO.Editor
                 loginStatusLbl,
                 claimTodayBtn,
                 claimTodayLbl);
+            view.SetupTabSprites(sprites.tabActive, sprites.tabInactive);
 
             modalRoot.gameObject.SetActive(false);
             return view;
@@ -3052,10 +3219,10 @@ namespace SurvivorIO.Editor
             Slider bgmSlider = CreateLabeledSlider("BgmSliderRow", card, -138f, "BGM Volume", sprites, out TMP_Text bgmLbl);
             Slider sfxSlider = CreateLabeledSlider("SfxSliderRow", card, -242f, "SFX Volume", sprites, out TMP_Text sfxLbl);
 
-            // Gameplay Toggles
-            Toggle hapticsToggle = CreateLabeledToggle("HapticsToggleRow", card, -352f, "Haptics Vibration", true, sprites);
-            Toggle joystickToggle = CreateLabeledToggle("JoystickToggleRow", card, -438f, "Show Virtual Joystick", true, sprites);
-            Toggle reducedVfxToggle = CreateLabeledToggle("ReducedVfxToggleRow", card, -524f, "Reduced Combat VFX", false, sprites);
+            // Gameplay Toggles (clear ON/OFF pill switches)
+            Toggle hapticsToggle = CreateLabeledToggle("HapticsToggleRow", card, -352f, "Haptics Vibration", true, sprites, out TMP_Text hapticsStateLbl);
+            Toggle joystickToggle = CreateLabeledToggle("JoystickToggleRow", card, -438f, "Show Virtual Joystick", true, sprites, out TMP_Text joystickStateLbl);
+            Toggle reducedVfxToggle = CreateLabeledToggle("ReducedVfxToggleRow", card, -524f, "Reduced Combat VFX", false, sprites, out TMP_Text reducedVfxStateLbl);
 
             // Player ID Row
             RectTransform idBox = CreateRect("PlayerIdBox", card);
@@ -3130,6 +3297,7 @@ namespace SurvivorIO.Editor
                 giftFeedback,
                 resetBtn,
                 resetLbl);
+            view.SetupToggleStateLabels(hapticsStateLbl, joystickStateLbl, reducedVfxStateLbl);
 
             modalRoot.gameObject.SetActive(false);
             return view;
@@ -3157,6 +3325,10 @@ namespace SurvivorIO.Editor
             rewardBody.rectTransform.anchorMax = new Vector2(1f, 1f);
             rewardBody.rectTransform.anchoredPosition = new Vector2(0f, -148f);
             rewardBody.rectTransform.sizeDelta = new Vector2(-72f, 130f);
+            rewardBody.enableAutoSizing = true;
+            rewardBody.fontSizeMin = 17f;
+            rewardBody.fontSizeMax = 26f;
+            rewardBody.overflowMode = TextOverflowModes.Ellipsis;
 
             RectTransform rewardGrid = CreateRect("RewardGrid", rewardCard);
             rewardGrid.anchorMin = new Vector2(0.5f, 0.5f);
@@ -3257,6 +3429,118 @@ namespace SurvivorIO.Editor
             TMP_Text toastMsg = CreateTMP("ToastText", toastRt, "Toast message", 26f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
             StretchFull(toastMsg.rectTransform, 20f, 20f, 8f, 8f);
 
+            // 5. Gem-Spend Confirmation Modal (P2-12)
+            RectTransform gemConfirmRoot = CreateModalBackdrop("GemConfirmModalRoot", modalsLayer);
+            RectTransform gemConfirmCard = CreateModalCard("GemConfirmCard", gemConfirmRoot, new Vector2(840f, 500f), sprites.panel);
+
+            TMP_Text gemConfirmTitle = CreateTMP("GemConfirmTitle", gemConfirmCard, "CONFIRM GEM SPEND", 38f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            gemConfirmTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
+            gemConfirmTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
+            gemConfirmTitle.rectTransform.anchoredPosition = new Vector2(0f, -54f);
+            gemConfirmTitle.rectTransform.sizeDelta = new Vector2(-48f, 56f);
+
+            TMP_Text gemConfirmBody = CreateTMP("GemConfirmBody", gemConfirmCard, "Spend 300 Gems to open this chest?", 28f, FontStyles.Normal, Color.white, TextAlignmentOptions.Center);
+            gemConfirmBody.textWrappingMode = TextWrappingModes.Normal;
+            gemConfirmBody.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            gemConfirmBody.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            gemConfirmBody.rectTransform.anchoredPosition = new Vector2(0f, 12f);
+            gemConfirmBody.rectTransform.sizeDelta = new Vector2(-72f, 160f);
+            gemConfirmBody.enableAutoSizing = true;
+            gemConfirmBody.fontSizeMin = 18f;
+            gemConfirmBody.fontSizeMax = 28f;
+            gemConfirmBody.overflowMode = TextOverflowModes.Ellipsis;
+
+            Button gemConfirmOkBtn = CreateStyledButton("GemConfirmOkButton", gemConfirmCard, new Vector2(-186f, -162f), new Vector2(336f, 88f), sprites.btnGold, AccentGold, "SPEND GEMS", 28f, out _);
+            Button gemConfirmCancelBtn = CreateStyledButton("GemConfirmCancelButton", gemConfirmCard, new Vector2(186f, -162f), new Vector2(336f, 88f), sprites.btnRed, AccentRed, "CANCEL", 28f, out _);
+
+            // 6. Offline "Welcome Back!" Patrol Earnings Modal (P5-3)
+            RectTransform offlineRoot = CreateModalBackdrop("OfflineWelcomeModalRoot", modalsLayer);
+            RectTransform offlineCard = CreateModalCard("OfflineWelcomeCard", offlineRoot, new Vector2(900f, 860f), sprites.panel);
+            Button offlineCloseBtn = CreateCloseXButton(offlineCard, sprites.btnRed);
+
+            TMP_Text offlineTitle = CreateTMP("OfflineTitle", offlineCard, "WELCOME BACK!", 44f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            offlineTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
+            offlineTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
+            offlineTitle.rectTransform.anchoredPosition = new Vector2(0f, -48f);
+            offlineTitle.rectTransform.sizeDelta = new Vector2(-140f, 60f);
+
+            TMP_Text offlineTime = CreateTMP("OfflineTimeText", offlineCard, "Offline Patrol: 01:00:00", 28f, FontStyles.Bold, new Color(0.55f, 0.90f, 1f, 1f), TextAlignmentOptions.Center);
+            offlineTime.rectTransform.anchorMin = new Vector2(0f, 1f);
+            offlineTime.rectTransform.anchorMax = new Vector2(1f, 1f);
+            offlineTime.rectTransform.anchoredPosition = new Vector2(0f, -110f);
+            offlineTime.rectTransform.sizeDelta = new Vector2(-48f, 42f);
+
+            TMP_Text offlineBody = CreateTMP("OfflineBodyText", offlineCard, "Your survivors gathered loot while you were away!", 24f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
+            offlineBody.textWrappingMode = TextWrappingModes.Normal;
+            offlineBody.rectTransform.anchorMin = new Vector2(0f, 1f);
+            offlineBody.rectTransform.anchorMax = new Vector2(1f, 1f);
+            offlineBody.rectTransform.anchoredPosition = new Vector2(0f, -172f);
+            offlineBody.rectTransform.sizeDelta = new Vector2(-72f, 80f);
+            offlineBody.enableAutoSizing = true;
+            offlineBody.fontSizeMin = 17f;
+            offlineBody.fontSizeMax = 24f;
+            offlineBody.overflowMode = TextOverflowModes.Ellipsis;
+
+            RectTransform offlineGrid = CreateRect("OfflineWelcomeGrid", offlineCard);
+            offlineGrid.anchorMin = new Vector2(0.5f, 0.5f);
+            offlineGrid.anchorMax = new Vector2(0.5f, 0.5f);
+            offlineGrid.anchoredPosition = new Vector2(0f, -46f);
+            offlineGrid.sizeDelta = new Vector2(820f, 360f);
+            GridLayoutGroup oGlg = offlineGrid.gameObject.AddComponent<GridLayoutGroup>();
+            oGlg.cellSize = new Vector2(150f, 168f);
+            oGlg.spacing = new Vector2(14f, 14f);
+            oGlg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            oGlg.constraintCount = 5;
+            oGlg.childAlignment = TextAnchor.MiddleCenter;
+
+            MetaItemSlotUI offlineSlotTemplate = CreateItemSlotWidget("OfflineSlotTemplate", offlineGrid, new Vector2(150f, 168f), sprites);
+            offlineSlotTemplate.gameObject.SetActive(false);
+
+            Button offlineClaimBtn = CreateStyledButton("OfflineClaimButton", offlineCard, new Vector2(0f, -346f), new Vector2(480f, 92f), sprites.btnGold, AccentGold, "CLAIM EARNINGS!", 32f, out _);
+
+            // 7. Async Scene Loading Transition Overlay (P5-2)
+            RectTransform loadingRoot = CreateRect("LoadingOverlayRoot", modalsLayer);
+            StretchFull(loadingRoot);
+            Image loadingBg = loadingRoot.gameObject.AddComponent<Image>();
+            loadingBg.color = new Color(0.055f, 0.075f, 0.125f, 0.98f);
+            loadingBg.raycastTarget = true;
+
+            TMP_Text loadingStatus = CreateTMP("LoadingStatusText", loadingRoot, "DEPLOYING TO BATTLEFIELD...", 40f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            loadingStatus.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            loadingStatus.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            loadingStatus.rectTransform.anchoredPosition = new Vector2(0f, 90f);
+            loadingStatus.rectTransform.sizeDelta = new Vector2(-80f, 68f);
+            AddShadow(loadingStatus.gameObject);
+
+            RectTransform loadTrack = CreateRect("LoadingProgressTrack", loadingRoot);
+            loadTrack.anchorMin = new Vector2(0.5f, 0.5f);
+            loadTrack.anchorMax = new Vector2(0.5f, 0.5f);
+            loadTrack.anchoredPosition = new Vector2(0f, 0f);
+            loadTrack.sizeDelta = new Vector2(780f, 36f);
+            Image loadTrackImg = loadTrack.gameObject.AddComponent<Image>();
+            loadTrackImg.sprite = sprites.card;
+            loadTrackImg.type = Image.Type.Sliced;
+            loadTrackImg.color = CardInset;
+
+            RectTransform loadFillRt = CreateRect("LoadingProgressFill", loadTrack);
+            StretchFull(loadFillRt, 4f, 4f, 4f, 4f);
+            Image loadFillImg = loadFillRt.gameObject.AddComponent<Image>();
+            loadFillImg.sprite = sprites.uiBarFill != null ? sprites.uiBarFill : sprites.btnGreen;
+            loadFillImg.type = Image.Type.Filled;
+            loadFillImg.fillMethod = Image.FillMethod.Horizontal;
+            loadFillImg.fillAmount = 0f;
+            loadFillImg.color = AccentGold;
+
+            TMP_Text loadingTip = CreateTMP("LoadingTipText", loadingRoot, "Tip: Pair Kunai + Scroll at Lv.5 to unlock Spirit Shuriken!", 26f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
+            loadingTip.textWrappingMode = TextWrappingModes.Normal;
+            loadingTip.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            loadingTip.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            loadingTip.rectTransform.anchoredPosition = new Vector2(0f, -110f);
+            loadingTip.rectTransform.sizeDelta = new Vector2(-100f, 110f);
+            loadingTip.enableAutoSizing = true;
+            loadingTip.fontSizeMin = 18f;
+            loadingTip.fontSizeMax = 26f;
+
             nav.SetupOverlayReferences(
                 toastRt.gameObject,
                 toastGroup,
@@ -3279,10 +3563,31 @@ namespace SurvivorIO.Editor
                 iapConfirmBtn,
                 iapCancelBtn);
 
+            nav.SetupExtraOverlays(
+                gemConfirmRoot.gameObject,
+                gemConfirmTitle,
+                gemConfirmBody,
+                gemConfirmOkBtn,
+                gemConfirmCancelBtn,
+                offlineRoot.gameObject,
+                offlineTime,
+                offlineBody,
+                offlineGrid,
+                offlineSlotTemplate,
+                offlineClaimBtn,
+                offlineCloseBtn,
+                loadingRoot.gameObject,
+                loadFillImg,
+                loadingTip,
+                loadingStatus);
+
             toastRt.gameObject.SetActive(false);
             rewardRoot.gameObject.SetActive(false);
             adRoot.gameObject.SetActive(false);
             iapRoot.gameObject.SetActive(false);
+            gemConfirmRoot.gameObject.SetActive(false);
+            offlineRoot.gameObject.SetActive(false);
+            loadingRoot.gameObject.SetActive(false);
         }
 
         // =====================================================================
@@ -3318,7 +3623,7 @@ namespace SurvivorIO.Editor
             bridge.SetupExpansionReferences(petProjPrefab);
             EditorUtility.SetDirty(bridge);
 
-            // 2. Add QuitToMenuButton to PauseOverlayRoot/PauseCard (idempotent)
+            // 2. Add QuitToMenuButton to PauseOverlayRoot/PauseCard (idempotent, preserves PauseDamageBreakdown layout)
             Sprite btnSprite = sprites.uiBarFill != null ? sprites.uiBarFill : sprites.btnPrimary;
             if (session != null)
             {
@@ -3328,21 +3633,21 @@ namespace SurvivorIO.Editor
                     RectTransform pauseCardRt = pauseCard as RectTransform;
                     if (pauseCardRt != null)
                     {
-                        pauseCardRt.sizeDelta = new Vector2(720f, 640f);
+                        pauseCardRt.sizeDelta = new Vector2(820f, 1060f);
                     }
 
                     Transform resumeTr = pauseCard.Find("ResumeButton");
                     if (resumeTr is RectTransform resumeRt)
                     {
-                        resumeRt.anchoredPosition = new Vector2(0f, 92f);
-                        resumeRt.sizeDelta = new Vector2(480f, 98f);
+                        resumeRt.anchoredPosition = new Vector2(0f, -108f);
+                        resumeRt.sizeDelta = new Vector2(500f, 92f);
                     }
 
                     Transform restartTr = pauseCard.Find("RestartButton");
                     if (restartTr is RectTransform restartRt)
                     {
-                        restartRt.anchoredPosition = new Vector2(0f, -34f);
-                        restartRt.sizeDelta = new Vector2(480f, 98f);
+                        restartRt.anchoredPosition = new Vector2(0f, -220f);
+                        restartRt.sizeDelta = new Vector2(500f, 92f);
                     }
 
                     Transform existingQuit = pauseCard.Find("QuitToMenuButton");
@@ -3353,8 +3658,8 @@ namespace SurvivorIO.Editor
                         RectTransform qRt = existingQuit as RectTransform;
                         if (qRt != null)
                         {
-                            qRt.anchoredPosition = new Vector2(0f, -160f);
-                            qRt.sizeDelta = new Vector2(480f, 98f);
+                            qRt.anchoredPosition = new Vector2(0f, -332f);
+                            qRt.sizeDelta = new Vector2(500f, 92f);
                         }
                     }
                     else
@@ -3362,8 +3667,8 @@ namespace SurvivorIO.Editor
                         quitBtn = CreateStyledButton(
                             "QuitToMenuButton",
                             pauseCardRt,
-                            new Vector2(0f, -160f),
-                            new Vector2(480f, 98f),
+                            new Vector2(0f, -332f),
+                            new Vector2(500f, 92f),
                             btnSprite,
                             new Color(0.32f, 0.38f, 0.50f, 1f),
                             "QUIT TO MENU",
@@ -3377,7 +3682,7 @@ namespace SurvivorIO.Editor
                 }
             }
 
-            // 3. Add LootSummaryText + ReturnToMenuButton to EndScreenRoot/EndCard (idempotent)
+            // 3. Add LootSummaryText + ReturnToMenuButton to EndScreenRoot/EndCard (idempotent, preserves EndDamageBreakdown layout)
             if (endScreen != null)
             {
                 Transform endCard = FindTransformByNameInScene(gameScene, "EndCard");
@@ -3386,13 +3691,7 @@ namespace SurvivorIO.Editor
                     RectTransform endCardRt = endCard as RectTransform;
                     if (endCardRt != null)
                     {
-                        endCardRt.sizeDelta = new Vector2(840f, 890f);
-                    }
-
-                    Transform statsTr = endCard.Find("StatsPanel");
-                    if (statsTr is RectTransform statsRt)
-                    {
-                        statsRt.anchoredPosition = new Vector2(0f, 88f);
+                        endCardRt.sizeDelta = new Vector2(880f, 1340f);
                     }
 
                     Transform existingLoot = endCard.Find("LootSummaryText");
@@ -3403,22 +3702,26 @@ namespace SurvivorIO.Editor
                     }
                     else
                     {
-                        lootText = CreateTMP("LootSummaryText", endCardRt, "+450 Gold  +80 XP", 28f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+                        lootText = CreateTMP("LootSummaryText", endCardRt, "+450 Gold  +80 XP", 26f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
                         lootText.textWrappingMode = TextWrappingModes.Normal;
                         AddShadow(lootText.gameObject);
                     }
+                    lootText.enableAutoSizing = true;
+                    lootText.fontSizeMin = 17f;
+                    lootText.fontSizeMax = 26f;
+                    lootText.overflowMode = TextOverflowModes.Ellipsis;
                     RectTransform lootRt = lootText.rectTransform;
                     lootRt.anchorMin = new Vector2(0.5f, 0.5f);
                     lootRt.anchorMax = new Vector2(0.5f, 0.5f);
-                    lootRt.anchoredPosition = new Vector2(0f, -118f);
-                    lootRt.sizeDelta = new Vector2(720f, 92f);
+                    lootRt.anchoredPosition = new Vector2(0f, -196f);
+                    lootRt.sizeDelta = new Vector2(760f, 94f);
                     lootText.gameObject.SetActive(false);
 
                     Transform endRestartTr = endCard.Find("EndRestartButton");
                     if (endRestartTr is RectTransform erRt)
                     {
-                        erRt.anchoredPosition = new Vector2(0f, -236f);
-                        erRt.sizeDelta = new Vector2(520f, 98f);
+                        erRt.anchoredPosition = new Vector2(0f, -334f);
+                        erRt.sizeDelta = new Vector2(540f, 94f);
                     }
 
                     Transform existingReturn = endCard.Find("ReturnToMenuButton");
@@ -3429,8 +3732,8 @@ namespace SurvivorIO.Editor
                         RectTransform rRt = existingReturn as RectTransform;
                         if (rRt != null)
                         {
-                            rRt.anchoredPosition = new Vector2(0f, -354f);
-                            rRt.sizeDelta = new Vector2(520f, 98f);
+                            rRt.anchoredPosition = new Vector2(0f, -448f);
+                            rRt.sizeDelta = new Vector2(540f, 94f);
                         }
                     }
                     else
@@ -3438,12 +3741,12 @@ namespace SurvivorIO.Editor
                         returnBtn = CreateStyledButton(
                             "ReturnToMenuButton",
                             endCardRt,
-                            new Vector2(0f, -354f),
-                            new Vector2(520f, 98f),
+                            new Vector2(0f, -448f),
+                            new Vector2(540f, 94f),
                             btnSprite,
                             AccentGold,
                             "RETURN TO MENU",
-                            36f,
+                            34f,
                             out _);
                     }
 
@@ -3623,25 +3926,37 @@ namespace SurvivorIO.Editor
             iconImg.preserveAspect = true;
             iconImg.raycastTarget = false;
 
-            // Title, Subtitle, Detail (middle)
-            TMP_Text title = CreateTMP("Title", rt, "Card Title", 26f, FontStyles.Bold, Color.white, TextAlignmentOptions.MidlineLeft);
+            // Title, Subtitle, Detail (middle — P2-1 non-overlapping vertical bands + AutoSize + Ellipsis)
+            TMP_Text title = CreateTMP("Title", rt, "Card Title", 25f, FontStyles.Bold, Color.white, TextAlignmentOptions.MidlineLeft);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
-            title.rectTransform.offsetMin = new Vector2(106f, -48f);
+            title.rectTransform.offsetMin = new Vector2(106f, -46f);
             title.rectTransform.offsetMax = new Vector2(-240f, -10f);
+            title.enableAutoSizing = true;
+            title.fontSizeMin = 17f;
+            title.fontSizeMax = 25f;
+            title.overflowMode = TextOverflowModes.Ellipsis;
 
-            TMP_Text subtitle = CreateTMP("Subtitle", rt, "Subtitle info", 21f, FontStyles.Normal, TextMuted, TextAlignmentOptions.MidlineLeft);
+            TMP_Text subtitle = CreateTMP("Subtitle", rt, "Subtitle info", 20f, FontStyles.Normal, TextMuted, TextAlignmentOptions.MidlineLeft);
             subtitle.textWrappingMode = TextWrappingModes.Normal;
-            subtitle.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-            subtitle.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-            subtitle.rectTransform.offsetMin = new Vector2(106f, -22f);
-            subtitle.rectTransform.offsetMax = new Vector2(-240f, 22f);
+            subtitle.rectTransform.anchorMin = new Vector2(0f, 0f);
+            subtitle.rectTransform.anchorMax = new Vector2(1f, 1f);
+            subtitle.rectTransform.offsetMin = new Vector2(106f, 48f);
+            subtitle.rectTransform.offsetMax = new Vector2(-240f, -48f);
+            subtitle.enableAutoSizing = true;
+            subtitle.fontSizeMin = 14f;
+            subtitle.fontSizeMax = 20f;
+            subtitle.overflowMode = TextOverflowModes.Ellipsis;
 
             TMP_Text detail = CreateTMP("Detail", rt, "Details", 20f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
             detail.rectTransform.anchorMin = new Vector2(0f, 0f);
             detail.rectTransform.anchorMax = new Vector2(1f, 0f);
-            detail.rectTransform.offsetMin = new Vector2(106f, 16f);
-            detail.rectTransform.offsetMax = new Vector2(-240f, 44f);
+            detail.rectTransform.offsetMin = new Vector2(106f, 14f);
+            detail.rectTransform.offsetMax = new Vector2(-240f, 46f);
+            detail.enableAutoSizing = true;
+            detail.fontSizeMin = 14f;
+            detail.fontSizeMax = 20f;
+            detail.overflowMode = TextOverflowModes.Ellipsis;
 
             // Progress fill strip at bottom
             RectTransform progTrack = CreateRect("ProgressFill", rt);
@@ -3790,12 +4105,12 @@ namespace SurvivorIO.Editor
 
         private static Button CreateCloseXButton(RectTransform card, Sprite redSprite)
         {
-            Button btn = CreateStyledButton("CloseButton", card, Vector2.zero, new Vector2(68f, 68f), redSprite, AccentRed, "X", 34f, out _);
+            Button btn = CreateStyledButton("CloseButton", card, Vector2.zero, new Vector2(84f, 84f), redSprite, AccentRed, "X", 38f, out _);
             RectTransform rt = btn.GetComponent<RectTransform>();
             rt.anchorMin = new Vector2(1f, 1f);
             rt.anchorMax = new Vector2(1f, 1f);
             rt.pivot = new Vector2(1f, 1f);
-            rt.anchoredPosition = new Vector2(-18f, -18f);
+            rt.anchoredPosition = new Vector2(-14f, -14f);
             return btn;
         }
 
@@ -3858,7 +4173,7 @@ namespace SurvivorIO.Editor
             return slider;
         }
 
-        private static Toggle CreateLabeledToggle(string name, RectTransform card, float yOffset, string labelText, bool defaultOn, MetaSprites sprites)
+        private static Toggle CreateLabeledToggle(string name, RectTransform card, float yOffset, string labelText, bool defaultOn, MetaSprites sprites, out TMP_Text stateLbl)
         {
             RectTransform row = CreateRect(name, card);
             row.anchorMin = new Vector2(0.5f, 1f);
@@ -3874,7 +4189,7 @@ namespace SurvivorIO.Editor
 
             TMP_Text lbl = CreateTMP("Label", row, labelText, 26f, FontStyles.Bold, Color.white, TextAlignmentOptions.MidlineLeft);
             lbl.rectTransform.anchorMin = new Vector2(0f, 0f);
-            lbl.rectTransform.anchorMax = new Vector2(0.8f, 1f);
+            lbl.rectTransform.anchorMax = new Vector2(0.76f, 1f);
             lbl.rectTransform.offsetMin = new Vector2(24f, 0f);
             lbl.rectTransform.offsetMax = Vector2.zero;
 
@@ -3882,19 +4197,24 @@ namespace SurvivorIO.Editor
             boxRt.anchorMin = new Vector2(1f, 0.5f);
             boxRt.anchorMax = new Vector2(1f, 0.5f);
             boxRt.pivot = new Vector2(1f, 0.5f);
-            boxRt.anchoredPosition = new Vector2(-20f, 0f);
-            boxRt.sizeDelta = new Vector2(50f, 50f);
+            boxRt.anchoredPosition = new Vector2(-18f, 0f);
+            boxRt.sizeDelta = new Vector2(108f, 48f);
             Image boxImg = boxRt.gameObject.AddComponent<Image>();
             boxImg.sprite = sprites.card;
             boxImg.type = Image.Type.Sliced;
-            boxImg.color = PanelSlate;
+            boxImg.color = defaultOn ? AccentGreen : new Color(0.24f, 0.28f, 0.36f, 1f);
 
             RectTransform checkRt = CreateRect("Checkmark", boxRt);
-            StretchFull(checkRt, 8f, 8f, 8f, 8f);
+            StretchFull(checkRt, 4f, 4f, 4f, 4f);
             Image checkImg = checkRt.gameObject.AddComponent<Image>();
             checkImg.sprite = sprites.btnGreen;
             checkImg.type = Image.Type.Sliced;
-            checkImg.color = AccentGreen;
+            checkImg.color = new Color(0.16f, 0.68f, 0.32f, 1f);
+            checkImg.raycastTarget = false;
+
+            stateLbl = CreateTMP("ToggleStateLabel", boxRt, defaultOn ? "ON" : "OFF", 22f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+            StretchFull(stateLbl.rectTransform);
+            AddShadow(stateLbl.gameObject);
 
             Toggle toggle = row.gameObject.AddComponent<Toggle>();
             toggle.targetGraphic = boxImg;

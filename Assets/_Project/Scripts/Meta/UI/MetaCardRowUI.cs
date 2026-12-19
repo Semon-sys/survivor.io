@@ -86,7 +86,8 @@ namespace SurvivorIO.Meta.UI
             float progressNormalized = -1f,
             string badge = null,
             Color? backgroundColor = null,
-            Sprite icon = null)
+            Sprite icon = null,
+            Color? buttonColor = null)
         {
             _onActionClicked = onClick;
 
@@ -143,13 +144,21 @@ namespace SurvivorIO.Meta.UI
                 }
                 else
                 {
-                    iconImage.enabled = false;
+                    iconImage.enabled = iconImage.sprite != null;
                 }
             }
 
             if (actionButton != null)
             {
                 actionButton.interactable = buttonInteractable;
+                if (buttonColor.HasValue)
+                {
+                    MetaUIHelper.ApplyButtonColor(actionButton, buttonColor.Value);
+                }
+                else if (!buttonInteractable)
+                {
+                    MetaUIHelper.ApplyButtonColor(actionButton, MetaUIHelper.ColorBtnDisabled);
+                }
             }
 
             if (actionButtonText != null)
@@ -169,6 +178,7 @@ namespace SurvivorIO.Meta.UI
 
         private void HandleActionClick()
         {
+            MetaUIHelper.PlayUiClick();
             _onActionClicked?.Invoke();
         }
     }

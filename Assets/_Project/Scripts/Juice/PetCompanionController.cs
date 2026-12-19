@@ -43,6 +43,7 @@ namespace SurvivorIO.Juice
         private float _recoilTimer;
         private Vector3 _baseScale = Vector3.one;
         private bool _isConfigured;
+        private string _damageSourceName = "Battle Pet";
 
         public PetDefinitionSO Definition => _definition;
         public bool IsConfigured => _isConfigured;
@@ -85,6 +86,9 @@ namespace SurvivorIO.Juice
 
             gameObject.SetActive(true);
             _isConfigured = true;
+            _damageSourceName = !string.IsNullOrEmpty(_definition.displayName)
+                ? "Pet: " + _definition.displayName
+                : "Battle Pet";
 
             float rarityMult = MetaSlotUtility.GetRarityStatMultiplier(_rarity);
             float starMult = 1f + _stars * 0.1f;
@@ -269,10 +273,8 @@ namespace SurvivorIO.Juice
 
             _recoilTimer = 0.14f;
 
-            // Roll crit using player's active crit modifiers
-            PlayerStatModifiers mods = player.StatModifiers;
-            bool isCrit = mods.critChance > 0f && Random.value < mods.critChance;
-            float finalDamage = _scaledBaseDamage * (isCrit ? Mathf.Max(1.25f, mods.critDamageMultiplier) : 1f);
+            // Uniform per-hit crit rolling is handled by EnemyController.TakeDamage (always pass isCrit: false)
+            float finalDamage = _scaledBaseDamage;
             Sprite projSprite = _definition.projectileSprite;
 
             GameObject prefab = GetOrCreateProjectilePrefab();
@@ -285,6 +287,7 @@ namespace SurvivorIO.Juice
                     PetProjectile proj = SpawnPetProjectile(world, prefab, targetPos);
                     if (proj != null)
                     {
+                        proj.SetDamageSourceName(_damageSourceName);
                         proj.LaunchAcidPool(
                             world,
                             targetPos,
@@ -296,7 +299,7 @@ namespace SurvivorIO.Juice
                             slowDuration: 0.65f,
                             sprite: projSprite,
                             tint: toxicTint,
-                            isCrit: isCrit);
+                            isCrit: false);
                     }
                     GameEvents.RaiseBurstVfxRequested(targetPos, new Color(0.42f, 0.98f, 0.32f, 1f), 6, 0.9f);
                     break;
@@ -318,6 +321,7 @@ namespace SurvivorIO.Juice
                         PetProjectile proj = SpawnPetProjectile(world, prefab, _logicalPos);
                         if (proj != null)
                         {
+                            proj.SetDamageSourceName(_damageSourceName);
                             proj.LaunchLinear(
                                 world,
                                 _logicalPos,
@@ -331,7 +335,7 @@ namespace SurvivorIO.Juice
                                 lifetime: 1.4f,
                                 sprite: projSprite,
                                 tint: goldTint,
-                                isCrit: isCrit);
+                                isCrit: false);
                         }
                     }
                     GameEvents.RaiseBurstVfxRequested(_logicalPos, goldTint, 4, 0.7f);
@@ -344,6 +348,7 @@ namespace SurvivorIO.Juice
                     PetProjectile proj = SpawnPetProjectile(world, prefab, _logicalPos);
                     if (proj != null)
                     {
+                        proj.SetDamageSourceName(_damageSourceName);
                         float dist = toTarget.magnitude;
                         float lungeSpeed = dist > 2.8f ? Mathf.Min(11f, dist / 0.34f) : 2.5f;
                         proj.LaunchExpandingWave(
@@ -359,7 +364,7 @@ namespace SurvivorIO.Juice
                             healPlayerOnHit: 0f,
                             sprite: projSprite,
                             tint: sonicTint,
-                            isCrit: isCrit);
+                            isCrit: false);
                     }
                     GameEvents.RaiseBurstVfxRequested(_logicalPos, sonicTint, 5, 0.85f);
                     break;
@@ -371,6 +376,7 @@ namespace SurvivorIO.Juice
                     PetProjectile proj = SpawnPetProjectile(world, prefab, _logicalPos);
                     if (proj != null)
                     {
+                        proj.SetDamageSourceName(_damageSourceName);
                         proj.LaunchExpandingWave(
                             world,
                             _logicalPos,
@@ -384,7 +390,7 @@ namespace SurvivorIO.Juice
                             healPlayerOnHit: 2f,
                             sprite: projSprite,
                             tint: clawTint,
-                            isCrit: isCrit);
+                            isCrit: false);
                     }
                     GameEvents.RaiseBurstVfxRequested(_logicalPos, clawTint, 5, 0.8f);
                     break;

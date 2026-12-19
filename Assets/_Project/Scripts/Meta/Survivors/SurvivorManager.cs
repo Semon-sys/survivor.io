@@ -21,6 +21,7 @@ namespace SurvivorIO.Meta.Survivors
         private const int BaseUpgradeEssenceCost = 3;
         private const int EssenceCostPerLevel = 2;
         private const int ShardCostPerStar = 20;
+        public const int EssencePerOverflowShard = 2;
         private const float StarStatScalePerStar = 0.18f;
         private const float StarCritScalePerStar = 0.10f;
         private const float FallbackBaseAtk = 20f;
@@ -32,6 +33,9 @@ namespace SurvivorIO.Meta.Survivors
 
         private IStatAggregator _registeredStats;
         private IRedDotRegistry _registeredRedDots;
+        private int _batchDepth;
+        private bool _batchDirty;
+        private int _batchOverflowEssence;
 
         public string ProviderId => "SurvivorManager";
         ItemCategory IStatProvider.Category => ItemCategory.Collectible;
@@ -174,6 +178,41 @@ namespace SurvivorIO.Meta.Survivors
             return FindEntry(module.ownedSurvivors, survivorId);
         }
 
+        public void BeginBatch()
+        {
+            _batchDepth++;
+        }
+
+        public void EndBatch()
+        {
+            if (_batchDepth <= 0)
+            {
+                _batchDepth = 0;
+                return;
+            }
+
+            _batchDepth--;
+            if (_batchDepth == 0)
+            {
+                ISaveService save = MetaServices.Save;
+                if (_batchOverflowEssence > 0 && save != null && save.IsLoaded)
+                {
+                    int essenceToGrant = _batchOverflowEssence;
+                    _batchOverflowEssence = 0;
+                    save.AddCurrency(CurrencyType.EnergyEssence, essenceToGrant);
+                    _batchDirty = true;
+                }
+
+                if (_batchDirty)
+                {
+                    _batchDirty = false;
+                    save?.MarkDirty(true);
+                    MetaEvents.RaiseInventoryChanged();
+                    RefreshRedDots();
+                }
+            }
+        }
+
         public void AddSurvivorShards(string survivorId, int shards)
         {
             if (string.IsNullOrEmpty(survivorId) || shards <= 0)
@@ -191,8 +230,34 @@ namespace SurvivorIO.Meta.Survivors
             EnsureDefaultSurvivorEntry(module);
 
             SurvivorSaveEntry entry = GetOrCreateEntry(module, survivorId);
+
+            // P1-12: Convert overflow shards of 5-star maxed survivors into Energy Essence.
+            if (entry.unlocked && entry.stars >= MaxSurvivorStars)
+            {
+                int convertedEssence = shards * EssencePerOverflowShard;
+                if (_batchDepth > 0)
+                {
+                    _batchOverflowEssence += convertedEssence;
+                    _batchDirty = true;
+                }
+                else
+                {
+                    save.AddCurrency(CurrencyType.EnergyEssence, convertedEssence);
+                    MetaEvents.RaiseInventoryChanged();
+                    RefreshRedDots();
+                }
+
+                return;
+            }
+
             long combined = (long)Mathf.Max(0, entry.shards) + shards;
             entry.shards = combined > int.MaxValue ? int.MaxValue : (int)combined;
+
+            if (_batchDepth > 0)
+            {
+                _batchDirty = true;
+                return;
+            }
 
             save.MarkDirty();
             MetaEvents.RaiseInventoryChanged();
@@ -390,6 +455,11 @@ namespace SurvivorIO.Meta.Survivors
         {
             SurvivorSaveEntry entry = GetSaveEntry(survivorId);
             int stars = entry != null ? Mathf.Max(1, entry.stars) : 1;
+            if (stars >= MaxSurvivorStars)
+            {
+                return 0;
+            }
+
             return stars * ShardCostPerStar;
         }
 

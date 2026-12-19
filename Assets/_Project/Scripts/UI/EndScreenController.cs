@@ -36,6 +36,7 @@ namespace SurvivorIO.UI
         private int _totalKills;
         private bool _isShown;
         private Action _onReturnToMenu;
+        private Action _onMetaRestart;
         private string _pendingLootSummary;
 
         public bool IsShown => _isShown;
@@ -163,6 +164,15 @@ namespace SurvivorIO.UI
             }
         }
 
+        public void SetMetaRestartHook(Action onMetaRestart)
+        {
+            _onMetaRestart = onMetaRestart;
+            if (sessionController != null)
+            {
+                sessionController.SetMetaRestartHook(onMetaRestart);
+            }
+        }
+
         private void HandleWaveTimeUpdated(float elapsedSeconds, float totalSeconds)
         {
             _elapsedSeconds = elapsedSeconds;
@@ -280,6 +290,13 @@ namespace SurvivorIO.UI
             }
 
             Time.timeScale = 1f;
+            Action metaRestart = _onMetaRestart;
+            if (metaRestart != null)
+            {
+                metaRestart.Invoke();
+                return;
+            }
+
             GameEvents.ClearAllListeners();
             GameServices.Reset();
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);

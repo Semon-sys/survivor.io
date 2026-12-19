@@ -23,6 +23,8 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private TMP_Text equippedSkillText;
         [SerializeField] private Button feedLevelUpButton;
         [SerializeField] private TMP_Text feedLevelUpButtonText;
+        [SerializeField] private Button levelDownPetButton;
+        [SerializeField] private TMP_Text levelDownPetButtonText;
         [SerializeField] private Button mergeAllPetsButton;
         [SerializeField] private TMP_Text mergeAllPetsButtonText;
 
@@ -105,6 +107,18 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
+        public void SetupLevelDownButton(Button btn, TMP_Text label = null)
+        {
+            UnwireListeners();
+            levelDownPetButton = btn;
+            levelDownPetButtonText = label;
+            if (Application.isPlaying)
+            {
+                WireListeners();
+                RefreshEquippedShowcase();
+            }
+        }
+
         public void Refresh()
         {
             RefreshEquippedShowcase();
@@ -135,6 +149,7 @@ namespace SurvivorIO.Meta.UI
 
             if (pets.TryUpgradePet(equipped.instanceId))
             {
+                MetaUIHelper.PlayUpgradeSfx();
                 PetDefinitionSO def = ResolveDefinition(equipped.itemId);
                 string petName = GetPetDisplayName(equipped, def);
                 MetaEvents.RaiseToastRequested("Fed " + petName + " -> Lv." + equipped.level + "!");
@@ -142,12 +157,45 @@ namespace SurvivorIO.Meta.UI
             }
             else
             {
+                MetaUIHelper.PlayUiClick();
                 int goldCost = pets.GetUpgradeGoldCost(equipped);
                 int cookieCost = pets.GetUpgradeCookieCost(equipped);
                 MetaEvents.RaiseToastRequested(string.Format(
                     "Need {0} Gold and {1} Cookies to level up!",
                     MetaUIHelper.FormatExact(goldCost),
                     cookieCost));
+            }
+        }
+
+        public void TriggerLevelDownEquippedPet()
+        {
+            IPetService pets = MetaServices.Pets;
+            if (pets == null)
+            {
+                return;
+            }
+
+            FutureModuleItemSave equipped = pets.GetEquippedPet();
+            if (equipped == null)
+            {
+                MetaUIHelper.PlayUiClick();
+                MetaEvents.RaiseToastRequested("No companion pet equipped.");
+                return;
+            }
+
+            if (pets.TryLevelDownPet(equipped.instanceId, out int refundedGold, out int refundedCookies))
+            {
+                MetaUIHelper.PlayClaimSfx();
+                MetaEvents.RaiseToastRequested(string.Format(
+                    "Pet Level Down 100% Refund: +{0} Gold, +{1} Cookies!",
+                    MetaUIHelper.FormatExact(refundedGold),
+                    refundedCookies));
+                Refresh();
+            }
+            else
+            {
+                MetaUIHelper.PlayUiClick();
+                MetaEvents.RaiseToastRequested("Pet is already Level 1.");
             }
         }
 
@@ -162,10 +210,12 @@ namespace SurvivorIO.Meta.UI
             int merges = pets.MergeAllPets(out int refundedGold, out int refundedCookies);
             if (merges <= 0)
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("No 3-of-a-kind pets ready to merge.");
                 return;
             }
 
+            MetaUIHelper.PlayUpgradeSfx();
             string refundSuffix = (refundedGold > 0 || refundedCookies > 0)
                 ? string.Format(" (Refunded {0}G & {1} Cookies)", MetaUIHelper.FormatExact(refundedGold), refundedCookies)
                 : string.Empty;
@@ -196,8 +246,18 @@ namespace SurvivorIO.Meta.UI
                 if (equippedRarityLevelText != null) equippedRarityLevelText.text = "Cookies: " + MetaUIHelper.FormatExact(ownedCookies);
                 if (equippedStatsText != null) equippedStatsText.text = "ATK +0   |   HP +0";
                 if (equippedSkillText != null) equippedSkillText.text = "Open Pet Supplies in the Shop or tap any owned pet below to deploy your battle companion!";
-                if (feedLevelUpButton != null) feedLevelUpButton.interactable = false;
+                if (feedLevelUpButton != null)
+                {
+                    feedLevelUpButton.interactable = false;
+                    MetaUIHelper.ApplyButtonColor(feedLevelUpButton, MetaUIHelper.ColorBtnDisabled);
+                }
                 if (feedLevelUpButtonText != null) feedLevelUpButtonText.text = "NO PET EQUIPPED";
+                if (levelDownPetButton != null)
+                {
+                    levelDownPetButton.interactable = false;
+                    MetaUIHelper.ApplyButtonColor(levelDownPetButton, MetaUIHelper.ColorBtnDisabled);
+                }
+                if (levelDownPetButtonText != null) levelDownPetButtonText.text = "LV.1";
                 return;
             }
 
@@ -208,7 +268,16 @@ namespace SurvivorIO.Meta.UI
 
             if (equippedRarityFrame != null)
             {
-                equippedRarityFrame.color = MetaSlotUtility.GetRarityColor(equipped.rarity);
+                Sprite rarityFrame = MetaUIHelper.GetRarityFrame(equipped.rarity);
+                if (rarityFrame != null)
+                {
+                    equippedRarityFrame.sprite = rarityFrame;
+                    equippedRarityFrame.color = Color.white;
+                }
+                else
+                {
+                    equippedRarityFrame.color = MetaSlotUtility.GetRarityColor(equipped.rarity);
+                }
             }
 
             if (equippedPetIcon != null)
@@ -258,6 +327,9 @@ namespace SurvivorIO.Meta.UI
             if (feedLevelUpButton != null)
             {
                 feedLevelUpButton.interactable = !atMax;
+                MetaUIHelper.ApplyButtonColor(
+                    feedLevelUpButton,
+                    (!atMax && canUpgrade) ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
             }
 
             if (feedLevelUpButtonText != null)
@@ -265,10 +337,23 @@ namespace SurvivorIO.Meta.UI
                 feedLevelUpButtonText.text = atMax
                     ? "MAX LEVEL"
                     : string.Format(
-                        "FEED ({0}G + {1} Cookie){2}",
+                        "FEED ({0}G + {1} Cookie)",
                         MetaUIHelper.FormatNumber(goldCost),
-                        cookieCost,
-                        canUpgrade ? string.Empty : " !");
+                        cookieCost);
+            }
+
+            bool canLevelDown = pets.CanLevelDownPet(equipped.instanceId);
+            if (levelDownPetButton != null)
+            {
+                levelDownPetButton.interactable = canLevelDown;
+                MetaUIHelper.ApplyButtonColor(
+                    levelDownPetButton,
+                    canLevelDown ? MetaUIHelper.ColorBtnBlue : MetaUIHelper.ColorBtnDisabled);
+            }
+
+            if (levelDownPetButtonText != null)
+            {
+                levelDownPetButtonText.text = canLevelDown ? "LEVEL DOWN (100%)" : "LV.1";
             }
         }
 
@@ -314,6 +399,7 @@ namespace SurvivorIO.Meta.UI
                 string capturedId = pet.instanceId;
 
                 MetaItemSlotUI slot = GetOrCreatePetSlot(visibleCount++);
+                // P2-3: Pass isSelected: false so active pet keeps its true rarity border and relies on EQ badge
                 slot.BindCustom(
                     pet.instanceId,
                     pet.rarity,
@@ -323,7 +409,7 @@ namespace SurvivorIO.Meta.UI
                     "Lv." + Mathf.Max(1, pet.level),
                     GetPetDisplayName(pet, def),
                     () => HandlePetSlotClicked(capturedId),
-                    isEquipped);
+                    false);
             }
 
             for (int i = visibleCount; i < _pooledPetSlots.Count; i++)
@@ -450,6 +536,11 @@ namespace SurvivorIO.Meta.UI
                 feedLevelUpButton.onClick.AddListener(TriggerFeedEquippedPet);
             }
 
+            if (levelDownPetButton != null)
+            {
+                levelDownPetButton.onClick.AddListener(TriggerLevelDownEquippedPet);
+            }
+
             if (mergeAllPetsButton != null)
             {
                 mergeAllPetsButton.onClick.AddListener(TriggerMergeAllPets);
@@ -468,6 +559,11 @@ namespace SurvivorIO.Meta.UI
             if (feedLevelUpButton != null)
             {
                 feedLevelUpButton.onClick.RemoveListener(TriggerFeedEquippedPet);
+            }
+
+            if (levelDownPetButton != null)
+            {
+                levelDownPetButton.onClick.RemoveListener(TriggerLevelDownEquippedPet);
             }
 
             if (mergeAllPetsButton != null)

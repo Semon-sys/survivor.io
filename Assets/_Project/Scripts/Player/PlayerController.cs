@@ -1,6 +1,7 @@
 using UnityEngine;
 using SurvivorIO.Core;
 using SurvivorIO.Enemies;
+using SurvivorIO.Pooling;
 
 namespace SurvivorIO.Player
 {
@@ -14,10 +15,14 @@ namespace SurvivorIO.Player
     [RequireComponent(typeof(CircleCollider2D))]
     public sealed class PlayerController : MonoBehaviour, IDamageable, IPlayerContext
     {
-        private const int PickupBufferSize = 32;
-        private const int ShieldKnockbackBufferSize = 16;
+        private const int PickupBufferSize = 64;
+        private const int ShieldKnockbackBufferSize = 64;
         private const int MaxShieldCharges = 3;
+        private const float LowHpThresholdRatio = 0.25f;
+        private const float ReviveInvulnerabilityDuration = 3.0f;
         private static readonly Color OverdriveTintColor = new Color(1f, 0.85f, 0.3f, 1f);
+        private static readonly Color HurtScreenFlashColor = new Color(0.95f, 0.12f, 0.12f, 0.28f);
+        private static readonly Color ReviveFlashColor = new Color(1f, 0.92f, 0.55f, 0.38f);
 
         [Header("Base Stats")]
         [SerializeField] private float baseMaxHp = 100f;
@@ -58,6 +63,9 @@ namespace SurvivorIO.Player
         private float maxHp;
         private float currentHp;
         private bool isAlive = true;
+        private bool isLowHpState;
+        private bool hasUsedRevive;
+        private bool isAwaitingRevive;
 
         private float overdriveTimer;
         private float overdrivePulsePhase;
@@ -116,6 +124,9 @@ namespace SurvivorIO.Player
         public int ShieldCharges => shieldCharges;
         public bool IsOverdriveActive => overdriveTimer > 0f;
         public float OverdriveRemaining => overdriveTimer;
+        public bool HasUsedRevive => hasUsedRevive;
+        public bool IsAwaitingRevive => isAwaitingRevive;
+        public bool IsLowHp => isLowHpState;
 
         private void Awake()
         {
@@ -152,6 +163,9 @@ namespace SurvivorIO.Player
             maxHp = ComputeMaxHp();
             currentHp = maxHp;
             isAlive = true;
+            isLowHpState = false;
+            hasUsedRevive = false;
+            isAwaitingRevive = false;
 
             currentLevel = 1;
             currentXp = 0;
@@ -179,6 +193,7 @@ namespace SurvivorIO.Player
         {
             UpdateWorldHpBar();
             UpdateShieldVisual();
+            UpdateLowHpState();
             GameEvents.RaisePlayerHPChanged(currentHp, maxHp);
             GameEvents.RaisePlayerXPChanged(currentXp, xpToNext, currentLevel);
             GameEvents.RaiseBuffStateChanged(overdriveTimer > 0f, overdriveTimer, shieldCharges);
@@ -340,6 +355,12 @@ namespace SurvivorIO.Player
             UpdateWorldHpBar();
             GameEvents.RaisePlayerHPChanged(currentHp, maxHp);
 
+            // Player hurt juice (SFX, subtle camera shake, brief red screen flash, burst VFX)
+            GameEvents.RaiseCombatSfxRequested(CombatSfxId.EnemyHit);
+            GameEvents.RaiseCameraShakeRequested(0.18f, 0.14f);
+            GameEvents.RaiseScreenFlashRequested(HurtScreenFlashColor, 0.16f);
+            GameEvents.RaiseBurstVfxRequested(WorldPosition, damageFlashColor, 5, 0.85f);
+
             int displayDamage = -Mathf.Max(1, Mathf.RoundToInt(amount));
             Vector2 popupPos = WorldPosition + new Vector2(0f, 0.55f);
             ICombatWorld combatWorld = GameServices.CombatWorld;
@@ -354,7 +375,18 @@ namespace SurvivorIO.Player
 
             if (currentHp <= 0f)
             {
-                HandleDeath();
+                if (!hasUsedRevive && GameEvents.HasRevivePromptListeners)
+                {
+                    TriggerRevivePrompt();
+                }
+                else
+                {
+                    HandleDeath();
+                }
+            }
+            else
+            {
+                UpdateLowHpState();
             }
         }
 
@@ -386,6 +418,7 @@ namespace SurvivorIO.Player
 
             currentHp = Mathf.Min(maxHp, currentHp + amount);
             UpdateWorldHpBar();
+            UpdateLowHpState();
             GameEvents.RaisePlayerHPChanged(currentHp, maxHp);
         }
 
@@ -445,6 +478,7 @@ namespace SurvivorIO.Player
             if (!Mathf.Approximately(maxHp, oldMaxHp))
             {
                 UpdateWorldHpBar();
+                UpdateLowHpState();
                 GameEvents.RaisePlayerHPChanged(currentHp, maxHp);
             }
         }
@@ -538,7 +572,7 @@ namespace SurvivorIO.Player
 
         private float ComputeMaxHp()
         {
-            return Mathf.Max(1f, (baseMaxHp + statModifiers.maxHpBonus) * (1f + Mathf.Max(0f, statModifiers.maxHpPercentBonus)));
+            return Mathf.Max(1f, (baseMaxHp + statModifiers.maxHpBonus) * (1f + Mathf.Max(-0.8f, statModifiers.maxHpPercentBonus)));
         }
 
         private void RebuildEffectiveStatModifiers()
@@ -605,10 +639,12 @@ namespace SurvivorIO.Player
             }
         }
 
-        private void TriggerShieldKnockbackBurst()
+        private void TriggerShieldKnockbackBurst(float radiusMultiplier = 1f, float forceMultiplier = 1f)
         {
             Vector2 playerPos = WorldPosition;
-            int count = Physics2D.OverlapCircle(playerPos, shieldKnockbackRadius, enemyFilter, shieldKnockbackBuffer);
+            float radius = shieldKnockbackRadius * Mathf.Max(0.25f, radiusMultiplier);
+            float force = shieldKnockbackForce * Mathf.Max(0.25f, forceMultiplier);
+            int count = Physics2D.OverlapCircle(playerPos, radius, enemyFilter, shieldKnockbackBuffer);
             for (int i = 0; i < count; i++)
             {
                 Collider2D col = shieldKnockbackBuffer[i];
@@ -623,7 +659,7 @@ namespace SurvivorIO.Player
                 {
                     Vector2 delta = enemy.WorldPosition - playerPos;
                     Vector2 pushDir = delta.sqrMagnitude > 0.0001f ? delta.normalized : Vector2.right;
-                    enemy.ApplyKnockback(pushDir * shieldKnockbackForce);
+                    enemy.ApplyKnockback(pushDir * force);
                 }
             }
         }
@@ -736,9 +772,98 @@ namespace SurvivorIO.Player
             }
         }
 
+        public void TriggerRevivePrompt()
+        {
+            if (hasUsedRevive || isAwaitingRevive)
+            {
+                HandleDeath();
+                return;
+            }
+
+            isAlive = false;
+            isAwaitingRevive = true;
+            knockbackVelocity = Vector2.zero;
+            if (rb != null)
+            {
+                rb.linearVelocity = Vector2.zero;
+            }
+
+            if (isLowHpState)
+            {
+                isLowHpState = false;
+                GameEvents.RaiseLowHpStateChanged(false);
+            }
+
+            GameEvents.RaiseRevivePromptRequested();
+        }
+
+        public void DeclineRevive()
+        {
+            if (!isAwaitingRevive)
+            {
+                return;
+            }
+
+            isAwaitingRevive = false;
+            HandleDeath();
+        }
+
+        public void RevivePlayer()
+        {
+            if (hasUsedRevive)
+            {
+                return;
+            }
+
+            hasUsedRevive = true;
+            isAwaitingRevive = false;
+            isAlive = true;
+            currentHp = maxHp;
+            invulnerabilityTimer = ReviveInvulnerabilityDuration;
+            hitFlashTimer = 0f;
+            slowTimer = 0f;
+            currentSlowMultiplier = 1f;
+            knockbackVelocity = Vector2.zero;
+
+            if (bodySpriteRenderer != null)
+            {
+                bodySpriteRenderer.color = baseSpriteColor;
+            }
+
+            UpdateWorldHpBar();
+            UpdateShieldVisual();
+            UpdateLowHpState();
+
+            // Shockwave knockback + clear nearby enemy bullets/puddles for a clean second chance
+            TriggerShieldKnockbackBurst(1.65f, 1.45f);
+            if (GameServices.CombatWorld is PoolManager pm)
+            {
+                pm.ClearEnemyAttacksNear(WorldPosition, shieldKnockbackRadius * 1.8f);
+            }
+
+            GameEvents.RaisePlayerHPChanged(currentHp, maxHp);
+            GameEvents.RaiseCombatSfxRequested(CombatSfxId.LevelUp);
+            GameEvents.RaiseScreenFlashRequested(ReviveFlashColor, 0.30f);
+            GameEvents.RaiseCameraShakeRequested(0.35f, 0.25f);
+            GameEvents.RaiseBurstVfxRequested(WorldPosition, new Color(1f, 0.9f, 0.4f, 1f), 16, 1.8f);
+            GameEvents.RaiseHitstopRequested(0.04f);
+            GameEvents.RaisePlayerRevived();
+        }
+
+        private void UpdateLowHpState()
+        {
+            bool shouldBeLow = isAlive && maxHp > 0f && (currentHp / maxHp) < LowHpThresholdRatio;
+            if (shouldBeLow != isLowHpState)
+            {
+                isLowHpState = shouldBeLow;
+                GameEvents.RaiseLowHpStateChanged(isLowHpState);
+            }
+        }
+
         private void HandleDeath()
         {
             isAlive = false;
+            isAwaitingRevive = false;
             overdriveTimer = 0f;
             lastReportedOverdriveSecond = -1;
             shieldCharges = 0;
@@ -753,6 +878,12 @@ namespace SurvivorIO.Player
             if (bodySpriteRenderer != null)
             {
                 bodySpriteRenderer.color = baseSpriteColor;
+            }
+
+            if (isLowHpState)
+            {
+                isLowHpState = false;
+                GameEvents.RaiseLowHpStateChanged(false);
             }
 
             GameEvents.RaiseBuffStateChanged(false, 0f, 0);

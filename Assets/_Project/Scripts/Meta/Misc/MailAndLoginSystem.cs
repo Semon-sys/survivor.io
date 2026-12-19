@@ -67,17 +67,53 @@ namespace SurvivorIO.Meta.Misc
             }
         }
 
-        public int LoginDaysClaimed
+        public int TotalLoginDaysClaimed
         {
             get
             {
                 SaveData data = GetSaveData();
-                if (data == null || data.mailAndLogin == null)
+                return data != null && data.mailAndLogin != null ? Mathf.Max(0, data.mailAndLogin.loginDaysClaimed) : 0;
+            }
+        }
+
+        public int CurrentLoginCycle
+        {
+            get
+            {
+                int total = TotalLoginDaysClaimed;
+                if (total <= 0)
+                {
+                    return 1;
+                }
+
+                // When a 7-day cycle finished on an earlier UTC day, advance to the next cycle today.
+                if (total % TotalLoginDays == 0 && CanClaimTodayLogin)
+                {
+                    return (total / TotalLoginDays) + 1;
+                }
+
+                return ((total - 1) / TotalLoginDays) + 1;
+            }
+        }
+
+        public int LoginDaysClaimed
+        {
+            get
+            {
+                int total = TotalLoginDaysClaimed;
+                if (total <= 0)
                 {
                     return 0;
                 }
 
-                return Mathf.Clamp(data.mailAndLogin.loginDaysClaimed, 0, TotalLoginDays);
+                int remainder = total % TotalLoginDays;
+                if (remainder == 0)
+                {
+                    // On the day Day 7 is claimed show 7/7; on the next UTC day roll over to 0/7 for the new cycle.
+                    return CanClaimTodayLogin ? 0 : TotalLoginDays;
+                }
+
+                return remainder;
             }
         }
 
@@ -87,11 +123,6 @@ namespace SurvivorIO.Meta.Misc
             {
                 SaveData data = GetSaveData();
                 if (data == null || data.mailAndLogin == null)
-                {
-                    return false;
-                }
-
-                if (data.mailAndLogin.loginDaysClaimed >= TotalLoginDays)
                 {
                     return false;
                 }
@@ -199,9 +230,18 @@ namespace SurvivorIO.Meta.Misc
             target.isRead = true;
             target.isClaimed = true;
 
-            MetaServices.Save.GrantRewardBundle(rewards, true);
-            MetaServices.Save.MarkDirty(true);
-            MetaServices.RedDots?.RefreshAll();
+            if (!rewards.IsEmpty)
+            {
+                MetaServices.Save.GrantRewardBundle(rewards, true);
+            }
+            else
+            {
+                // P2-6: Attachment-less mails still mark read/claimed cleanly so the Mail red dot never gets stuck.
+                MetaServices.Save.MarkDirty(true);
+                MetaServices.RedDots?.RefreshAll();
+                MetaEvents.RaiseToastRequested("Mail marked as read.");
+            }
+
             return true;
         }
 
@@ -244,9 +284,11 @@ namespace SurvivorIO.Meta.Misc
                 {
                     MetaServices.Save.GrantRewardBundle(combined, true);
                 }
-
-                MetaServices.Save.MarkDirty(true);
-                MetaServices.RedDots?.RefreshAll();
+                else
+                {
+                    MetaServices.Save.MarkDirty(true);
+                    MetaServices.RedDots?.RefreshAll();
+                }
             }
 
             return combined;
@@ -263,70 +305,106 @@ namespace SurvivorIO.Meta.Misc
 
             if (!CanClaimTodayLogin)
             {
-                if (LoginDaysClaimed >= TotalLoginDays)
-                {
-                    MetaEvents.RaiseToastRequested("All 7-Day Login gifts claimed!");
-                }
-                else
-                {
-                    MetaEvents.RaiseToastRequested("Today's login gift already claimed!");
-                }
-
+                MetaEvents.RaiseToastRequested("Today's login gift already claimed!");
                 return false;
             }
 
-            int nextDay = LoginDaysClaimed + 1;
-            rewards = PreviewLoginDayReward(nextDay);
+            int nextCycleDay = LoginDaysClaimed + 1;
+            rewards = PreviewLoginDayReward(nextCycleDay);
 
-            data.mailAndLogin.loginDaysClaimed = nextDay;
+            data.mailAndLogin.loginDaysClaimed = Mathf.Max(0, data.mailAndLogin.loginDaysClaimed) + 1;
             data.mailAndLogin.lastLoginClaimUtcDay = GetCurrentUtcDay();
 
             MetaServices.Save.GrantRewardBundle(rewards, true);
-            MetaServices.Save.MarkDirty(true);
             MetaEvents.RaiseProfileChanged();
-            MetaServices.RedDots?.RefreshAll();
             return true;
         }
 
         public RewardBundle PreviewLoginDayReward(int dayIndex1Based)
         {
             int day = Mathf.Clamp(dayIndex1Based, 1, TotalLoginDays);
+            int cycle = CurrentLoginCycle;
+            bool isRecurringCycle = cycle > 1;
+            float cycleScale = isRecurringCycle ? (1f + Mathf.Min(cycle - 1, 3) * 0.15f) : 1f;
+
             RewardBundle bundle = new RewardBundle
             {
-                sourceTitle = $"Day {day} Login Gift"
+                sourceTitle = isRecurringCycle
+                    ? $"Week {cycle} · Day {day} Check-In"
+                    : $"Day {day} Login Gift"
             };
 
-            switch (day)
+            if (!isRecurringCycle)
             {
-                case 1:
-                    bundle.AddCurrency(CurrencyType.Gems, 300);
-                    bundle.AddCurrency(CurrencyType.Gold, 1000);
-                    break;
-                case 2:
-                    bundle.AddCurrency(CurrencyType.ArmyKey, 2);
-                    bundle.AddCurrency(CurrencyType.Gold, 1500);
-                    break;
-                case 3:
-                    bundle.AddCurrency(CurrencyType.Gems, 500);
-                    bundle.AddCurrency(CurrencyType.DesignWeapon, 5);
-                    break;
-                case 4:
-                    bundle.AddCurrency(CurrencyType.EDFKey, 2);
-                    bundle.AddCurrency(CurrencyType.Gold, 2500);
-                    break;
-                case 5:
-                    bundle.AddCurrency(CurrencyType.Gems, 600);
-                    bundle.AddCurrency(CurrencyType.DesignWeapon, 5);
-                    bundle.AddCurrency(CurrencyType.DesignSuit, 5);
-                    break;
-                case 6:
-                    bundle.AddCurrency(CurrencyType.SGradeKey, 2);
-                    bundle.AddCurrency(CurrencyType.Gold, 4000);
-                    break;
-                case 7:
-                    bundle.AddCurrency(CurrencyType.Gems, 1000);
-                    bundle.AddEquipment(ResolveLightchaserItemId(), ItemRarity.Excellent);
-                    break;
+                switch (day)
+                {
+                    case 1:
+                        bundle.AddCurrency(CurrencyType.Gems, 300);
+                        bundle.AddCurrency(CurrencyType.Gold, 1000);
+                        break;
+                    case 2:
+                        bundle.AddCurrency(CurrencyType.ArmyKey, 2);
+                        bundle.AddCurrency(CurrencyType.Gold, 1500);
+                        break;
+                    case 3:
+                        bundle.AddCurrency(CurrencyType.Gems, 500);
+                        bundle.AddCurrency(CurrencyType.DesignWeapon, 5);
+                        break;
+                    case 4:
+                        bundle.AddCurrency(CurrencyType.EDFKey, 2);
+                        bundle.AddCurrency(CurrencyType.Gold, 2500);
+                        break;
+                    case 5:
+                        bundle.AddCurrency(CurrencyType.Gems, 600);
+                        bundle.AddCurrency(CurrencyType.DesignWeapon, 5);
+                        bundle.AddCurrency(CurrencyType.DesignSuit, 5);
+                        break;
+                    case 6:
+                        bundle.AddCurrency(CurrencyType.SGradeKey, 2);
+                        bundle.AddCurrency(CurrencyType.Gold, 4000);
+                        break;
+                    case 7:
+                        bundle.AddCurrency(CurrencyType.Gems, 1000);
+                        bundle.AddEquipment(ResolveLightchaserItemId(), ItemRarity.Excellent);
+                        break;
+                }
+            }
+            else
+            {
+                // Recurring weekly/monthly check-in rotation after completing the initial 7-Day welcome track.
+                switch (day)
+                {
+                    case 1:
+                        bundle.AddCurrency(CurrencyType.Gems, Mathf.RoundToInt(250 * cycleScale));
+                        bundle.AddCurrency(CurrencyType.Gold, Mathf.RoundToInt(1500 * cycleScale));
+                        break;
+                    case 2:
+                        bundle.AddCurrency(CurrencyType.PetCookie, Mathf.RoundToInt(15 * cycleScale));
+                        bundle.AddCurrency(CurrencyType.PetKey, 1);
+                        break;
+                    case 3:
+                        bundle.AddCurrency(CurrencyType.Gems, Mathf.RoundToInt(350 * cycleScale));
+                        bundle.AddCurrency(CurrencyType.EnergyEssence, Mathf.RoundToInt(18 * cycleScale));
+                        break;
+                    case 4:
+                        bundle.AddCurrency(CurrencyType.TechKey, 1);
+                        bundle.AddCurrency(CurrencyType.Gold, Mathf.RoundToInt(3000 * cycleScale));
+                        break;
+                    case 5:
+                        bundle.AddCurrency(CurrencyType.Gems, Mathf.RoundToInt(450 * cycleScale));
+                        bundle.AddCurrency(CurrencyType.DesignWeapon, 8);
+                        bundle.AddCurrency(CurrencyType.DesignSuit, 8);
+                        break;
+                    case 6:
+                        bundle.AddCurrency(CurrencyType.SurvivorTicket, 2);
+                        bundle.AddCurrency(CurrencyType.EnergyEssence, Mathf.RoundToInt(25 * cycleScale));
+                        break;
+                    case 7:
+                        bundle.AddCurrency(CurrencyType.Gems, Mathf.RoundToInt(800 * cycleScale));
+                        bundle.AddCurrency(CurrencyType.SGradeKey, 2);
+                        bundle.AddCurrency(CurrencyType.PetCookie, Mathf.RoundToInt(25 * cycleScale));
+                        break;
+                }
             }
 
             return bundle;

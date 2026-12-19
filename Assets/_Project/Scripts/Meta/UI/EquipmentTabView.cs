@@ -32,9 +32,12 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private PetsSubView petsSubView;
         [SerializeField] private SurvivorsSubView survivorsSubView;
 
-        [Header("Sub-Tab Switcher (0:Gear 1:TechParts 2:Pets 3:Collectibles)")]
+        [Header("Sub-Tab Switcher (0:Gear 1:TechParts 2:Pets 3:Survivors)")]
         [SerializeField] private Button[] subTabButtons = new Button[4];
         [SerializeField] private Image[] subTabBackgrounds = new Image[4];
+        [SerializeField] private GameObject[] subTabRedDots = new GameObject[4];
+        [SerializeField] private Sprite subTabActiveSprite;
+        [SerializeField] private Sprite subTabInactiveSprite;
         [SerializeField] private GameObject gearContentRoot;
         [SerializeField] private GameObject roadmapDrawerRoot;
         [SerializeField] private TMP_Text roadmapTitleText;
@@ -46,9 +49,11 @@ namespace SurvivorIO.Meta.UI
         [Header("Bag Controls & Grid")]
         [SerializeField] private Button sortCycleButton;
         [SerializeField] private TMP_Text sortCycleButtonText;
+        [SerializeField] private Button equipBestButton;
         [SerializeField] private Button mergeAllButton;
         [SerializeField] private Button mergeModeToggleButton;
         [SerializeField] private TMP_Text mergeModeToggleText;
+        [SerializeField] private RectTransform bagScrollRectTransform;
         [SerializeField] private Transform bagGridContainer;
         [SerializeField] private MetaItemSlotUI bagItemTemplate;
 
@@ -99,6 +104,7 @@ namespace SurvivorIO.Meta.UI
 
         private void Awake()
         {
+            CaptureInitialSubTabSprites();
             WireListeners();
             if (bagItemTemplate != null)
             {
@@ -139,7 +145,7 @@ namespace SurvivorIO.Meta.UI
         private void OnEnable()
         {
             SubscribeEvents();
-            SelectSubTab(_activeSubTab);
+            SelectSubTabInternal(_activeSubTab, playAudio: false);
             Refresh();
         }
 
@@ -202,6 +208,7 @@ namespace SurvivorIO.Meta.UI
             mergeModeStatusText = mergeStatusLabel;
             mergeModeConfirmButton = mergeConfirmBtn;
             mergeModeCancelButton = mergeCancelBtn;
+            CaptureInitialSubTabSprites();
 
             if (bagItemTemplate != null)
             {
@@ -212,6 +219,35 @@ namespace SurvivorIO.Meta.UI
             {
                 WireListeners();
                 Refresh();
+            }
+        }
+
+        public void SetupTabSprites(Sprite activeSprite, Sprite inactiveSprite)
+        {
+            subTabActiveSprite = activeSprite;
+            subTabInactiveSprite = inactiveSprite;
+            if (Application.isPlaying)
+            {
+                ApplySubTabVisuals(_activeSubTab);
+            }
+        }
+
+        public void SetupEquipBestButton(Button btn)
+        {
+            UnwireListeners();
+            equipBestButton = btn;
+            if (Application.isPlaying)
+            {
+                WireListeners();
+            }
+        }
+
+        public void SetupSubTabRedDots(GameObject[] dots)
+        {
+            subTabRedDots = dots;
+            if (Application.isPlaying)
+            {
+                RefreshSubTabRedDots();
             }
         }
 
@@ -296,6 +332,7 @@ namespace SurvivorIO.Meta.UI
             RefreshEquippedPaperDoll();
             RefreshBagGrid();
             RefreshMergeModePanel();
+            RefreshSubTabRedDots();
             if (IsInspectorOpen)
             {
                 RefreshInspectorModal();
@@ -317,24 +354,26 @@ namespace SurvivorIO.Meta.UI
 
         public void SelectSubTab(int subTabIndex)
         {
-            _activeSubTab = Mathf.Clamp(subTabIndex, SubTabGear, SubTabSurvivors);
+            SelectSubTabInternal(subTabIndex, playAudio: true);
+        }
 
-            if (subTabBackgrounds != null)
+        private void SelectSubTabInternal(int subTabIndex, bool playAudio)
+        {
+            int clamped = Mathf.Clamp(subTabIndex, SubTabGear, SubTabSurvivors);
+            bool changed = clamped != _activeSubTab;
+            _activeSubTab = clamped;
+
+            if (playAudio && changed)
             {
-                for (int i = 0; i < subTabBackgrounds.Length; i++)
-                {
-                    if (subTabBackgrounds[i] != null)
-                    {
-                        subTabBackgrounds[i].color = i == _activeSubTab ? activeSubTabColor : inactiveSubTabColor;
-                    }
-                }
+                MetaUIHelper.PlayTabSwitchSfx();
             }
+
+            ApplySubTabVisuals(_activeSubTab);
 
             bool isGear = _activeSubTab == SubTabGear;
             bool showTechLive = _activeSubTab == SubTabTechParts && techPartsSubView != null;
             bool showPetsLive = _activeSubTab == SubTabPets && petsSubView != null;
             bool showSurvivorsLive = _activeSubTab == SubTabSurvivors && survivorsSubView != null;
-            bool showRoadmap = !isGear && !showTechLive && !showPetsLive && !showSurvivorsLive;
 
             if (gearContentRoot != null)
             {
@@ -358,7 +397,7 @@ namespace SurvivorIO.Meta.UI
 
             if (roadmapDrawerRoot != null)
             {
-                roadmapDrawerRoot.SetActive(showRoadmap);
+                roadmapDrawerRoot.SetActive(false);
             }
 
             if (!isGear)
@@ -378,17 +417,90 @@ namespace SurvivorIO.Meta.UI
             {
                 survivorsSubView.Refresh();
             }
-            else if (showRoadmap)
+        }
+
+        private void ApplySubTabVisuals(int activeIndex)
+        {
+            if (subTabBackgrounds == null)
             {
-                PopulateRoadmapDrawer(_activeSubTab);
+                return;
+            }
+
+            bool hasBothSprites = subTabActiveSprite != null && subTabInactiveSprite != null;
+            for (int i = 0; i < subTabBackgrounds.Length; i++)
+            {
+                Image bg = subTabBackgrounds[i];
+                if (bg == null)
+                {
+                    continue;
+                }
+
+                bool isActive = i == activeIndex;
+                if (hasBothSprites)
+                {
+                    bg.sprite = isActive ? subTabActiveSprite : subTabInactiveSprite;
+                    bg.color = isActive ? MetaUIHelper.ColorTabSpriteActive : MetaUIHelper.ColorTabSpriteInactive;
+                }
+                else
+                {
+                    bg.color = isActive ? activeSubTabColor : inactiveSubTabColor;
+                }
+            }
+        }
+
+        private void CaptureInitialSubTabSprites()
+        {
+            if (subTabBackgrounds == null || subTabBackgrounds.Length == 0)
+            {
+                return;
+            }
+
+            if (subTabActiveSprite == null && subTabBackgrounds[0] != null)
+            {
+                subTabActiveSprite = subTabBackgrounds[0].sprite;
+            }
+
+            if (subTabInactiveSprite == null)
+            {
+                for (int i = 1; i < subTabBackgrounds.Length; i++)
+                {
+                    if (subTabBackgrounds[i] != null && subTabBackgrounds[i].sprite != null && subTabBackgrounds[i].sprite != subTabActiveSprite)
+                    {
+                        subTabInactiveSprite = subTabBackgrounds[i].sprite;
+                        break;
+                    }
+                }
             }
         }
 
         public void CycleSortMode()
         {
+            MetaUIHelper.PlayUiClick();
             int next = ((int)_sortMode + 1) % 3;
             _sortMode = (EquipmentSortMode)next;
             RefreshBagGrid();
+        }
+
+        public void TriggerEquipBest()
+        {
+            IEquipmentService eq = MetaServices.Equipment;
+            if (eq == null)
+            {
+                return;
+            }
+
+            int swapped = eq.EquipBestAll();
+            if (swapped > 0)
+            {
+                MetaUIHelper.PlayUpgradeSfx();
+                MetaEvents.RaiseToastRequested("Equipped " + swapped + " stronger gear item(s)!");
+                Refresh();
+            }
+            else
+            {
+                MetaUIHelper.PlayUiClick();
+                MetaEvents.RaiseToastRequested("Your strongest gear is already equipped!");
+            }
         }
 
         public void SetMergeMode(bool active)
@@ -403,12 +515,44 @@ namespace SurvivorIO.Meta.UI
                 CloseInspector();
             }
 
+            // P0-1: Shift BagScrollView down and bring MergeModePanel to front so it is visible & clickable
+            RectTransform bagScrollRt = ResolveBagScrollRectTransform();
+            if (bagScrollRt != null)
+            {
+                bagScrollRt.offsetMax = new Vector2(0f, active ? -196f : -84f);
+            }
+
+            if (mergeModePanel != null && active)
+            {
+                mergeModePanel.transform.SetAsLastSibling();
+            }
+
             RefreshMergeModePanel();
             RefreshBagGrid();
         }
 
+        private RectTransform ResolveBagScrollRectTransform()
+        {
+            if (bagScrollRectTransform != null)
+            {
+                return bagScrollRectTransform;
+            }
+
+            if (bagGridContainer != null)
+            {
+                ScrollRect sr = bagGridContainer.GetComponentInParent<ScrollRect>();
+                if (sr != null)
+                {
+                    bagScrollRectTransform = sr.GetComponent<RectTransform>();
+                }
+            }
+
+            return bagScrollRectTransform;
+        }
+
         public void ToggleMergeMode()
         {
+            MetaUIHelper.PlayUiClick();
             SetMergeMode(!_mergeModeActive);
         }
 
@@ -423,10 +567,12 @@ namespace SurvivorIO.Meta.UI
             int merges = eq.MergeAllLowTiers(out int refundedGold, out int refundedDesigns);
             if (merges <= 0)
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("No 3-of-a-kind low-tier items ready to Merge All.");
                 return;
             }
 
+            MetaUIHelper.PlayUpgradeSfx();
             string refundSuffix = (refundedGold > 0 || refundedDesigns > 0)
                 ? string.Format(" (Refunded {0} Gold & {1} Designs)", MetaUIHelper.FormatExact(refundedGold), refundedDesigns)
                 : string.Empty;
@@ -444,12 +590,14 @@ namespace SurvivorIO.Meta.UI
 
             if (string.IsNullOrEmpty(_mergePrimaryId) || string.IsNullOrEmpty(_mergeFodderAId) || string.IsNullOrEmpty(_mergeFodderBId))
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("Select 1 primary item and 2 matching fodder items to merge.");
                 return;
             }
 
             if (eq.TryMerge(_mergePrimaryId, _mergeFodderAId, _mergeFodderBId, out int refundedGold, out int refundedDesigns))
             {
+                MetaUIHelper.PlayUpgradeSfx();
                 string refundText = (refundedGold > 0 || refundedDesigns > 0)
                     ? string.Format(" Refunded {0} Gold & {1} Designs!", MetaUIHelper.FormatExact(refundedGold), refundedDesigns)
                     : string.Empty;
@@ -461,6 +609,7 @@ namespace SurvivorIO.Meta.UI
             }
             else
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("Selected items cannot be merged (need 3 identical items of same rarity).");
             }
         }
@@ -505,6 +654,7 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
+            MetaUIHelper.PlayUiClick();
             if (eq.IsEquipped(item.instanceId))
             {
                 if (eq.Unequip(item.slot))
@@ -533,10 +683,12 @@ namespace SurvivorIO.Meta.UI
 
             if (eq.TryUpgrade(_inspectedInstanceId))
             {
+                MetaUIHelper.PlayUpgradeSfx();
                 Refresh();
             }
             else
             {
+                MetaUIHelper.PlayUiClick();
                 EquipmentInstanceData item = eq.GetItemByInstanceId(_inspectedInstanceId);
                 if (item != null && item.level >= MetaSlotUtility.GetRarityMaxLevel(item.rarity))
                 {
@@ -559,6 +711,7 @@ namespace SurvivorIO.Meta.UI
 
             if (eq.TryLevelDown(_inspectedInstanceId, out int refundedGold, out int refundedDesigns))
             {
+                MetaUIHelper.PlayClaimSfx();
                 MetaEvents.RaiseToastRequested(string.Format(
                     "Level Down 100% Refund: +{0} Gold, +{1} Designs!",
                     MetaUIHelper.FormatExact(refundedGold),
@@ -567,6 +720,7 @@ namespace SurvivorIO.Meta.UI
             }
             else
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("Item is already Level 1.");
             }
         }
@@ -581,12 +735,14 @@ namespace SurvivorIO.Meta.UI
 
             if (!TryFindMatchingFodder(_inspectedInstanceId, out string fodderA, out string fodderB))
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("Need 2 more identical copies of the same rarity to merge.");
                 return;
             }
 
             if (eq.TryMerge(_inspectedInstanceId, fodderA, fodderB, out int refundedGold, out int refundedDesigns))
             {
+                MetaUIHelper.PlayUpgradeSfx();
                 string refundMsg = (refundedGold > 0 || refundedDesigns > 0)
                     ? string.Format(" Refunded {0} Gold & {1} Designs from fodder!", MetaUIHelper.FormatExact(refundedGold), refundedDesigns)
                     : string.Empty;
@@ -681,8 +837,33 @@ namespace SurvivorIO.Meta.UI
                 else
                 {
                     string slotName = MetaUIHelper.GetSlotDisplayName(slotType);
-                    slotUI.SetEmpty(slotName, () => MetaEvents.RaiseToastRequested("Tap any " + slotName + " in your bag to equip!"));
+                    slotUI.SetEmpty(
+                        slotName,
+                        () => MetaEvents.RaiseToastRequested("Tap any " + slotName + " in your bag to equip!"),
+                        MetaUIHelper.GetSlotSilhouette(slotType));
                 }
+            }
+        }
+
+        private void RefreshSubTabRedDots()
+        {
+            if (subTabRedDots == null || subTabRedDots.Length == 0)
+            {
+                return;
+            }
+
+            IRedDotRegistry dots = MetaServices.RedDots;
+            SetSubTabDot(SubTabGear, dots != null && dots.HasRedDot(RedDotCategory.Equipment));
+            SetSubTabDot(SubTabTechParts, dots != null && dots.HasRedDot(RedDotCategory.TechParts));
+            SetSubTabDot(SubTabPets, dots != null && dots.HasRedDot(RedDotCategory.Pets));
+            SetSubTabDot(SubTabSurvivors, dots != null && dots.HasRedDot(RedDotCategory.Survivors));
+        }
+
+        private void SetSubTabDot(int index, bool visible)
+        {
+            if (subTabRedDots != null && index >= 0 && index < subTabRedDots.Length && subTabRedDots[index] != null)
+            {
+                subTabRedDots[index].SetActive(visible);
             }
         }
 
@@ -780,6 +961,7 @@ namespace SurvivorIO.Meta.UI
                     && !string.IsNullOrEmpty(_mergeFodderBId)
                     && eq.CanMerge(_mergePrimaryId, _mergeFodderAId, _mergeFodderBId);
                 mergeModeConfirmButton.interactable = ready;
+                MetaUIHelper.ApplyButtonColor(mergeModeConfirmButton, ready ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
             }
         }
 
@@ -896,7 +1078,16 @@ namespace SurvivorIO.Meta.UI
 
             if (inspectorRarityFrame != null)
             {
-                inspectorRarityFrame.color = MetaSlotUtility.GetRarityColor(item.rarity);
+                Sprite rarityFrame = MetaUIHelper.GetRarityFrame(item.rarity);
+                if (rarityFrame != null)
+                {
+                    inspectorRarityFrame.sprite = rarityFrame;
+                    inspectorRarityFrame.color = Color.white;
+                }
+                else
+                {
+                    inspectorRarityFrame.color = MetaSlotUtility.GetRarityColor(item.rarity);
+                }
             }
 
             if (inspectorItemIcon != null)
@@ -928,12 +1119,41 @@ namespace SurvivorIO.Meta.UI
 
             if (inspectorStatText != null)
             {
-                inspectorStatText.text = (isAtk ? "ATK +" : "HP +") + MetaUIHelper.FormatExact(Mathf.RoundToInt(statVal));
+                string statKind = isAtk ? "ATK" : "HP";
+                int roundedStat = Mathf.RoundToInt(statVal);
+                string baseLine = statKind + " +" + MetaUIHelper.FormatExact(roundedStat);
+
+                // P2-2: Stat Delta Comparison vs currently equipped item in same slot
+                if (!isEquipped)
+                {
+                    EquipmentInstanceData currentEq = eq.GetEquippedItem(item.slot);
+                    int eqStat = currentEq != null ? Mathf.RoundToInt(eq.ComputeItemStatValue(currentEq)) : 0;
+                    int delta = roundedStat - eqStat;
+                    if (delta > 0)
+                    {
+                        baseLine += string.Format("  <color=#4CE87A>(+{0} {1})</color>", MetaUIHelper.FormatExact(delta), statKind);
+                    }
+                    else if (delta < 0)
+                    {
+                        baseLine += string.Format("  <color=#FF5C5C>(-{0} {1})</color>", MetaUIHelper.FormatExact(Mathf.Abs(delta)), statKind);
+                    }
+                    else
+                    {
+                        baseLine += "  <color=#9CA8BC>(Same)</color>";
+                    }
+                }
+
+                inspectorStatText.text = baseLine;
             }
 
             if (inspectorPerksText != null)
             {
                 inspectorPerksText.text = BuildPerksDescription(item, def);
+            }
+
+            if (inspectorEquipButton != null)
+            {
+                MetaUIHelper.ApplyButtonColor(inspectorEquipButton, isEquipped ? MetaUIHelper.ColorBtnBlue : MetaUIHelper.ColorBtnGold);
             }
 
             if (inspectorEquipButtonText != null)
@@ -949,13 +1169,16 @@ namespace SurvivorIO.Meta.UI
             if (inspectorUpgradeButton != null)
             {
                 inspectorUpgradeButton.interactable = !atMax;
+                MetaUIHelper.ApplyButtonColor(
+                    inspectorUpgradeButton,
+                    (!atMax && canUpgrade) ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
             }
 
             if (inspectorUpgradeButtonText != null)
             {
                 inspectorUpgradeButtonText.text = atMax
                     ? "MAX LEVEL"
-                    : string.Format("UPGRADE ({0}G + {1} Des){2}", MetaUIHelper.FormatNumber(goldCost), designCost, canUpgrade ? string.Empty : " !");
+                    : string.Format("UPGRADE ({0}G + {1} Des)", MetaUIHelper.FormatNumber(goldCost), designCost);
             }
 
             // Level Down (100% Free Refund) button
@@ -963,6 +1186,9 @@ namespace SurvivorIO.Meta.UI
             if (inspectorLevelDownButton != null)
             {
                 inspectorLevelDownButton.interactable = canLevelDown;
+                MetaUIHelper.ApplyButtonColor(
+                    inspectorLevelDownButton,
+                    canLevelDown ? MetaUIHelper.ColorBtnBlue : MetaUIHelper.ColorBtnDisabled);
             }
 
             if (inspectorLevelDownButtonText != null)
@@ -976,7 +1202,10 @@ namespace SurvivorIO.Meta.UI
             bool canMerge = TryFindMatchingFodder(item.instanceId, out _, out _);
             if (inspectorMergeButton != null)
             {
-                inspectorMergeButton.interactable = item.rarity < ItemRarity.Legend;
+                inspectorMergeButton.interactable = item.rarity < ItemRarity.Legend && canMerge;
+                MetaUIHelper.ApplyButtonColor(
+                    inspectorMergeButton,
+                    (item.rarity < ItemRarity.Legend && canMerge) ? MetaUIHelper.ColorBtnGold : MetaUIHelper.ColorBtnDisabled);
             }
 
             if (inspectorMergeButtonText != null)
@@ -1057,46 +1286,6 @@ namespace SurvivorIO.Meta.UI
             return false;
         }
 
-        private void PopulateRoadmapDrawer(int subTabIndex)
-        {
-            string title;
-            string body;
-            switch (subTabIndex)
-            {
-                case SubTabTechParts:
-                    title = "TECH PARTS (COMING SOON)";
-                    body = "Architecture Ready in StatAggregator & SaveData v1:\n"
-                         + "- 3 Attack Tech Part Slots + 3 Defense Tech Part Slots\n"
-                         + "- Unlocks skill-mutating modifiers (e.g., Drone Homing, Soccer Ball Bounce) via MetaSkillModifier\n"
-                         + "- Plugs directly into StatAggregator.RegisterProvider(IStatProvider) with zero refactor.";
-                    break;
-                case SubTabPets:
-                    title = "COMPANION PETS (COMING SOON)";
-                    body = "Architecture Ready in StatAggregator & SaveData v1:\n"
-                         + "- 1 Active Companion Pet + Assisting Aura Slots\n"
-                         + "- Deploys an autonomous battle companion with passive ATK/HP/Crit buffs\n"
-                         + "- Persists inside SaveData.petModule and registers as an IStatProvider.";
-                    break;
-                default:
-                    title = "COLLECTIBLES (COMING SOON)";
-                    body = "Architecture Ready in StatAggregator & SaveData v1:\n"
-                         + "- Rare Relic Sets & Star-Tier Upgrades\n"
-                         + "- Grants permanent global ATK%, HP%, and Weapon Set Bonuses\n"
-                         + "- Persists inside SaveData.collectibleModule and feeds StatAggregator directly.";
-                    break;
-            }
-
-            if (roadmapTitleText != null)
-            {
-                roadmapTitleText.text = title;
-            }
-
-            if (roadmapBodyText != null)
-            {
-                roadmapBodyText.text = body;
-            }
-        }
-
         private string BuildPerksDescription(EquipmentInstanceData item, EquipmentItemSO def)
         {
             if (def == null)
@@ -1104,7 +1293,7 @@ namespace SurvivorIO.Meta.UI
                 return "Standard survivor gear.";
             }
 
-            StringBuilder sb = new StringBuilder(192);
+            StringBuilder sb = new StringBuilder(256);
             if (!string.IsNullOrEmpty(def.description))
             {
                 sb.AppendLine(def.description);
@@ -1119,11 +1308,32 @@ namespace SurvivorIO.Meta.UI
                     continue;
                 }
 
+                // P2-2: Strip duplicate rarity prefixes like "Good: Good: +25%..."
+                string rarityName = MetaUIHelper.GetRarityDisplayName(milestones[i]);
+                string trimmedPerk = perk.Trim();
+                string prefixWithColon = rarityName + ":";
+                if (trimmedPerk.StartsWith(prefixWithColon, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    trimmedPerk = trimmedPerk.Substring(prefixWithColon.Length).TrimStart();
+                }
+
                 bool unlocked = item.rarity >= milestones[i];
-                sb.Append(unlocked ? "[ACTIVE] " : "[LOCKED] ")
-                  .Append(MetaUIHelper.GetRarityDisplayName(milestones[i]))
-                  .Append(": ")
-                  .AppendLine(perk);
+                if (unlocked)
+                {
+                    sb.Append("<color=#4CE87A>[ACTIVE] ")
+                      .Append(rarityName)
+                      .Append(": ")
+                      .Append(trimmedPerk)
+                      .AppendLine("</color>");
+                }
+                else
+                {
+                    sb.Append("<color=#8E9BB0>[LOCKED] ")
+                      .Append(rarityName)
+                      .Append(": ")
+                      .Append(trimmedPerk)
+                      .AppendLine("</color>");
+                }
             }
 
             return sb.ToString().TrimEnd();
@@ -1181,6 +1391,7 @@ namespace SurvivorIO.Meta.UI
             MetaEvents.OnStatsRecalculated += HandleStatsRecalculated;
             MetaEvents.OnCurrencyChanged += HandleCurrencyChanged;
             MetaEvents.OnProfileChanged += HandleProfileChanged;
+            MetaEvents.OnRedDotsUpdated += HandleRedDotsUpdated;
             _subscribed = true;
         }
 
@@ -1195,12 +1406,14 @@ namespace SurvivorIO.Meta.UI
             MetaEvents.OnStatsRecalculated -= HandleStatsRecalculated;
             MetaEvents.OnCurrencyChanged -= HandleCurrencyChanged;
             MetaEvents.OnProfileChanged -= HandleProfileChanged;
+            MetaEvents.OnRedDotsUpdated -= HandleRedDotsUpdated;
             _subscribed = false;
         }
 
         private void HandleInventoryChanged() => Refresh();
         private void HandleProfileChanged() => RefreshHeroPaperDoll();
         private void HandleStatsRecalculated(PlayerMetaStats stats) => RefreshStatsHeader();
+        private void HandleRedDotsUpdated() => RefreshSubTabRedDots();
         private void HandleCurrencyChanged(CurrencyType type, int amount)
         {
             if (IsInspectorOpen)
@@ -1239,6 +1452,11 @@ namespace SurvivorIO.Meta.UI
             if (sortCycleButton != null)
             {
                 sortCycleButton.onClick.AddListener(CycleSortMode);
+            }
+
+            if (equipBestButton != null)
+            {
+                equipBestButton.onClick.AddListener(TriggerEquipBest);
             }
 
             if (mergeAllButton != null)
@@ -1316,6 +1534,11 @@ namespace SurvivorIO.Meta.UI
             if (sortCycleButton != null)
             {
                 sortCycleButton.onClick.RemoveListener(CycleSortMode);
+            }
+
+            if (equipBestButton != null)
+            {
+                equipBestButton.onClick.RemoveListener(TriggerEquipBest);
             }
 
             if (mergeAllButton != null)

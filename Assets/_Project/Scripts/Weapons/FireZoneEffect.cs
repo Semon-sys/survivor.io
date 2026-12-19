@@ -5,9 +5,14 @@ namespace SurvivorIO.Weapons
 {
     public sealed class FireZoneEffect : MonoBehaviour, IPoolable
     {
+        private const int MaxSimultaneousZones = 8;
         private const float ScaleInDuration = 0.22f;
         private const float FadeOutDuration = 0.45f;
-        private const float DamageTickInterval = 0.35f;
+        private const float NormalDamageTickInterval = 0.35f;
+        private const float EvoDamageTickInterval = 0.45f;
+
+        private static readonly FireZoneEffect[] ActiveZones = new FireZoneEffect[MaxSimultaneousZones];
+        private static int activeZoneCount;
 
         private static readonly Color NormalFireTint = new Color(1f, 0.92f, 0.78f, 0.86f);
         private static readonly Color EvoNapalmTintWithSprite = new Color(0.88f, 0.96f, 1f, 0.92f);
@@ -17,7 +22,7 @@ namespace SurvivorIO.Weapons
         [SerializeField] private float baseZoneRadius = 1.35f;
         [SerializeField] private float defaultDuration = 4.0f;
 
-        private readonly Collider2D[] hitBuffer = new Collider2D[32];
+        private readonly Collider2D[] hitBuffer = new Collider2D[64];
         private ContactFilter2D enemyFilter;
 
         private ICombatWorld world;
@@ -65,10 +70,21 @@ namespace SurvivorIO.Weapons
 
         public void OnReturnToPool()
         {
+            UnregisterActiveZone(this);
             elapsed = 0f;
             tickTimer = 0f;
             isActive = false;
             world = null;
+        }
+
+        private void OnDisable()
+        {
+            UnregisterActiveZone(this);
+        }
+
+        private void OnDestroy()
+        {
+            UnregisterActiveZone(this);
         }
 
         public void Ignite(
@@ -119,6 +135,7 @@ namespace SurvivorIO.Weapons
             }
 
             isActive = true;
+            RegisterActiveZone(this);
         }
 
         private void Update()
@@ -164,7 +181,7 @@ namespace SurvivorIO.Weapons
             tickTimer -= dt;
             if (tickTimer <= 0f)
             {
-                tickTimer = DamageTickInterval;
+                tickTimer = isEvo ? EvoDamageTickInterval : NormalDamageTickInterval;
                 ApplyFireTick();
             }
         }
@@ -181,26 +198,30 @@ namespace SurvivorIO.Weapons
 
             bool applySlow = isEvo && slowMultiplier > 0f && slowMultiplier < 1f && slowDuration > 0f;
 
-            for (int i = 0; i < count; i++)
+            using (DamageAttribution.Push("Molotov"))
             {
-                Collider2D col = hitBuffer[i];
-                hitBuffer[i] = null;
-
-                if (col == null || !col.TryGetComponent<IDamageable>(out IDamageable target) || !target.IsAlive)
+                for (int i = 0; i < count; i++)
                 {
-                    continue;
-                }
+                    Collider2D col = hitBuffer[i];
+                    hitBuffer[i] = null;
 
-                target.TakeDamage(damagePerTick, Vector2.zero, false);
-                if (applySlow)
-                {
-                    target.ApplySlow(slowMultiplier, slowDuration);
+                    if (col == null || !col.TryGetComponent<IDamageable>(out IDamageable target) || !target.IsAlive)
+                    {
+                        continue;
+                    }
+
+                    target.TakeDamage(damagePerTick, Vector2.zero, false);
+                    if (applySlow)
+                    {
+                        target.ApplySlow(slowMultiplier, slowDuration);
+                    }
                 }
             }
         }
 
         private void ReturnToPool()
         {
+            UnregisterActiveZone(this);
             isActive = false;
             if (world != null)
             {
@@ -209,6 +230,71 @@ namespace SurvivorIO.Weapons
             else
             {
                 gameObject.SetActive(false);
+            }
+        }
+
+        private static void RegisterActiveZone(FireZoneEffect zone)
+        {
+            if (zone == null)
+            {
+                return;
+            }
+
+            // Compact any stale/destroyed/inactive entries first
+            int writeIdx = 0;
+            for (int i = 0; i < activeZoneCount; i++)
+            {
+                FireZoneEffect existing = ActiveZones[i];
+                if (existing != null && existing != zone && existing.isActive && existing.gameObject.activeInHierarchy)
+                {
+                    ActiveZones[writeIdx++] = existing;
+                }
+            }
+            for (int i = writeIdx; i < activeZoneCount; i++)
+            {
+                ActiveZones[i] = null;
+            }
+            activeZoneCount = writeIdx;
+
+            // Enforce simultaneous cap by expiring the oldest active zone
+            while (activeZoneCount >= MaxSimultaneousZones)
+            {
+                FireZoneEffect oldest = ActiveZones[0];
+                for (int i = 1; i < activeZoneCount; i++)
+                {
+                    ActiveZones[i - 1] = ActiveZones[i];
+                }
+                ActiveZones[activeZoneCount - 1] = null;
+                activeZoneCount--;
+
+                if (oldest != null && oldest.isActive)
+                {
+                    oldest.ReturnToPool();
+                }
+            }
+
+            ActiveZones[activeZoneCount++] = zone;
+        }
+
+        private static void UnregisterActiveZone(FireZoneEffect zone)
+        {
+            if (zone == null || activeZoneCount <= 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < activeZoneCount; i++)
+            {
+                if (ActiveZones[i] == zone)
+                {
+                    for (int j = i + 1; j < activeZoneCount; j++)
+                    {
+                        ActiveZones[j - 1] = ActiveZones[j];
+                    }
+                    ActiveZones[activeZoneCount - 1] = null;
+                    activeZoneCount--;
+                    return;
+                }
             }
         }
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SurvivorIO.Meta.Core;
+using SurvivorIO.Meta.Shop;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -50,14 +51,7 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
-        private static readonly GemPackSpec[] StorePacks = new GemPackSpec[]
-        {
-            new GemPackSpec("bundle_starter", "Starter Survivor Bundle", "$2.99", 1200, true),
-            new GemPackSpec("gems_80", "Handful of Gems", "$0.99", 80),
-            new GemPackSpec("gems_500", "Pouch of Gems", "$4.99", 500),
-            new GemPackSpec("gems_1200", "Chest of Gems", "$9.99", 1200),
-            new GemPackSpec("gems_2500", "Crate of Gems", "$19.99", 2500)
-        };
+        private readonly List<GemPackSpec> _storePacks = new List<GemPackSpec>(8);
 
         [Header("Section 1: Daily Shop")]
         [SerializeField] private MetaCardRowUI[] dailyOfferCards = new MetaCardRowUI[6];
@@ -76,7 +70,7 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private TMP_Text adFreeEnergyButtonText;
 
         [Header("Section 4: Gem Store (IAP)")]
-        [SerializeField] private MetaCardRowUI[] iapPackCards = new MetaCardRowUI[5];
+        [SerializeField] private MetaCardRowUI[] iapPackCards = new MetaCardRowUI[6];
 
         [Header("Chest Reveal Modal")]
         [SerializeField] private GameObject chestRevealModalRoot;
@@ -84,18 +78,33 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Transform chestRevealGridRoot;
         [SerializeField] private MetaItemSlotUI chestRevealCardTemplate;
         [SerializeField] private Button chestRevealConfirmButton;
+        [SerializeField] private Button chestRevealSkipButton;
+        [SerializeField] private Button chestRevealOpenAgainButton;
+        [SerializeField] private TMP_Text chestRevealOpenAgainButtonText;
 
-        private readonly List<MetaItemSlotUI> _pooledRevealCards = new List<MetaItemSlotUI>(10);
+        private readonly List<MetaItemSlotUI> _pooledRevealCards = new List<MetaItemSlotUI>(12);
+        private readonly List<bool> _revealCardIsJackpot = new List<bool>(12);
+        private readonly List<MetaCardRowUI> _runtimeIapCards = new List<MetaCardRowUI>(8);
         private UnityEngine.Events.UnityAction[] _chest1xActions;
         private UnityEngine.Events.UnityAction[] _chest10xActions;
         private UnityEngine.Events.UnityAction[] _chestFreeAdActions;
         private bool _subscribed;
         private bool _listenersWired;
 
+        // Animated gacha reveal + Open Again state
+        private bool _revealAnimating;
+        private float _revealElapsed;
+        private int _revealActiveCount;
+        private int _lastRevealSoundIdx = -1;
+        private ChestType _lastOpenedChestType = ChestType.ArmyCrate;
+        private int _lastOpenedChestCount = 1;
+        private bool _hasLastOpenedChest;
+
         public bool IsChestRevealOpen => chestRevealModalRoot != null && chestRevealModalRoot.activeSelf;
 
         private void Awake()
         {
+            BuildDynamicStorePackList();
             WireListeners();
             if (chestRevealCardTemplate != null)
             {
@@ -110,6 +119,7 @@ namespace SurvivorIO.Meta.UI
 
         private void OnEnable()
         {
+            BuildDynamicStorePackList();
             SubscribeEvents();
             MetaServices.DailyShop?.EnsureOffersGenerated();
             Refresh();
@@ -124,6 +134,67 @@ namespace SurvivorIO.Meta.UI
         {
             UnsubscribeEvents();
             UnwireListeners();
+        }
+
+        private void Update()
+        {
+            if (!_revealAnimating || !IsChestRevealOpen)
+            {
+                return;
+            }
+
+            _revealElapsed += Time.unscaledDeltaTime;
+            const float stagger = 0.085f;
+            const float popDuration = 0.18f;
+            bool anyRemaining = false;
+
+            for (int i = 0; i < _revealActiveCount; i++)
+            {
+                if (i >= _pooledRevealCards.Count || _pooledRevealCards[i] == null)
+                {
+                    continue;
+                }
+
+                float localT = (_revealElapsed - (i * stagger)) / popDuration;
+                if (localT < 0f)
+                {
+                    _pooledRevealCards[i].transform.localScale = Vector3.zero;
+                    anyRemaining = true;
+                    continue;
+                }
+
+                if (i > _lastRevealSoundIdx)
+                {
+                    _lastRevealSoundIdx = i;
+                    bool isJackpot = i < _revealCardIsJackpot.Count && _revealCardIsJackpot[i];
+                    if (isJackpot)
+                    {
+                        MetaUIHelper.PlayGachaRevealSfx();
+                    }
+                    else
+                    {
+                        MetaUIHelper.PlayUiClick();
+                    }
+                }
+
+                if (localT >= 1f)
+                {
+                    _pooledRevealCards[i].transform.localScale = Vector3.one;
+                }
+                else
+                {
+                    float scale = localT < 0.7f
+                        ? Mathf.Lerp(0.12f, 1.14f, localT / 0.7f)
+                        : Mathf.Lerp(1.14f, 1f, (localT - 0.7f) / 0.3f);
+                    _pooledRevealCards[i].transform.localScale = new Vector3(scale, scale, 1f);
+                    anyRemaining = true;
+                }
+            }
+
+            if (!anyRemaining)
+            {
+                FinishRevealAnimationState();
+            }
         }
 
         public void SetupDailyShopReferences(
@@ -171,6 +242,7 @@ namespace SurvivorIO.Meta.UI
             adFreeEnergyButton = freeEnergyBtn;
             adFreeEnergyButtonText = freeEnergyBtnLabel;
             iapPackCards = storePackCards;
+            _runtimeIapCards.Clear();
 
             if (Application.isPlaying)
             {
@@ -209,6 +281,18 @@ namespace SurvivorIO.Meta.UI
             }
         }
 
+        public void SetupChestRevealExtras(Button skipBtn, Button openAgainBtn, TMP_Text openAgainLabel = null)
+        {
+            UnwireListeners();
+            chestRevealSkipButton = skipBtn;
+            chestRevealOpenAgainButton = openAgainBtn;
+            chestRevealOpenAgainButtonText = openAgainLabel;
+            if (Application.isPlaying)
+            {
+                WireListeners();
+            }
+        }
+
         public void Refresh()
         {
             RefreshDailyShopSection();
@@ -225,12 +309,46 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
-            if (daily.TryBuyOffer(offerIndex, out RewardBundle rewards, out string failReason))
+            // P2-12: Require Gem-Spend Confirmation before spending Gems on Daily Shop offers
+            IReadOnlyList<DailyShopSlotState> offers = daily.Offers;
+            if (offers != null && offerIndex >= 0 && offerIndex < offers.Count)
             {
-                if (rewards != null && !rewards.IsEmpty)
+                DailyShopSlotState offer = offers[offerIndex];
+                if (!offer.purchased && !offer.isFreeOffer && offer.costCurrency == CurrencyType.Gems && offer.costAmount > 0)
                 {
-                    MetaEvents.RaiseRewardPopupRequested(rewards);
+                    int ownedGems = MetaServices.Save != null ? MetaServices.Save.GetCurrency(CurrencyType.Gems) : 0;
+                    if (ownedGems >= offer.costAmount && MetaNavigationController.ActiveInstance != null)
+                    {
+                        int capturedIndex = offerIndex;
+                        string msg = string.Format(
+                            "Spend {0} Gems to purchase\n<b>{1}</b>?",
+                            MetaUIHelper.FormatExact(offer.costAmount),
+                            offer.displayName);
+                        MetaNavigationController.ActiveInstance.ShowGemConfirmation(
+                            "CONFIRM GEM PURCHASE",
+                            msg,
+                            offer.costAmount,
+                            () => ExecuteBuyDailyOffer(capturedIndex));
+                        return;
+                    }
                 }
+            }
+
+            ExecuteBuyDailyOffer(offerIndex);
+        }
+
+        private void ExecuteBuyDailyOffer(int offerIndex)
+        {
+            IDailyShopService daily = MetaServices.DailyShop;
+            if (daily == null)
+            {
+                return;
+            }
+
+            // P1-18: DailyShopSystem.TryBuyOffer emits RewardPopup via GrantRewardBundle(emitPopup: true)
+            if (daily.TryBuyOffer(offerIndex, out _, out string failReason))
+            {
+                MetaUIHelper.PlayClaimSfx();
                 Refresh();
             }
             else if (!string.IsNullOrEmpty(failReason))
@@ -241,6 +359,7 @@ namespace SurvivorIO.Meta.UI
 
         public void RefreshDailyShopWithAd()
         {
+            MetaUIHelper.PlayUiClick();
             IDailyShopService daily = MetaServices.DailyShop;
             if (daily == null)
             {
@@ -253,9 +372,9 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
+            // P1-18: DailyShopSystem.RefreshWithAd already raises the refreshed toast
             daily.RefreshWithAd(() =>
             {
-                MetaEvents.RaiseToastRequested("Daily Shop offers refreshed!");
                 Refresh();
             });
         }
@@ -268,8 +387,58 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
+            // P2-12: Require Gem-Spend Confirmation whenever opening a chest will spend Gems (keys < count)
+            ChestConfigSO cfg = chests.GetChestConfig(chestType);
+            CurrencyType keyCurr = cfg != null ? cfg.keyCurrency : GetFallbackKeyCurrency(chestType);
+            int keys = MetaServices.Save != null ? MetaServices.Save.GetCurrency(keyCurr) : 0;
+            int gemCost = count >= 10
+                ? (cfg != null ? cfg.gemCostTen : GetFallbackGemCost(chestType, true))
+                : (cfg != null ? cfg.gemCostSingle : GetFallbackGemCost(chestType, false));
+
+            if (keys < count && gemCost > 0)
+            {
+                int ownedGems = MetaServices.Save != null ? MetaServices.Save.GetCurrency(CurrencyType.Gems) : 0;
+                if (ownedGems >= gemCost && MetaNavigationController.ActiveInstance != null)
+                {
+                    string chestTitle = cfg != null && !string.IsNullOrEmpty(cfg.displayName)
+                        ? cfg.displayName
+                        : GetFallbackChestTitle(chestType);
+                    string keyNote = keys > 0
+                        ? string.Format("You have {0}/{1} {2}.\n", keys, count, MetaUIHelper.GetCurrencyShortName(keyCurr))
+                        : string.Empty;
+                    string msg = string.Format(
+                        "{0}Spend <b>{1} Gems</b> to open {2}x {3}?",
+                        keyNote,
+                        MetaUIHelper.FormatExact(gemCost),
+                        count,
+                        chestTitle);
+                    ChestType capturedType = chestType;
+                    int capturedCount = count;
+                    MetaNavigationController.ActiveInstance.ShowGemConfirmation(
+                        "CONFIRM CHEST OPEN",
+                        msg,
+                        gemCost,
+                        () => ExecuteOpenChest(capturedType, capturedCount));
+                    return;
+                }
+            }
+
+            ExecuteOpenChest(chestType, count);
+        }
+
+        private void ExecuteOpenChest(ChestType chestType, int count)
+        {
+            IChestGachaService chests = MetaServices.Chests;
+            if (chests == null)
+            {
+                return;
+            }
+
             if (chests.TryOpenChest(chestType, count, out RewardBundle rewards, out string failReason))
             {
+                _lastOpenedChestType = chestType;
+                _lastOpenedChestCount = count;
+                _hasLastOpenedChest = true;
                 ShowChestRevealModal(rewards);
                 Refresh();
             }
@@ -281,6 +450,7 @@ namespace SurvivorIO.Meta.UI
 
         public void OpenFreeArmyChestAd()
         {
+            MetaUIHelper.PlayUiClick();
             IChestGachaService chests = MetaServices.Chests;
             if (chests == null)
             {
@@ -297,6 +467,9 @@ namespace SurvivorIO.Meta.UI
             {
                 if (rewards != null && !rewards.IsEmpty)
                 {
+                    _lastOpenedChestType = ChestType.ArmyCrate;
+                    _lastOpenedChestCount = 1;
+                    _hasLastOpenedChest = true;
                     ShowChestRevealModal(rewards);
                 }
                 Refresh();
@@ -305,6 +478,7 @@ namespace SurvivorIO.Meta.UI
 
         public void OpenFreePetChestAd()
         {
+            MetaUIHelper.PlayUiClick();
             IChestGachaService chests = MetaServices.Chests;
             if (chests == null)
             {
@@ -321,6 +495,9 @@ namespace SurvivorIO.Meta.UI
             {
                 if (rewards != null && !rewards.IsEmpty)
                 {
+                    _lastOpenedChestType = ChestType.PetSupplies;
+                    _lastOpenedChestCount = 1;
+                    _hasLastOpenedChest = true;
                     ShowChestRevealModal(rewards);
                 }
                 Refresh();
@@ -329,22 +506,26 @@ namespace SurvivorIO.Meta.UI
 
         public void WatchAdFreeGems()
         {
+            MetaUIHelper.PlayUiClick();
             MetaServices.GemStore?.WatchAdForReward("ad_free_gems", CurrencyType.Gems, 50, 3, _ => Refresh());
         }
 
         public void WatchAdFreeGold()
         {
+            MetaUIHelper.PlayUiClick();
             MetaServices.GemStore?.WatchAdForReward("ad_free_gold", CurrencyType.Gold, 1500, 3, _ => Refresh());
         }
 
         public void WatchAdFreeEnergy()
         {
+            MetaUIHelper.PlayUiClick();
             MetaServices.GemStore?.WatchAdForReward("ad_free_energy", CurrencyType.Energy, 15, 2, _ => Refresh());
         }
 
         public void PurchaseStorePack(int packIndex)
         {
-            if (packIndex < 0 || packIndex >= StorePacks.Length)
+            BuildDynamicStorePackList();
+            if (packIndex < 0 || packIndex >= _storePacks.Count)
             {
                 return;
             }
@@ -355,7 +536,7 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
-            GemPackSpec pack = StorePacks[packIndex];
+            GemPackSpec pack = _storePacks[packIndex];
             if (pack.isStarterBundle)
             {
                 store.PurchaseStarterBundle(_ => Refresh());
@@ -382,9 +563,11 @@ namespace SurvivorIO.Meta.UI
                     : bundle.sourceTitle;
             }
 
+            _revealCardIsJackpot.Clear();
+            int slotIdx = 0;
+
             if (chestRevealGridRoot != null && chestRevealCardTemplate != null)
             {
-                int slotIdx = 0;
                 if (bundle.equipmentDrops != null)
                 {
                     for (int i = 0; i < bundle.equipmentDrops.Count; i++)
@@ -396,6 +579,9 @@ namespace SurvivorIO.Meta.UI
 
                         MetaItemSlotUI card = GetOrCreateRevealCard(slotIdx++);
                         card.BindEquipmentReward(drop, def);
+                        card.transform.localScale = Vector3.zero;
+                        bool isJackpot = drop.rarity >= ItemRarity.Excellent || (def != null && def.grade == ItemGrade.SGrade);
+                        _revealCardIsJackpot.Add(isJackpot);
                     }
                 }
 
@@ -411,6 +597,8 @@ namespace SurvivorIO.Meta.UI
 
                         MetaItemSlotUI card = GetOrCreateRevealCard(slotIdx++);
                         card.BindModuleReward(drop);
+                        card.transform.localScale = Vector3.zero;
+                        _revealCardIsJackpot.Add(drop.rarity >= ItemRarity.Excellent);
                     }
                 }
 
@@ -425,7 +613,9 @@ namespace SurvivorIO.Meta.UI
                         }
 
                         MetaItemSlotUI card = GetOrCreateRevealCard(slotIdx++);
-                        card.BindCurrencyReward(curr.currency, curr.amount);
+                        card.BindCurrencyReward(curr.currency, curr.amount, MetaUIHelper.GetCurrencyIcon(curr.currency));
+                        card.transform.localScale = Vector3.zero;
+                        _revealCardIsJackpot.Add(false);
                     }
                 }
 
@@ -438,17 +628,104 @@ namespace SurvivorIO.Meta.UI
                 }
             }
 
+            _revealActiveCount = slotIdx;
+            _revealElapsed = 0f;
+            _lastRevealSoundIdx = -1;
+            _revealAnimating = slotIdx > 0;
+
+            if (chestRevealSkipButton != null)
+            {
+                chestRevealSkipButton.gameObject.SetActive(_revealAnimating && slotIdx > 1);
+            }
+
+            RefreshRevealOpenAgainButton();
+
             if (chestRevealModalRoot != null)
             {
                 chestRevealModalRoot.SetActive(true);
             }
         }
 
+        public void SkipChestRevealAnimation()
+        {
+            MetaUIHelper.PlayUiClick();
+            for (int i = 0; i < _revealActiveCount && i < _pooledRevealCards.Count; i++)
+            {
+                if (_pooledRevealCards[i] != null)
+                {
+                    _pooledRevealCards[i].transform.localScale = Vector3.one;
+                }
+            }
+
+            FinishRevealAnimationState();
+        }
+
+        public void OpenLastChestAgain()
+        {
+            MetaUIHelper.PlayUiClick();
+            if (!_hasLastOpenedChest)
+            {
+                CloseChestRevealModal();
+                return;
+            }
+
+            SkipChestRevealAnimation();
+            OpenChest(_lastOpenedChestType, _lastOpenedChestCount);
+        }
+
         public void CloseChestRevealModal()
         {
+            MetaUIHelper.PlayUiClick();
+            _revealAnimating = false;
             if (chestRevealModalRoot != null)
             {
                 chestRevealModalRoot.SetActive(false);
+            }
+        }
+
+        private void FinishRevealAnimationState()
+        {
+            _revealAnimating = false;
+            if (chestRevealSkipButton != null)
+            {
+                chestRevealSkipButton.gameObject.SetActive(false);
+            }
+        }
+
+        private void RefreshRevealOpenAgainButton()
+        {
+            if (chestRevealOpenAgainButton == null)
+            {
+                return;
+            }
+
+            chestRevealOpenAgainButton.gameObject.SetActive(_hasLastOpenedChest);
+            if (!_hasLastOpenedChest)
+            {
+                return;
+            }
+
+            IChestGachaService chests = MetaServices.Chests;
+            ISaveService save = MetaServices.Save;
+            ChestConfigSO cfg = chests != null ? chests.GetChestConfig(_lastOpenedChestType) : null;
+            CurrencyType keyCurr = cfg != null ? cfg.keyCurrency : GetFallbackKeyCurrency(_lastOpenedChestType);
+            int keys = save != null ? save.GetCurrency(keyCurr) : 0;
+            int gemCost = _lastOpenedChestCount >= 10
+                ? (cfg != null ? cfg.gemCostTen : GetFallbackGemCost(_lastOpenedChestType, true))
+                : (cfg != null ? cfg.gemCostSingle : GetFallbackGemCost(_lastOpenedChestType, false));
+
+            bool useKeys = keys >= _lastOpenedChestCount;
+            bool canAfford = useKeys || (save != null && save.GetCurrency(CurrencyType.Gems) >= gemCost);
+            MetaUIHelper.ApplyButtonColor(
+                chestRevealOpenAgainButton,
+                useKeys ? MetaUIHelper.ColorBtnGreen : (canAfford ? MetaUIHelper.ColorBtnGold : MetaUIHelper.ColorBtnDisabled));
+
+            if (chestRevealOpenAgainButtonText != null)
+            {
+                string costStr = useKeys
+                    ? (_lastOpenedChestCount + (keyCurr == CurrencyType.SurvivorTicket ? " TKT" : " KEY"))
+                    : (gemCost + " Gems");
+                chestRevealOpenAgainButtonText.text = string.Format("OPEN {0}x AGAIN ({1})", _lastOpenedChestCount, costStr);
             }
         }
 
@@ -485,6 +762,29 @@ namespace SurvivorIO.Meta.UI
                             ? "FREE"
                             : MetaUIHelper.FormatExact(offer.costAmount) + " " + MetaUIHelper.GetCurrencyShortName(offer.costCurrency));
 
+                    Sprite offerIcon = null;
+                    if (offer.isEquipmentOffer)
+                    {
+                        EquipmentItemSO eqDef = MetaServices.Database != null
+                            ? MetaServices.Database.FindEquipment(offer.rewardEquipmentItemId)
+                            : MetaServices.Equipment?.GetDefinition(offer.rewardEquipmentItemId);
+                        offerIcon = eqDef != null ? eqDef.icon : null;
+                    }
+                    else
+                    {
+                        offerIcon = MetaUIHelper.GetCurrencyIcon(offer.rewardCurrency);
+                    }
+
+                    bool canAfford = offer.isFreeOffer
+                        || (MetaServices.Save != null && MetaServices.Save.GetCurrency(offer.costCurrency) >= offer.costAmount);
+                    Color btnColor = offer.purchased
+                        ? MetaUIHelper.ColorBtnDisabled
+                        : (offer.isFreeOffer
+                            ? MetaUIHelper.ColorBtnGreen
+                            : (canAfford
+                                ? (offer.costCurrency == CurrencyType.Gems ? MetaUIHelper.ColorBtnGold : MetaUIHelper.ColorBtnBlue)
+                                : MetaUIHelper.ColorBtnDisabled));
+
                     card.Bind(
                         offer.displayName,
                         rewardDesc,
@@ -496,7 +796,9 @@ namespace SurvivorIO.Meta.UI
                         offer.isFreeOffer && !offer.purchased ? "FREE" : (offer.purchased ? "SOLD" : null),
                         offer.purchased
                             ? new Color(0.14f, 0.16f, 0.21f, 0.85f)
-                            : new Color(0.19f, 0.24f, 0.34f, 0.96f));
+                            : new Color(0.19f, 0.24f, 0.34f, 0.96f),
+                        offerIcon,
+                        btnColor);
                 }
             }
 
@@ -504,6 +806,7 @@ namespace SurvivorIO.Meta.UI
             if (dailyAdRefreshButton != null)
             {
                 dailyAdRefreshButton.interactable = canRefresh;
+                MetaUIHelper.ApplyButtonColor(dailyAdRefreshButton, canRefresh ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
             }
 
             if (dailyAdRefreshButtonText != null)
@@ -554,12 +857,32 @@ namespace SurvivorIO.Meta.UI
                     card.pityCounterText.text = FormatChestPity(card.chestType, chests);
                 }
 
+                int ownedGems = save != null ? save.GetCurrency(CurrencyType.Gems) : 0;
+
+                if (card.open1xButton != null)
+                {
+                    bool useKey1 = keys >= 1;
+                    bool canAfford1 = useKey1 || ownedGems >= gemSingle;
+                    MetaUIHelper.ApplyButtonColor(
+                        card.open1xButton,
+                        useKey1 ? MetaUIHelper.ColorBtnGreen : (canAfford1 ? MetaUIHelper.ColorBtnGold : MetaUIHelper.ColorBtnDisabled));
+                }
+
                 if (card.open1xButtonText != null)
                 {
                     string unit1 = keyCurr == CurrencyType.SurvivorTicket ? "1 TKT" : "1 KEY";
                     card.open1xButtonText.text = keys >= 1
                         ? "OPEN 1x (" + unit1 + ")"
                         : "OPEN 1x (" + gemSingle + " Gems)";
+                }
+
+                if (card.open10xButton != null)
+                {
+                    bool useKey10 = keys >= 10;
+                    bool canAfford10 = useKey10 || ownedGems >= gemTen;
+                    MetaUIHelper.ApplyButtonColor(
+                        card.open10xButton,
+                        useKey10 ? MetaUIHelper.ColorBtnGreen : (canAfford10 ? MetaUIHelper.ColorBtnGold : MetaUIHelper.ColorBtnDisabled));
                 }
 
                 if (card.open10xButtonText != null)
@@ -580,6 +903,7 @@ namespace SurvivorIO.Meta.UI
                     {
                         bool canAd = chests != null && (isArmyAd ? chests.CanWatchFreeArmyAdToday : chests.CanWatchFreePetAdToday);
                         card.freeAdButton.interactable = canAd;
+                        MetaUIHelper.ApplyButtonColor(card.freeAdButton, canAd ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
                         if (card.freeAdButtonText != null)
                         {
                             card.freeAdButtonText.text = canAd ? "FREE AD (1/1)" : "FREE AD (0/1)";
@@ -669,6 +993,7 @@ namespace SurvivorIO.Meta.UI
             if (adFreeGemsButton != null)
             {
                 adFreeGemsButton.interactable = gemsRem > 0;
+                MetaUIHelper.ApplyButtonColor(adFreeGemsButton, gemsRem > 0 ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
             }
 
             int goldRem = store != null ? store.GetAdRewardRemaining("ad_free_gold", 3) : 0;
@@ -679,6 +1004,7 @@ namespace SurvivorIO.Meta.UI
             if (adFreeGoldButton != null)
             {
                 adFreeGoldButton.interactable = goldRem > 0;
+                MetaUIHelper.ApplyButtonColor(adFreeGoldButton, goldRem > 0 ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
             }
 
             int energyRem = store != null ? store.GetAdRewardRemaining("ad_free_energy", 2) : 0;
@@ -689,27 +1015,82 @@ namespace SurvivorIO.Meta.UI
             if (adFreeEnergyButton != null)
             {
                 adFreeEnergyButton.interactable = energyRem > 0;
+                MetaUIHelper.ApplyButtonColor(adFreeEnergyButton, energyRem > 0 ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
+            }
+        }
+
+        private void BuildDynamicStorePackList()
+        {
+            if (_storePacks.Count > 0)
+            {
+                return;
+            }
+
+            _storePacks.Add(new GemPackSpec(
+                GemAndAdStore.StarterBundleProductId,
+                GemAndAdStore.StarterBundleDisplayName,
+                GemAndAdStore.StarterBundlePriceLabel,
+                GemAndAdStore.StarterBundleGems,
+                true));
+
+            GemPackDefinition[] packs = GemAndAdStore.GemPacks;
+            if (packs != null)
+            {
+                for (int i = 0; i < packs.Length; i++)
+                {
+                    GemPackDefinition def = packs[i];
+                    _storePacks.Add(new GemPackSpec(def.productId, def.displayName, def.priceLabel, def.baseGems, false));
+                }
             }
         }
 
         private void RefreshGemStoreSection()
         {
-            if (iapPackCards == null)
+            BuildDynamicStorePackList();
+            if ((iapPackCards == null || iapPackCards.Length == 0) && _runtimeIapCards.Count == 0)
             {
                 return;
             }
 
+            // Ensure runtime card pool covers all 6 packs (including Vault of Gems) even if older scene wired 5
+            if (_runtimeIapCards.Count == 0 && iapPackCards != null)
+            {
+                for (int i = 0; i < iapPackCards.Length; i++)
+                {
+                    if (iapPackCards[i] != null)
+                    {
+                        _runtimeIapCards.Add(iapPackCards[i]);
+                    }
+                }
+            }
+
+            if (_runtimeIapCards.Count > 0 && _runtimeIapCards.Count < _storePacks.Count)
+            {
+                MetaCardRowUI template = _runtimeIapCards[_runtimeIapCards.Count - 1];
+                Transform parent = template != null ? template.transform.parent : null;
+                while (_runtimeIapCards.Count < _storePacks.Count && template != null && parent != null)
+                {
+                    MetaCardRowUI extra = Instantiate(template, parent);
+                    extra.name = "GemPackCard_" + _runtimeIapCards.Count;
+                    _runtimeIapCards.Add(extra);
+                }
+            }
+
             IIAPService iap = MetaServices.IAP;
-            int count = Mathf.Min(iapPackCards.Length, StorePacks.Length);
+            Sprite gemIcon = MetaUIHelper.GetCurrencyIcon(CurrencyType.Gems);
+            Sprite sKeyIcon = MetaUIHelper.GetCurrencyIcon(CurrencyType.SGradeKey);
+
+            int count = Mathf.Min(_runtimeIapCards.Count, _storePacks.Count);
             for (int i = 0; i < count; i++)
             {
-                MetaCardRowUI card = iapPackCards[i];
+                MetaCardRowUI card = _runtimeIapCards[i];
                 if (card == null)
                 {
                     continue;
                 }
 
-                GemPackSpec pack = StorePacks[i];
+                card.gameObject.SetActive(true);
+                GemPackSpec pack = _storePacks[i];
                 bool hasFirstTime = iap != null && iap.HasFirstTimeBonus(pack.productId);
                 bool starterOwned = pack.isStarterBundle && iap != null && !hasFirstTime;
                 int capturedIndex = i;
@@ -724,6 +1105,10 @@ namespace SurvivorIO.Meta.UI
                     ? (starterOwned ? "OWNED" : "BEST VALUE")
                     : (hasFirstTime ? "2x FIRST TIME" : null);
 
+                Color btnColor = starterOwned
+                    ? MetaUIHelper.ColorBtnDisabled
+                    : (pack.isStarterBundle ? MetaUIHelper.ColorBtnGold : MetaUIHelper.ColorBtnGreen);
+
                 card.Bind(
                     pack.title,
                     subtitle,
@@ -735,7 +1120,17 @@ namespace SurvivorIO.Meta.UI
                     badge,
                     pack.isStarterBundle
                         ? new Color(0.32f, 0.22f, 0.42f, 0.96f)
-                        : new Color(0.18f, 0.24f, 0.34f, 0.96f));
+                        : new Color(0.18f, 0.24f, 0.34f, 0.96f),
+                    pack.isStarterBundle && sKeyIcon != null ? sKeyIcon : gemIcon,
+                    btnColor);
+            }
+
+            for (int i = count; i < _runtimeIapCards.Count; i++)
+            {
+                if (_runtimeIapCards[i] != null)
+                {
+                    _runtimeIapCards[i].gameObject.SetActive(false);
+                }
             }
         }
 
@@ -852,6 +1247,16 @@ namespace SurvivorIO.Meta.UI
                 chestRevealConfirmButton.onClick.AddListener(CloseChestRevealModal);
             }
 
+            if (chestRevealSkipButton != null)
+            {
+                chestRevealSkipButton.onClick.AddListener(SkipChestRevealAnimation);
+            }
+
+            if (chestRevealOpenAgainButton != null)
+            {
+                chestRevealOpenAgainButton.onClick.AddListener(OpenLastChestAgain);
+            }
+
             _listenersWired = true;
         }
 
@@ -912,6 +1317,16 @@ namespace SurvivorIO.Meta.UI
             if (chestRevealConfirmButton != null)
             {
                 chestRevealConfirmButton.onClick.RemoveListener(CloseChestRevealModal);
+            }
+
+            if (chestRevealSkipButton != null)
+            {
+                chestRevealSkipButton.onClick.RemoveListener(SkipChestRevealAnimation);
+            }
+
+            if (chestRevealOpenAgainButton != null)
+            {
+                chestRevealOpenAgainButton.onClick.RemoveListener(OpenLastChestAgain);
             }
 
             _listenersWired = false;

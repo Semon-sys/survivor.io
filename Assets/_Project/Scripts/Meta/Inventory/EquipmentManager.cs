@@ -30,6 +30,10 @@ namespace SurvivorIO.Meta.Inventory
 
         private IStatAggregator _registeredStats;
         private IRedDotRegistry _registeredRedDots;
+        private int _batchDepth;
+        private bool _batchDirty;
+        private bool _batchStatsDirty;
+        private bool _batchSaveImmediate;
 
         public string ProviderId => "EquipmentManager";
         ItemCategory IStatProvider.Category => ItemCategory.Equipment;
@@ -250,6 +254,103 @@ namespace SurvivorIO.Meta.Inventory
             inv.equippedInstanceIds[slotIdx] = string.Empty;
             NotifyInventoryChanged(recalculateStats: true, saveImmediately: true);
             return true;
+        }
+
+        public void BeginBatch()
+        {
+            _batchDepth++;
+        }
+
+        public void EndBatch()
+        {
+            if (_batchDepth <= 0)
+            {
+                _batchDepth = 0;
+                return;
+            }
+
+            _batchDepth--;
+            if (_batchDepth == 0 && _batchDirty)
+            {
+                bool recalc = _batchStatsDirty;
+                bool saveImmediate = _batchSaveImmediate;
+                _batchDirty = false;
+                _batchStatsDirty = false;
+                _batchSaveImmediate = false;
+                NotifyInventoryChanged(recalculateStats: recalc, saveImmediately: saveImmediate);
+            }
+        }
+
+        public int EquipBestAll()
+        {
+            EquipmentInventorySave inv = GetInventorySave();
+            if (inv == null || inv.ownedItems == null || inv.ownedItems.Count == 0)
+            {
+                return 0;
+            }
+
+            int changedCount = 0;
+            for (int slotIdx = 0; slotIdx < MetaSlotUtility.EquipmentSlotCount; slotIdx++)
+            {
+                EquipmentSlot slot = (EquipmentSlot)slotIdx;
+                EquipmentInstanceData best = null;
+
+                for (int i = 0; i < inv.ownedItems.Count; i++)
+                {
+                    EquipmentInstanceData candidate = inv.ownedItems[i];
+                    if (candidate == null || candidate.slot != slot)
+                    {
+                        continue;
+                    }
+
+                    if (best == null || IsBetterEquipmentCandidate(candidate, best))
+                    {
+                        best = candidate;
+                    }
+                }
+
+                if (best != null && !string.Equals(inv.equippedInstanceIds[slotIdx], best.instanceId, StringComparison.Ordinal))
+                {
+                    inv.equippedInstanceIds[slotIdx] = best.instanceId;
+                    changedCount++;
+                }
+            }
+
+            if (changedCount > 0)
+            {
+                NotifyInventoryChanged(recalculateStats: true, saveImmediately: true);
+            }
+
+            return changedCount;
+        }
+
+        private bool IsBetterEquipmentCandidate(EquipmentInstanceData candidate, EquipmentInstanceData currentBest)
+        {
+            int rarityCmp = ((int)candidate.rarity).CompareTo((int)currentBest.rarity);
+            if (rarityCmp != 0)
+            {
+                return rarityCmp > 0;
+            }
+
+            int gradeCmp = ((int)candidate.grade).CompareTo((int)currentBest.grade);
+            if (gradeCmp != 0)
+            {
+                return gradeCmp > 0;
+            }
+
+            int levelCmp = candidate.level.CompareTo(currentBest.level);
+            if (levelCmp != 0)
+            {
+                return levelCmp > 0;
+            }
+
+            float statCmp = ComputeItemStatValue(candidate) - ComputeItemStatValue(currentBest);
+            if (!Mathf.Approximately(statCmp, 0f))
+            {
+                return statCmp > 0f;
+            }
+
+            return IsEquipped(candidate.instanceId) && !IsEquipped(currentBest.instanceId);
         }
 
         public bool IsEquipped(string instanceId)
@@ -1215,6 +1316,22 @@ namespace SurvivorIO.Meta.Inventory
 
         private void NotifyInventoryChanged(bool recalculateStats, bool saveImmediately)
         {
+            if (_batchDepth > 0)
+            {
+                _batchDirty = true;
+                if (recalculateStats)
+                {
+                    _batchStatsDirty = true;
+                }
+
+                if (saveImmediately)
+                {
+                    _batchSaveImmediate = true;
+                }
+
+                return;
+            }
+
             if (recalculateStats)
             {
                 MetaServices.Stats?.Recalculate();

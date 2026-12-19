@@ -111,6 +111,17 @@ namespace SurvivorIO.Meta.Services
                 }
             }
 
+            // Defensive fallback: if ChapterManager has not yet registered as a Battle provider,
+            // still evaluate unclaimed chapter milestone chests cleanly.
+            if (category == RedDotCategory.Battle && !hasExplicitProvider)
+            {
+                IChapterService chapters = MetaServices.Chapters;
+                if (chapters != null && chapters.HasRedDot())
+                {
+                    return true;
+                }
+            }
+
             return false;
         }
 

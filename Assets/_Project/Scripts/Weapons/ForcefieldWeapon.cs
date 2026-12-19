@@ -10,7 +10,7 @@ namespace SurvivorIO.Weapons
         private const float DefaultEvoCooldown = 0.3f;
         private const float DefaultSpriteDiameter = 2.56f;
 
-        private readonly Collider2D[] hitBuffer = new Collider2D[64];
+        private readonly Collider2D[] hitBuffer = new Collider2D[128];
         private ContactFilter2D enemyFilter;
 
         private IPlayerContext player;
@@ -185,35 +185,45 @@ namespace SurvivorIO.Weapons
             float kb = currentStats.knockbackForce;
             bool hitAny = false;
 
-            for (int i = 0; i < count; i++)
+            using (DamageAttribution.Push("Forcefield"))
             {
-                Collider2D col = hitBuffer[i];
-                hitBuffer[i] = null;
-
-                if (col == null || !col.TryGetComponent<IDamageable>(out IDamageable target) || !target.IsAlive)
+                for (int i = 0; i < count; i++)
                 {
-                    continue;
-                }
+                    Collider2D col = hitBuffer[i];
+                    hitBuffer[i] = null;
 
-                Vector2 kbVec = Vector2.zero;
-                if (kb > 0f)
-                {
-                    Vector2 delta = target.WorldPosition - center;
-                    if (delta.sqrMagnitude > 0.0001f)
+                    if (col == null || !col.TryGetComponent<IDamageable>(out IDamageable target) || !target.IsAlive)
                     {
-                        kbVec = delta.normalized * kb;
+                        continue;
                     }
-                }
 
-                target.TakeDamage(dmg, kbVec, false);
-                target.ApplySlow(slowMult, slowDur);
-                hitAny = true;
+                    Vector2 kbVec = Vector2.zero;
+                    if (kb > 0f)
+                    {
+                        Vector2 delta = target.WorldPosition - center;
+                        if (delta.sqrMagnitude > 0.0001f)
+                        {
+                            kbVec = delta.normalized * kb;
+                        }
+                    }
+
+                    target.TakeDamage(dmg, kbVec, false);
+                    target.ApplySlow(slowMult, slowDur);
+                    hitAny = true;
+                }
             }
 
             if (hitAny && sfxCooldownTimer <= 0f)
             {
                 sfxCooldownTimer = 0.55f;
-                GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
+                if (SurvivorIO.Juice.ProceduralAudioManager.Instance != null)
+                {
+                    SurvivorIO.Juice.ProceduralAudioManager.Instance.PlayWeaponSfx(Data.id);
+                }
+                else
+                {
+                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
+                }
             }
         }
     }

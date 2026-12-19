@@ -188,7 +188,14 @@ namespace SurvivorIO.Weapons
                 if (sfxCooldownTimer <= 0f)
                 {
                     sfxCooldownTimer = IsEvolved ? 0.14f : 0.08f;
-                    GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
+                    if (SurvivorIO.Juice.ProceduralAudioManager.Instance != null)
+                    {
+                        SurvivorIO.Juice.ProceduralAudioManager.Instance.PlayWeaponSfx(Data.id);
+                    }
+                    else
+                    {
+                        GameEvents.RaiseCombatSfxRequested(CombatSfxId.WeaponFire);
+                    }
                 }
             }
         }

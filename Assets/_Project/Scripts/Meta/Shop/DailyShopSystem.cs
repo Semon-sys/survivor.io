@@ -183,8 +183,6 @@ namespace SurvivorIO.Meta.Shop
             shop.dailyOffers[offerIndex] = slot;
 
             save.GrantRewardBundle(rewards, emitPopup: true);
-            save.MarkDirty(true);
-            RefreshRedDots();
 
             return true;
         }
@@ -291,18 +289,18 @@ namespace SurvivorIO.Meta.Shop
                 purchased = false
             });
 
-            // Slot 2: 5 Defense Slot Designs for 400 Gold
-            EquipmentSlot defenseSlot = DefenseDesignSlots[UnityEngine.Random.Range(0, DefenseDesignSlots.Length)];
+            // Slot 2: Pet Cookies OR Energy Essence (for Gold) to relieve pet/survivor upgrade starvation
+            bool slot2Cookies = UnityEngine.Random.value < 0.5f;
             shop.dailyOffers.Add(new DailyShopSlotState
             {
                 offerId = $"daily_2_{utcDay}_{refreshTag}",
-                displayName = $"5 {defenseSlot} Designs",
+                displayName = slot2Cookies ? "12 Pet Cookies" : "12 Energy Essence",
                 costCurrency = CurrencyType.Gold,
-                costAmount = 400,
+                costAmount = 450,
                 isFreeOffer = false,
                 isEquipmentOffer = false,
-                rewardCurrency = MetaSlotUtility.GetDesignCurrency(defenseSlot),
-                rewardAmount = 5,
+                rewardCurrency = slot2Cookies ? CurrencyType.PetCookie : CurrencyType.EnergyEssence,
+                rewardAmount = 12,
                 rewardEquipmentItemId = string.Empty,
                 rewardEquipmentRarity = ItemRarity.Common,
                 purchased = false
@@ -349,9 +347,9 @@ namespace SurvivorIO.Meta.Shop
                 purchased = false
             });
 
-            // Slot 5: Discounted S-Grade Key for 240 Gems OR 10 Slot Designs for 750 Gold
-            bool offerSGradeKey = UnityEngine.Random.value < 0.5f;
-            if (offerSGradeKey)
+            // Slot 5: Discounted S-Grade Key for 240 Gems OR complementary Essence/Cookies OR Defense Designs for Gold
+            float slot5Roll = UnityEngine.Random.value;
+            if (slot5Roll < 0.45f)
             {
                 shop.dailyOffers.Add(new DailyShopSlotState
                 {
@@ -368,18 +366,36 @@ namespace SurvivorIO.Meta.Shop
                     purchased = false
                 });
             }
-            else
+            else if (slot5Roll < 0.80f)
             {
-                EquipmentSlot randomSlot = (EquipmentSlot)UnityEngine.Random.Range(0, MetaSlotUtility.EquipmentSlotCount);
+                bool offerEssence = slot2Cookies;
                 shop.dailyOffers.Add(new DailyShopSlotState
                 {
                     offerId = $"daily_5_{utcDay}_{refreshTag}",
-                    displayName = $"10 {randomSlot} Designs",
+                    displayName = offerEssence ? "18 Energy Essence" : "18 Pet Cookies",
+                    costCurrency = CurrencyType.Gold,
+                    costAmount = 650,
+                    isFreeOffer = false,
+                    isEquipmentOffer = false,
+                    rewardCurrency = offerEssence ? CurrencyType.EnergyEssence : CurrencyType.PetCookie,
+                    rewardAmount = 18,
+                    rewardEquipmentItemId = string.Empty,
+                    rewardEquipmentRarity = ItemRarity.Common,
+                    purchased = false
+                });
+            }
+            else
+            {
+                EquipmentSlot defenseSlot = DefenseDesignSlots[UnityEngine.Random.Range(0, DefenseDesignSlots.Length)];
+                shop.dailyOffers.Add(new DailyShopSlotState
+                {
+                    offerId = $"daily_5_{utcDay}_{refreshTag}",
+                    displayName = $"10 {defenseSlot} Designs",
                     costCurrency = CurrencyType.Gold,
                     costAmount = 750,
                     isFreeOffer = false,
                     isEquipmentOffer = false,
-                    rewardCurrency = MetaSlotUtility.GetDesignCurrency(randomSlot),
+                    rewardCurrency = MetaSlotUtility.GetDesignCurrency(defenseSlot),
                     rewardAmount = 10,
                     rewardEquipmentItemId = string.Empty,
                     rewardEquipmentRarity = ItemRarity.Common,

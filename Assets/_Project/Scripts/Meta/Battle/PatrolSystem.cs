@@ -162,8 +162,6 @@ namespace SurvivorIO.Meta.Battle
             data.energyPatrol.patrolStartUtc = GetCurrentUtcSeconds();
 
             MetaServices.Save.GrantRewardBundle(bundle, true);
-            MetaServices.Save.MarkDirty(true);
-            MetaServices.RedDots?.RefreshAll();
             return bundle;
         }
 
@@ -198,10 +196,8 @@ namespace SurvivorIO.Meta.Battle
             rewards = BuildPatrolRewards(QuickPatrolDurationSeconds, "Quick Patrol Rewards", deterministicPreview: false);
             data.energyPatrol.quickPatrolEnergyUsedToday++;
 
-            MetaServices.Save.GrantRewardBundle(rewards, true);
             MetaServices.Missions?.ReportProgress(MissionType.DoQuickPatrol, 1);
-            MetaServices.Save.MarkDirty(true);
-            MetaServices.RedDots?.RefreshAll();
+            MetaServices.Save.GrantRewardBundle(rewards, true);
             return true;
         }
 
@@ -244,10 +240,8 @@ namespace SurvivorIO.Meta.Battle
                     latest.energyPatrol.quickPatrolAdUsedToday++;
                     RewardBundle rewards = BuildPatrolRewards(QuickPatrolDurationSeconds, "Quick Patrol (Ad) Rewards", deterministicPreview: false);
 
-                    MetaServices.Save.GrantRewardBundle(rewards, true);
                     MetaServices.Missions?.ReportProgress(MissionType.DoQuickPatrol, 1);
-                    MetaServices.Save.MarkDirty(true);
-                    MetaServices.RedDots?.RefreshAll();
+                    MetaServices.Save.GrantRewardBundle(rewards, true);
                     onComplete?.Invoke(rewards);
                 },
                 failReason =>
@@ -317,6 +311,27 @@ namespace SurvivorIO.Meta.Battle
 
             bundle.accountXp = accountXp;
             bundle.AddCurrency(CurrencyType.Gold, gold);
+
+            // P2-12 Economy: Steady Pet Cookie & Energy Essence yields from Idle & Quick Patrol.
+            int petCookies = Mathf.FloorToInt(hours * (1.2f + highestChapter * 0.45f) * yieldMultiplier);
+            if (durationSeconds >= RedDotThresholdSeconds && petCookies < 1)
+            {
+                petCookies = 1;
+            }
+            if (petCookies > 0)
+            {
+                bundle.AddCurrency(CurrencyType.PetCookie, petCookies);
+            }
+
+            int energyEssence = Mathf.FloorToInt(hours * (1.4f + highestChapter * 0.5f) * yieldMultiplier);
+            if (durationSeconds >= RedDotThresholdSeconds && energyEssence < 1)
+            {
+                energyEssence = 1;
+            }
+            if (energyEssence > 0)
+            {
+                bundle.AddCurrency(CurrencyType.EnergyEssence, energyEssence);
+            }
 
             // Slot designs scale with elapsed time, chapter progression, and patrol yield bonus.
             int totalDesigns = Mathf.FloorToInt((durationSeconds / 1800f) * (0.75f + highestChapter * 0.25f) * yieldMultiplier);

@@ -19,14 +19,18 @@ namespace SurvivorIO.UI
 
         private GamePhase _currentPhase = GamePhase.Playing;
         private Action _onQuitToMenu;
+        private Action _onMetaRestart;
+        private int _modalBlockCount;
 
         public GamePhase CurrentPhase => _currentPhase;
+        public bool IsModalBlockingPause => _modalBlockCount > 0;
 
         private void Awake()
         {
             Application.targetFrameRate = 60;
             Time.timeScale = 1f;
             _currentPhase = GamePhase.Playing;
+            _modalBlockCount = 0;
 
             if (pauseOverlayRoot != null)
             {
@@ -94,6 +98,14 @@ namespace SurvivorIO.UI
             }
         }
 
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused && _currentPhase == GamePhase.Playing && _modalBlockCount <= 0)
+            {
+                PauseGame();
+            }
+        }
+
         public void SetupReferences(GameObject pauseRoot, Button resumeBtn, Button restartBtn)
         {
             if (Application.isPlaying && isActiveAndEnabled)
@@ -137,6 +149,28 @@ namespace SurvivorIO.UI
             }
         }
 
+        public void SetMetaRestartHook(Action onMetaRestart)
+        {
+            _onMetaRestart = onMetaRestart;
+        }
+
+        public void PushModalPauseBlock()
+        {
+            _modalBlockCount++;
+            if (_currentPhase == GamePhase.Paused && pauseOverlayRoot != null && pauseOverlayRoot.activeSelf)
+            {
+                pauseOverlayRoot.SetActive(false);
+            }
+        }
+
+        public void PopModalPauseBlock()
+        {
+            if (_modalBlockCount > 0)
+            {
+                _modalBlockCount--;
+            }
+        }
+
         private void HandleQuitToMenuClicked()
         {
             Time.timeScale = 1f;
@@ -149,7 +183,7 @@ namespace SurvivorIO.UI
 
         public void TogglePause()
         {
-            if (_currentPhase == GamePhase.Playing)
+            if (_currentPhase == GamePhase.Playing && _modalBlockCount <= 0)
             {
                 PauseGame();
             }
@@ -161,7 +195,7 @@ namespace SurvivorIO.UI
 
         public void PauseGame()
         {
-            if (_currentPhase != GamePhase.Playing)
+            if (_currentPhase != GamePhase.Playing || _modalBlockCount > 0)
             {
                 return;
             }
@@ -191,13 +225,24 @@ namespace SurvivorIO.UI
                 pauseOverlayRoot.SetActive(false);
             }
 
-            Time.timeScale = 1f;
+            if (_modalBlockCount <= 0)
+            {
+                Time.timeScale = 1f;
+            }
+
             GameEvents.RaiseGamePhaseChanged(GamePhase.Playing);
         }
 
         public void RestartGame()
         {
             Time.timeScale = 1f;
+            Action metaRestart = _onMetaRestart;
+            if (metaRestart != null)
+            {
+                metaRestart.Invoke();
+                return;
+            }
+
             GameEvents.ClearAllListeners();
             GameServices.Reset();
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);

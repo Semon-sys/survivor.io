@@ -6,10 +6,21 @@ using UnityEngine.SceneManagement;
 
 namespace SurvivorIO.Juice
 {
+    public enum ExtraSfxId
+    {
+        PlayerHurt = 0,
+        UiTabSwitch = 1,
+        UiUpgrade = 2,
+        WeaponBlade = 3,
+        WeaponZap = 4,
+        WeaponImpact = 5
+    }
+
     /// <summary>
     /// Strict singleton procedural synthesizer for all combat/meta SFX and looping dark-synthwave BGM.
-    /// Generates all PCM AudioClips in Awake() via AudioClip.Create with zero external audio assets.
-    /// Works both when attached to DontDestroyOnLoad AppBootstrap and standalone inside MainGame.unity.
+    /// Generates compact SFX AudioClips in Awake() and synthesizes the 22050 Hz BGM incrementally across
+    /// a few frames so Awake() never stalls low-end Android CPUs.
+    /// Uses a 4-AudioSource SFX pool with subtle pitch jitter and short Android VibrationEffect haptics.
     /// </summary>
     [DefaultExecutionOrder(-60)]
     public sealed class ProceduralAudioManager : MonoBehaviour
@@ -17,7 +28,12 @@ namespace SurvivorIO.Juice
         public static ProceduralAudioManager Instance { get; private set; }
 
         private const int SampleRate = 32000;
+        private const int BgmSampleRate = 22050;
+        private const float BgmLoopDuration = 8.0f;
+        private const int BgmSamplesPerFrame = 44100; // 2s of BGM per frame -> 4 frames total, zero Awake hitch
         private const int SfxCount = 15;
+        private const int ExtraSfxCount = 6;
+        private const int SfxPoolSize = 4;
         private const int XpStreakSteps = 14;
         private const float XpStreakWindowSeconds = 0.48f;
         private const float SfxThrottleSeconds = 0.045f;
@@ -25,6 +41,8 @@ namespace SurvivorIO.Juice
         private const float DefaultStandaloneBgmVolume = 0.55f;
         private const float DefaultStandaloneSfxVolume = 0.80f;
         private const float BgmComfortScale = 0.42f;
+        private const float PitchJitterMin = 0.93f;
+        private const float PitchJitterMax = 1.07f;
         private const float TwoPi = Mathf.PI * 2f;
 
         private static readonly float[] SfxGainTable =
@@ -46,14 +64,41 @@ namespace SurvivorIO.Juice
             0.82f  // 14: GachaReveal
         };
 
+        private static readonly float[] ExtraSfxGainTable =
+        {
+            0.72f, // 0: PlayerHurt
+            0.46f, // 1: UiTabSwitch
+            0.64f, // 2: UiUpgrade
+            0.42f, // 3: WeaponBlade
+            0.46f, // 4: WeaponZap
+            0.48f  // 5: WeaponImpact
+        };
+
+        private static readonly float[] BgmBassRoots = { 55.0f, 43.65f, 65.41f, 49.0f };
+        private static readonly float[] BgmArpScale = { 220.0f, 261.63f, 329.63f, 392.0f, 440.0f, 329.63f, 261.63f, 329.63f };
+
         [Header("Audio Sources (Optional, Auto-Created If Null)")]
         [SerializeField] private AudioSource bgmSource;
         [SerializeField] private AudioSource sfxSource;
 
+        private readonly AudioSource[] _sfxPool = new AudioSource[SfxPoolSize];
+        private int _sfxPoolCursor;
+
         private readonly AudioClip[] _sfxClips = new AudioClip[SfxCount];
+        private readonly AudioClip[] _extraSfxClips = new AudioClip[ExtraSfxCount];
         private readonly AudioClip[] _xpStreakClips = new AudioClip[XpStreakSteps];
         private readonly float[] _lastSfxTimes = new float[SfxCount];
+        private readonly float[] _lastExtraSfxTimes = new float[ExtraSfxCount];
         private AudioClip _bgmClip;
+
+        // Incremental zero-hitch BGM synthesis state
+        private float[] _bgmBuildBuffer;
+        private int _bgmBuildCursor;
+        private int _bgmTotalSamples;
+        private uint _bgmRng;
+        private float _bgmBassLp;
+        private float _bgmHatPrev;
+        private bool _bgmBuildInProgress;
 
         private float _bgmVolume = DefaultStandaloneBgmVolume;
         private float _sfxVolume = DefaultStandaloneSfxVolume;
@@ -63,10 +108,19 @@ namespace SurvivorIO.Juice
         private int _xpStreakIndex;
         private float _lastXpTime = -10f;
         private float _lastHapticTime = -10f;
+        private float _lastObservedPlayerHp;
+        private bool _hasObservedPlayerHp;
 
         private bool _isSingletonOwner;
         private bool _metaSubscribed;
         private bool _gameSubscribed;
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private AndroidJavaObject _androidVibrator;
+        private AndroidJavaClass _vibrationEffectClass;
+        private int _androidSdkInt;
+        private bool _androidHapticsInitialized;
+#endif
 
         public float BgmVolume => _bgmVolume;
         public float SfxVolume => _sfxVolume;
@@ -105,11 +159,15 @@ namespace SurvivorIO.Juice
             {
                 _lastSfxTimes[i] = -10f;
             }
+            for (int i = 0; i < ExtraSfxCount; i++)
+            {
+                _lastExtraSfxTimes[i] = -10f;
+            }
 
             EnsureAudioSources();
-            SynthesizeAllAudioClips();
+            SynthesizeSfxClips();
+            BeginIncrementalBgmSynthesis();
             SyncSettings();
-            StartBgmIfReady();
 
             SubscribeMetaEvents();
             SubscribeGameEvents();
@@ -126,6 +184,16 @@ namespace SurvivorIO.Juice
             // Re-sync in Start() in case MetaServices.Settings initialized after our Awake().
             SyncSettings();
             StartBgmIfReady();
+        }
+
+        private void Update()
+        {
+            if (!_isSingletonOwner || !_bgmBuildInProgress)
+            {
+                return;
+            }
+
+            StepIncrementalBgmSynthesis();
         }
 
         private void OnEnable()
@@ -167,6 +235,7 @@ namespace SurvivorIO.Juice
             }
 
             ReleaseSynthesizedClips();
+            DisposeAndroidHaptics();
             _isSingletonOwner = false;
         }
 
@@ -177,7 +246,7 @@ namespace SurvivorIO.Juice
 
         public void PlaySfx(CombatSfxId id, float volumeScale)
         {
-            if (!_isSingletonOwner || sfxSource == null || _sfxVolume <= 0.001f)
+            if (!_isSingletonOwner || _sfxVolume <= 0.001f)
             {
                 return;
             }
@@ -196,6 +265,7 @@ namespace SurvivorIO.Juice
             _lastSfxTimes[idx] = now;
 
             AudioClip clip;
+            bool allowPitchJitter = ShouldJitterCombatSfx(id);
             if (id == CombatSfxId.XpPickup)
             {
                 if (now - _lastXpTime <= XpStreakWindowSeconds)
@@ -224,10 +294,74 @@ namespace SurvivorIO.Juice
             }
 
             float gain = SfxGainTable[idx] * Mathf.Clamp(volumeScale, 0.05f, 1.5f);
-            sfxSource.PlayOneShot(clip, gain);
+            PlayOnPool(clip, gain, allowPitchJitter);
         }
 
+        public void PlayExtraSfx(ExtraSfxId id, float volumeScale = 1f)
+        {
+            if (!_isSingletonOwner || _sfxVolume <= 0.001f)
+            {
+                return;
+            }
+
+            int idx = (int)id;
+            if ((uint)idx >= ExtraSfxCount)
+            {
+                return;
+            }
+
+            float now = Time.unscaledTime;
+            if (now - _lastExtraSfxTimes[idx] < SfxThrottleSeconds)
+            {
+                return;
+            }
+            _lastExtraSfxTimes[idx] = now;
+
+            AudioClip clip = _extraSfxClips[idx];
+            if (clip == null)
+            {
+                return;
+            }
+
+            bool jitter = id != ExtraSfxId.UiUpgrade && id != ExtraSfxId.UiTabSwitch;
+            float gain = ExtraSfxGainTable[idx] * Mathf.Clamp(volumeScale, 0.05f, 1.5f);
+            PlayOnPool(clip, gain, jitter);
+        }
+
+        public void PlayWeaponSfx(WeaponId weaponId)
+        {
+            switch (weaponId)
+            {
+                case WeaponId.Kunai:
+                case WeaponId.Guardian:
+                case WeaponId.Boomerang:
+                    PlayExtraSfx(ExtraSfxId.WeaponBlade);
+                    break;
+                case WeaponId.LightningEmitter:
+                case WeaponId.Forcefield:
+                    PlayExtraSfx(ExtraSfxId.WeaponZap);
+                    break;
+                case WeaponId.Brick:
+                case WeaponId.SoccerBall:
+                case WeaponId.Molotov:
+                    PlayExtraSfx(ExtraSfxId.WeaponImpact);
+                    break;
+                default:
+                    PlaySfx(CombatSfxId.WeaponFire);
+                    break;
+            }
+        }
+
+        public void PlayPlayerHurt() => PlayExtraSfx(ExtraSfxId.PlayerHurt);
+        public void PlayUiTabSwitch() => PlayExtraSfx(ExtraSfxId.UiTabSwitch);
+        public void PlayUiUpgrade() => PlayExtraSfx(ExtraSfxId.UiUpgrade);
+
         public void TriggerHaptic()
+        {
+            TriggerHaptic(20L);
+        }
+
+        public void TriggerHaptic(long durationMs)
         {
             if (!_isSingletonOwner || !_hapticsEnabled)
             {
@@ -242,7 +376,9 @@ namespace SurvivorIO.Juice
             _lastHapticTime = now;
 
 #if UNITY_ANDROID && !UNITY_EDITOR
-            Handheld.Vibrate();
+            TriggerAndroidOneShotHaptic(durationMs);
+#else
+            _ = durationMs;
 #endif
         }
 
@@ -289,11 +425,20 @@ namespace SurvivorIO.Juice
             {
                 sfxSource.volume = _sfxVolume;
             }
+
+            for (int i = 0; i < SfxPoolSize; i++)
+            {
+                if (_sfxPool[i] != null)
+                {
+                    _sfxPool[i].volume = _sfxVolume;
+                }
+            }
         }
 
         private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             // GameplayMetaBridge.ReturnToMainMenu() clears GameEvents; re-attach cleanly on scene load.
+            _hasObservedPlayerHp = false;
             UnsubscribeGameEvents();
             SubscribeGameEvents();
             SyncSettings();
@@ -308,14 +453,39 @@ namespace SurvivorIO.Juice
                 || sfxId == CombatSfxId.BossAlert
                 || sfxId == CombatSfxId.ShieldBreak)
             {
-                TriggerHaptic();
+                TriggerHaptic(sfxId == CombatSfxId.BombExplosion ? 30L : 20L);
             }
         }
 
         private void HandlePlayerLevelUp(int newLevel)
         {
             PlaySfx(CombatSfxId.LevelUp);
-            TriggerHaptic();
+            TriggerHaptic(20L);
+        }
+
+        private void HandlePlayerHpChanged(float currentHp, float maxHp)
+        {
+            if (_hasObservedPlayerHp && currentHp < _lastObservedPlayerHp - 0.01f)
+            {
+                PlayExtraSfx(ExtraSfxId.PlayerHurt);
+                TriggerHaptic(22L);
+            }
+
+            _lastObservedPlayerHp = currentHp;
+            _hasObservedPlayerHp = true;
+        }
+
+        private void HandlePlayerRevived()
+        {
+            _hasObservedPlayerHp = false;
+        }
+
+        private void HandleUpgradeChosen(UpgradeOption option)
+        {
+            if (!option.isEvo && option.kind != UpgradeKind.WeaponEvo)
+            {
+                PlayExtraSfx(ExtraSfxId.UiUpgrade);
+            }
         }
 
         private void HandleRewardPopupRequested(RewardBundle bundle)
@@ -357,6 +527,9 @@ namespace SurvivorIO.Juice
 
             GameEvents.OnCombatSfxRequested += HandleCombatSfxRequested;
             GameEvents.OnPlayerLevelUp += HandlePlayerLevelUp;
+            GameEvents.OnPlayerHPChanged += HandlePlayerHpChanged;
+            GameEvents.OnPlayerRevived += HandlePlayerRevived;
+            GameEvents.OnUpgradeChosen += HandleUpgradeChosen;
             _gameSubscribed = true;
         }
 
@@ -369,22 +542,22 @@ namespace SurvivorIO.Juice
 
             GameEvents.OnCombatSfxRequested -= HandleCombatSfxRequested;
             GameEvents.OnPlayerLevelUp -= HandlePlayerLevelUp;
+            GameEvents.OnPlayerHPChanged -= HandlePlayerHpChanged;
+            GameEvents.OnPlayerRevived -= HandlePlayerRevived;
+            GameEvents.OnUpgradeChosen -= HandleUpgradeChosen;
             _gameSubscribed = false;
         }
 
         private void EnsureAudioSources()
         {
-            if (bgmSource == null || sfxSource == null)
+            AudioSource[] existing = GetComponents<AudioSource>();
+            if (bgmSource == null && existing.Length >= 1)
             {
-                AudioSource[] existing = GetComponents<AudioSource>();
-                if (bgmSource == null && existing.Length >= 1)
-                {
-                    bgmSource = existing[0];
-                }
-                if (sfxSource == null && existing.Length >= 2 && existing[1] != bgmSource)
-                {
-                    sfxSource = existing[1];
-                }
+                bgmSource = existing[0];
+            }
+            if (sfxSource == null && existing.Length >= 2 && existing[1] != bgmSource)
+            {
+                sfxSource = existing[1];
             }
 
             if (bgmSource == null)
@@ -401,11 +574,140 @@ namespace SurvivorIO.Juice
             bgmSource.spatialBlend = 0f;
             bgmSource.priority = 64;
 
-            sfxSource.playOnAwake = false;
-            sfxSource.loop = false;
-            sfxSource.spatialBlend = 0f;
-            sfxSource.pitch = 1f;
-            sfxSource.priority = 128;
+            _sfxPool[0] = sfxSource;
+            int reusedIndex = 1;
+            for (int i = 0; i < existing.Length && reusedIndex < SfxPoolSize; i++)
+            {
+                AudioSource candidate = existing[i];
+                if (candidate != null && candidate != bgmSource && candidate != sfxSource)
+                {
+                    _sfxPool[reusedIndex++] = candidate;
+                }
+            }
+            while (reusedIndex < SfxPoolSize)
+            {
+                _sfxPool[reusedIndex++] = gameObject.AddComponent<AudioSource>();
+            }
+
+            for (int i = 0; i < SfxPoolSize; i++)
+            {
+                AudioSource src = _sfxPool[i];
+                src.playOnAwake = false;
+                src.loop = false;
+                src.spatialBlend = 0f;
+                src.pitch = 1f;
+                src.priority = 128;
+            }
+        }
+
+        private void PlayOnPool(AudioClip clip, float gain, bool allowPitchJitter)
+        {
+            AudioSource source = _sfxPool[_sfxPoolCursor];
+            _sfxPoolCursor = (_sfxPoolCursor + 1) % SfxPoolSize;
+            if (source == null)
+            {
+                source = sfxSource;
+            }
+            if (source == null)
+            {
+                return;
+            }
+
+            source.pitch = allowPitchJitter
+                ? UnityEngine.Random.Range(PitchJitterMin, PitchJitterMax)
+                : 1f;
+            source.volume = _sfxVolume;
+            source.PlayOneShot(clip, gain);
+        }
+
+        private static bool ShouldJitterCombatSfx(CombatSfxId id)
+        {
+            return id == CombatSfxId.WeaponFire
+                || id == CombatSfxId.EnemyHit
+                || id == CombatSfxId.CritHit
+                || id == CombatSfxId.EnemyDeath
+                || id == CombatSfxId.CrateBreak
+                || id == CombatSfxId.ShieldBreak
+                || id == CombatSfxId.BombExplosion;
+        }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private void TriggerAndroidOneShotHaptic(long durationMs)
+        {
+            try
+            {
+                if (!_androidHapticsInitialized)
+                {
+                    _androidHapticsInitialized = true;
+                    using (AndroidJavaClass versionClass = new AndroidJavaClass("android.os.Build$VERSION"))
+                    {
+                        _androidSdkInt = versionClass.GetStatic<int>("SDK_INT");
+                    }
+
+                    using (AndroidJavaClass unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                    using (AndroidJavaObject activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+                    {
+                        if (activity != null)
+                        {
+                            _androidVibrator = activity.Call<AndroidJavaObject>("getSystemService", "vibrator");
+                        }
+                    }
+
+                    if (_androidSdkInt >= 26)
+                    {
+                        _vibrationEffectClass = new AndroidJavaClass("android.os.VibrationEffect");
+                    }
+                }
+
+                if (_androidVibrator == null)
+                {
+                    return;
+                }
+
+                long clampedMs = durationMs < 10L ? 10L : (durationMs > 50L ? 50L : durationMs);
+                if (_androidSdkInt >= 26 && _vibrationEffectClass != null)
+                {
+                    const int defaultAmplitude = -1; // VibrationEffect.DEFAULT_AMPLITUDE
+                    using (AndroidJavaObject effect = _vibrationEffectClass.CallStatic<AndroidJavaObject>(
+                        "createOneShot",
+                        clampedMs,
+                        defaultAmplitude))
+                    {
+                        if (effect != null)
+                        {
+                            _androidVibrator.Call("vibrate", effect);
+                        }
+                    }
+                }
+                else
+                {
+                    _androidVibrator.Call("vibrate", clampedMs);
+                }
+            }
+            catch
+            {
+                // Safely ignore on devices/emulators lacking vibrator permission or hardware
+            }
+        }
+#endif
+
+        private void DisposeAndroidHaptics()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                _androidVibrator?.Dispose();
+                _androidVibrator = null;
+                _vibrationEffectClass?.Dispose();
+                _vibrationEffectClass = null;
+                _androidHapticsInitialized = false;
+            }
+            catch
+            {
+                _androidVibrator = null;
+                _vibrationEffectClass = null;
+            }
+#endif
         }
 
         private void StartBgmIfReady()
@@ -427,7 +729,7 @@ namespace SurvivorIO.Juice
             }
         }
 
-        private void SynthesizeAllAudioClips()
+        private void SynthesizeSfxClips()
         {
             _sfxClips[(int)CombatSfxId.WeaponFire] = BuildWeaponFire();
             _sfxClips[(int)CombatSfxId.EnemyHit] = BuildEnemyHit();
@@ -445,6 +747,13 @@ namespace SurvivorIO.Juice
             _sfxClips[(int)CombatSfxId.UiClick] = BuildUiClick();
             _sfxClips[(int)CombatSfxId.GachaReveal] = BuildGachaReveal();
 
+            _extraSfxClips[(int)ExtraSfxId.PlayerHurt] = BuildPlayerHurt();
+            _extraSfxClips[(int)ExtraSfxId.UiTabSwitch] = BuildUiTabSwitch();
+            _extraSfxClips[(int)ExtraSfxId.UiUpgrade] = BuildUiUpgrade();
+            _extraSfxClips[(int)ExtraSfxId.WeaponBlade] = BuildWeaponBlade();
+            _extraSfxClips[(int)ExtraSfxId.WeaponZap] = BuildWeaponZap();
+            _extraSfxClips[(int)ExtraSfxId.WeaponImpact] = BuildWeaponImpact();
+
             for (int i = 0; i < XpStreakSteps; i++)
             {
                 float t = XpStreakSteps > 1 ? (float)i / (XpStreakSteps - 1) : 0f;
@@ -453,18 +762,117 @@ namespace SurvivorIO.Juice
                     ? _sfxClips[(int)CombatSfxId.XpPickup]
                     : BuildXpChime(pitchMult);
             }
+        }
 
-            _bgmClip = BuildDarkSynthwaveBgm();
+        private void BeginIncrementalBgmSynthesis()
+        {
+            _bgmTotalSamples = Mathf.RoundToInt(BgmSampleRate * BgmLoopDuration);
+            _bgmBuildBuffer = new float[_bgmTotalSamples];
+            _bgmBuildCursor = 0;
+            _bgmRng = 0x42474D01u;
+            _bgmBassLp = 0f;
+            _bgmHatPrev = 0f;
+            _bgmBuildInProgress = true;
+        }
+
+        private void StepIncrementalBgmSynthesis()
+        {
+            if (_bgmBuildBuffer == null)
+            {
+                _bgmBuildInProgress = false;
+                return;
+            }
+
+            const float beatDur = 0.5f;     // 120 BPM
+            const float step16Dur = 0.125f; // 16th note
+            float invSampleRate = 1f / BgmSampleRate;
+
+            int end = Mathf.Min(_bgmTotalSamples, _bgmBuildCursor + BgmSamplesPerFrame);
+            for (int i = _bgmBuildCursor; i < end; i++)
+            {
+                float t = i * invSampleRate;
+                int bar = (int)(t * 0.5f);
+                if (bar > 3) bar = 3;
+                float root = BgmBassRoots[bar];
+
+                // 1. Driving dark-synthwave 16th-note rolling bass
+                float stepTime = t % step16Dur;
+                int stepIdx = (int)(t / step16Dur);
+                float bassEnv = Mathf.Min(1f, stepTime * 125f) * Mathf.Exp(-stepTime * 12f);
+                float octaveLift = (stepIdx % 4 == 2) ? 2.0f : 1.0f;
+                float bassRaw = SawWave(TwoPi * root * octaveLift * t) * 0.55f
+                    + Mathf.Sin(TwoPi * root * t) * 0.65f;
+                _bgmBassLp += (bassRaw - _bgmBassLp) * 0.22f;
+                float bass = _bgmBassLp * bassEnv * 0.34f;
+
+                // 2. Subtle warm dark pad drone
+                float padPulse = 0.72f + 0.28f * Mathf.Sin(TwoPi * 0.25f * t);
+                float pad = (Mathf.Sin(TwoPi * 110.0f * t) * 0.40f
+                    + Mathf.Sin(TwoPi * 165.0f * t) * 0.28f
+                    + Mathf.Sin(TwoPi * 261.5f * t) * 0.16f) * padPulse * 0.14f;
+
+                // 3. Soft muted quarter-note kick pulse
+                float beatTime = t % beatDur;
+                float kickFreq = Mathf.Lerp(95f, 38f, Mathf.Min(1f, beatTime * 11f));
+                float kickEnv = Mathf.Min(1f, beatTime * 333.3f) * Mathf.Exp(-beatTime * 14f);
+                float kick = Mathf.Sin(TwoPi * kickFreq * beatTime) * kickEnv * 0.26f;
+
+                // 4. Crisp subtle off-beat synth hat
+                float offBeatTime = (t + beatDur * 0.5f) % beatDur;
+                float n = NextNoise(ref _bgmRng);
+                float hp = n - _bgmHatPrev * 0.85f;
+                _bgmHatPrev = n;
+                float hat = hp * Mathf.Exp(-offBeatTime * 55f) * 0.045f;
+
+                // 5. Gentle atmospheric 8th-note arpeggio
+                int arpIdx = ((int)(t * 4f)) % BgmArpScale.Length;
+                float arpTime = t % 0.25f;
+                float arpFreq = BgmArpScale[arpIdx] * (bar == 1 ? 0.8909f : (bar == 3 ? 0.9438f : 1f));
+                float arpEnv = Mathf.Min(1f, arpTime * 100f) * Mathf.Exp(-arpTime * 9.5f);
+                float arp = (Mathf.Sin(TwoPi * arpFreq * t) * 0.65f + TriangleWave(TwoPi * arpFreq * t) * 0.25f) * arpEnv * 0.11f;
+
+                _bgmBuildBuffer[i] = FastSoftClip((bass + pad + kick + hat + arp) * 1.15f) * 0.62f;
+            }
+
+            _bgmBuildCursor = end;
+            if (_bgmBuildCursor >= _bgmTotalSamples)
+            {
+                const int seamSamples = 192;
+                for (int i = 0; i < seamSamples; i++)
+                {
+                    float alpha = (float)i / seamSamples;
+                    int tailIdx = _bgmTotalSamples - seamSamples + i;
+                    _bgmBuildBuffer[tailIdx] = Mathf.Lerp(_bgmBuildBuffer[tailIdx], _bgmBuildBuffer[i], alpha);
+                }
+
+                _bgmClip = AudioClip.Create("BGM_DarkSynthwavePulse", _bgmTotalSamples, 1, BgmSampleRate, false);
+                _bgmClip.SetData(_bgmBuildBuffer, 0);
+                _bgmBuildBuffer = null;
+                _bgmBuildInProgress = false;
+                StartBgmIfReady();
+            }
         }
 
         private void ReleaseSynthesizedClips()
         {
+            _bgmBuildInProgress = false;
+            _bgmBuildBuffer = null;
+
             for (int i = 0; i < _sfxClips.Length; i++)
             {
                 if (_sfxClips[i] != null)
                 {
                     Destroy(_sfxClips[i]);
                     _sfxClips[i] = null;
+                }
+            }
+
+            for (int i = 0; i < _extraSfxClips.Length; i++)
+            {
+                if (_extraSfxClips[i] != null)
+                {
+                    Destroy(_extraSfxClips[i]);
+                    _extraSfxClips[i] = null;
                 }
             }
 
@@ -484,6 +892,11 @@ namespace SurvivorIO.Juice
                 Destroy(_bgmClip);
                 _bgmClip = null;
             }
+        }
+
+        private static float FastSoftClip(float x)
+        {
+            return x / (1f + Mathf.Abs(x));
         }
 
         private static AudioClip CreateClip(string clipName, float[] samples)
@@ -986,79 +1399,164 @@ namespace SurvivorIO.Juice
             return CreateClip("SFX_GachaReveal", data);
         }
 
-        private static AudioClip BuildDarkSynthwaveBgm()
+        private static AudioClip BuildPlayerHurt()
         {
-            // Seamless 8.0s loop at 120 BPM (4 bars, 16 quarter beats, 64 sixteenth steps)
-            const float loopDuration = 8.0f;
-            int count = Mathf.RoundToInt(SampleRate * loopDuration);
+            float totalDur = 0.165f;
+            int count = Mathf.RoundToInt(SampleRate * totalDur);
             float[] data = new float[count];
-
-            // Bar progression: Am (A1) -> F (F1) -> C (C2) -> G (G1)
-            float[] bassRoots = { 55.0f, 43.65f, 65.41f, 49.0f };
-            float[] arpScale = { 220.0f, 261.63f, 329.63f, 392.0f, 440.0f, 329.63f, 261.63f, 329.63f };
-
-            uint rng = 0x42474D01u;
-            float bassLp = 0f;
-            float hatPrev = 0f;
-
-            const float beatDur = 0.5f;     // 120 BPM
-            const float step16Dur = 0.125f; // 16th note
+            uint rng = 0xBADC0FFEu;
+            float phase = 0f;
+            float lp = 0f;
 
             for (int i = 0; i < count; i++)
             {
                 float t = (float)i / SampleRate;
-                int bar = Mathf.Min(3, (int)(t * 0.5f)); // 2.0s per bar
-                float root = bassRoots[bar];
+                float u = (float)i / count;
+                float freq = Mathf.Lerp(195f, 58f, Mathf.Pow(u, 0.55f));
+                phase += TwoPi * freq / SampleRate;
 
-                // 1. Driving dark-synthwave 16th-note rolling bass
-                float stepTime = t % step16Dur;
-                int stepIdx = (int)(t / step16Dur);
-                float bassEnv = Mathf.Min(1f, stepTime / 0.008f) * Mathf.Exp(-stepTime * 12f);
-                float octaveLift = (stepIdx % 4 == 2) ? 2.0f : 1.0f;
-                float bassRaw = SawWave(TwoPi * root * octaveLift * t) * 0.55f
-                    + Mathf.Sin(TwoPi * root * t) * 0.65f;
-                bassLp += (bassRaw - bassLp) * 0.16f;
-                float bass = bassLp * bassEnv * 0.34f;
-
-                // 2. Subtle warm dark pad drone (locked to integer-like smooth frequencies)
-                float padPulse = 0.72f + 0.28f * Mathf.Sin(TwoPi * 0.25f * t);
-                float pad = (Mathf.Sin(TwoPi * 110.0f * t) * 0.40f
-                    + Mathf.Sin(TwoPi * 165.0f * t) * 0.28f
-                    + Mathf.Sin(TwoPi * 261.5f * t) * 0.16f) * padPulse * 0.14f;
-
-                // 3. Soft muted quarter-note kick pulse
-                float beatTime = t % beatDur;
-                float kickFreq = Mathf.Lerp(95f, 38f, Mathf.Min(1f, beatTime * 11f));
-                float kickEnv = Mathf.Min(1f, beatTime / 0.003f) * Mathf.Exp(-beatTime * 14f);
-                float kick = Mathf.Sin(TwoPi * kickFreq * beatTime) * kickEnv * 0.26f;
-
-                // 4. Crisp subtle off-beat synth hat
-                float offBeatTime = (t + beatDur * 0.5f) % beatDur;
                 float n = NextNoise(ref rng);
-                float hp = n - hatPrev * 0.85f;
-                hatPrev = n;
-                float hat = hp * Mathf.Exp(-offBeatTime * 55f) * 0.045f;
+                lp += (n - lp) * 0.22f;
 
-                // 5. Gentle atmospheric 8th-note arpeggio
-                int arpIdx = ((int)(t / 0.25f)) % arpScale.Length;
-                float arpTime = t % 0.25f;
-                float arpFreq = arpScale[arpIdx] * (bar == 1 ? 0.8909f : (bar == 3 ? 0.9438f : 1f));
-                float arpEnv = Mathf.Min(1f, arpTime / 0.01f) * Mathf.Exp(-arpTime * 9.5f);
-                float arp = (Mathf.Sin(TwoPi * arpFreq * t) * 0.65f + TriangleWave(TwoPi * arpFreq * t) * 0.25f) * arpEnv * 0.11f;
-
-                data[i] = SoftClip((bass + pad + kick + hat + arp) * 1.15f) * 0.58f;
+                float env = Mathf.Min(1f, t / 0.004f) * Mathf.Exp(-u * 4.8f);
+                float thud = (Mathf.Sin(phase) * 0.72f + SawWave(phase * 0.5f) * 0.28f + lp * 0.42f) * env;
+                data[i] = SoftClip(thud * 1.45f) * 0.90f;
             }
 
-            // Tiny crossfade at seam (last 256 samples blended into start) to guarantee zero click on loop wrap.
-            const int seamSamples = 256;
-            for (int i = 0; i < seamSamples; i++)
+            return CreateClip("SFX_PlayerHurt", data);
+        }
+
+        private static AudioClip BuildUiTabSwitch()
+        {
+            float totalDur = 0.055f;
+            int count = Mathf.RoundToInt(SampleRate * totalDur);
+            float[] data = new float[count];
+            float phase = 0f;
+
+            for (int i = 0; i < count; i++)
             {
-                float alpha = (float)i / seamSamples;
-                int tailIdx = count - seamSamples + i;
-                data[tailIdx] = Mathf.Lerp(data[tailIdx], data[i], alpha);
+                float t = (float)i / SampleRate;
+                float u = (float)i / count;
+                float freq = Mathf.Lerp(540f, 980f, u);
+                phase += TwoPi * freq / SampleRate;
+                float env = Mathf.Min(1f, t / 0.002f) * Mathf.Exp(-u * 7.8f);
+                data[i] = (Mathf.Sin(phase) * 0.72f + TriangleWave(phase * 1.5f) * 0.20f) * env * 0.74f;
             }
 
-            return CreateClip("BGM_DarkSynthwavePulse", data);
+            return CreateClip("SFX_UiTabSwitch", data);
+        }
+
+        private static AudioClip BuildUiUpgrade()
+        {
+            float[] notes = { 587.33f, 880.00f, 1174.66f }; // D5 A5 D6
+            float totalDur = 0.26f;
+            int count = Mathf.RoundToInt(SampleRate * totalDur);
+            float[] data = new float[count];
+
+            for (int n = 0; n < notes.Length; n++)
+            {
+                float start = n * 0.052f;
+                float f = notes[n];
+                for (int i = 0; i < count; i++)
+                {
+                    float t = (float)i / SampleRate - start;
+                    if (t < 0f) continue;
+                    float env = Mathf.Min(1f, t / 0.004f) * Mathf.Exp(-t * 11.5f);
+                    float chime = Mathf.Sin(TwoPi * f * t) * 0.65f + Mathf.Sin(TwoPi * f * 2f * t) * 0.24f;
+                    data[i] += chime * env * 0.50f;
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                data[i] = SoftClip(data[i]) * 0.84f;
+            }
+
+            return CreateClip("SFX_UiUpgrade", data);
+        }
+
+        private static AudioClip BuildWeaponBlade()
+        {
+            float totalDur = 0.088f;
+            int count = Mathf.RoundToInt(SampleRate * totalDur);
+            float[] data = new float[count];
+            uint rng = 0x31415926u;
+            float phase = 0f;
+            float prev = 0f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / SampleRate;
+                float u = (float)i / count;
+                float freq = Mathf.Lerp(2250f, 620f, Mathf.Pow(u, 0.45f));
+                phase += TwoPi * freq / SampleRate;
+
+                float n = NextNoise(ref rng);
+                float hp = n - prev * 0.86f;
+                prev = n;
+
+                float env = Mathf.Min(1f, t / 0.003f) * Mathf.Exp(-u * 6.8f);
+                float slice = Mathf.Sin(phase) * 0.46f + hp * 0.54f;
+                data[i] = SoftClip(slice * env * 1.25f) * 0.82f;
+            }
+
+            return CreateClip("SFX_WeaponBlade", data);
+        }
+
+        private static AudioClip BuildWeaponZap()
+        {
+            float totalDur = 0.115f;
+            int count = Mathf.RoundToInt(SampleRate * totalDur);
+            float[] data = new float[count];
+            uint rng = 0x77AA55CCu;
+            float phase = 0f;
+            float prev = 0f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / SampleRate;
+                float u = (float)i / count;
+                float jitter = ((i / 64) % 2 == 0) ? 1.18f : 0.86f;
+                float freq = Mathf.Lerp(1750f, 290f, Mathf.Pow(u, 0.5f)) * jitter;
+                phase += TwoPi * freq / SampleRate;
+
+                float n = NextNoise(ref rng);
+                float crackle = n - prev * 0.78f;
+                prev = n;
+
+                float env = Mathf.Min(1f, t / 0.002f) * Mathf.Exp(-u * 5.8f);
+                float zap = (SawWave(phase) * 0.48f + crackle * 0.56f) * env;
+                data[i] = SoftClip(zap * 1.35f) * 0.84f;
+            }
+
+            return CreateClip("SFX_WeaponZap", data);
+        }
+
+        private static AudioClip BuildWeaponImpact()
+        {
+            float totalDur = 0.105f;
+            int count = Mathf.RoundToInt(SampleRate * totalDur);
+            float[] data = new float[count];
+            uint rng = 0xA5A5F0F0u;
+            float phase = 0f;
+            float lp = 0f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / SampleRate;
+                float u = (float)i / count;
+                float freq = Mathf.Lerp(340f, 92f, Mathf.Pow(u, 0.42f));
+                phase += TwoPi * freq / SampleRate;
+
+                float n = NextNoise(ref rng);
+                lp += (n - lp) * 0.20f;
+
+                float env = Mathf.Min(1f, t / 0.003f) * Mathf.Exp(-u * 6.4f);
+                float punch = (Mathf.Sin(phase) * 0.78f + TriangleWave(phase * 0.5f) * 0.25f + lp * 0.35f) * env;
+                data[i] = SoftClip(punch * 1.30f) * 0.86f;
+            }
+
+            return CreateClip("SFX_WeaponImpact", data);
         }
     }
 }

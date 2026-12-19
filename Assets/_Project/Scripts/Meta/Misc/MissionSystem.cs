@@ -254,8 +254,6 @@ namespace SurvivorIO.Meta.Misc
             rewards.AddCurrency(CurrencyType.Gems, cfg.gemReward);
 
             MetaServices.Save.GrantRewardBundle(rewards, true);
-            MetaServices.Save.MarkDirty(true);
-            MetaServices.RedDots?.RefreshAll();
             return true;
         }
 
@@ -321,8 +319,6 @@ namespace SurvivorIO.Meta.Misc
 
             rewards = PreviewActivityChestReward(isWeekly, thresholdPoints);
             MetaServices.Save.GrantRewardBundle(rewards, true);
-            MetaServices.Save.MarkDirty(true);
-            MetaServices.RedDots?.RefreshAll();
             return true;
         }
 

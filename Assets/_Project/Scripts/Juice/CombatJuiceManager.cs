@@ -25,6 +25,7 @@ namespace SurvivorIO.Juice
         [Header("References (Wired via SetupReferences)")]
         [SerializeField] private PooledBurstParticle burstParticlePrefab;
         [SerializeField] private Image screenFlashImage;
+        [SerializeField] private Image lowHpVignetteImage;
         [SerializeField] private Camera gameplayCamera;
         [SerializeField] private CinemachineCameraOffset cinemachineCameraOffset;
 
@@ -33,6 +34,15 @@ namespace SurvivorIO.Juice
         [SerializeField] private float comboDecayWindow = DefaultComboDecayWindow;
         [SerializeField] private float maxShakeOffset = 0.65f;
         [SerializeField] private float shakeFrequency = 28f;
+
+        private const float HitstopTimeScale = 0.05f;
+        private const float MinHitstopDuration = 0.025f;
+        private const float MaxHitstopDuration = 0.065f;
+        private const float HurtJuiceCooldownDuration = 0.18f;
+        private const float LowHpThresholdRatio = 0.25f;
+
+        private static readonly Color HurtFlashColor = new Color(0.95f, 0.12f, 0.14f, 0.30f);
+        private static readonly Color LowHpVignetteBaseColor = new Color(0.86f, 0.06f, 0.08f, 1f);
 
         private ObjectPool<PooledBurstParticle> _particlePool;
         private readonly List<PooledBurstParticle> _prewarmScratch = new List<PooledBurstParticle>(DefaultPrewarmCount);
@@ -43,6 +53,7 @@ namespace SurvivorIO.Juice
 
         private bool _subscribed;
         private bool _reducedVfx;
+        private GamePhase _currentPhase = GamePhase.Playing;
 
         // Camera shake state
         private float _shakeIntensity;
@@ -56,6 +67,18 @@ namespace SurvivorIO.Juice
         private float _flashDuration;
         private float _flashTimer;
         private bool _flashActive;
+
+        // Micro-hitstop state
+        private bool _hitstopActive;
+        private float _hitstopRemainingUnscaled;
+
+        // Low-HP pulsing vignette & player hurt flash state
+        private bool _isLowHp;
+        private float _lowHpPulsePhase;
+        private float _lowHpCurrentAlpha;
+        private float _lastObservedPlayerHp;
+        private bool _hasObservedPlayerHp;
+        private float _hurtJuiceCooldown;
 
         // Kill combo state
         private int _lastObservedTotalKills;
@@ -71,6 +94,19 @@ namespace SurvivorIO.Juice
             gameplayCamera = cam;
         }
 
+        public void SetupLowHpVignette(Image vignetteImage)
+        {
+            lowHpVignetteImage = vignetteImage;
+            if (lowHpVignetteImage != null)
+            {
+                lowHpVignetteImage.raycastTarget = false;
+                Color c = LowHpVignetteBaseColor;
+                c.a = 0f;
+                lowHpVignetteImage.color = c;
+                lowHpVignetteImage.enabled = false;
+            }
+        }
+
         private void Awake()
         {
             GameObject containerGo = new GameObject("PooledBurstParticles");
@@ -84,6 +120,15 @@ namespace SurvivorIO.Juice
                 c.a = 0f;
                 screenFlashImage.color = c;
                 screenFlashImage.enabled = false;
+            }
+
+            if (lowHpVignetteImage != null)
+            {
+                lowHpVignetteImage.raycastTarget = false;
+                Color c = LowHpVignetteBaseColor;
+                c.a = 0f;
+                lowHpVignetteImage.color = c;
+                lowHpVignetteImage.enabled = false;
             }
 
             RefreshSettings();
@@ -115,12 +160,14 @@ namespace SurvivorIO.Juice
 
         private void OnDisable()
         {
+            CancelHitstopSafely(restoreIfPlaying: true);
             UnsubscribeEvents();
             ResetCameraShakeOffset();
         }
 
         private void OnDestroy()
         {
+            CancelHitstopSafely(restoreIfPlaying: true);
             UnsubscribeEvents();
             ResetCameraShakeOffset();
 
@@ -141,7 +188,14 @@ namespace SurvivorIO.Juice
             float unscaledDt = Time.unscaledDeltaTime;
             float scaledDt = Time.timeScale > 0f ? Time.deltaTime : 0f;
 
+            if (_hurtJuiceCooldown > 0f)
+            {
+                _hurtJuiceCooldown = Mathf.Max(0f, _hurtJuiceCooldown - unscaledDt);
+            }
+
+            UpdateHitstop(unscaledDt);
             UpdateScreenFlash(unscaledDt);
+            UpdateLowHpVignette(unscaledDt);
             UpdateCameraShake(unscaledDt);
             UpdateKillCombo(scaledDt);
         }
@@ -180,6 +234,15 @@ namespace SurvivorIO.Juice
             GameEvents.OnCameraShakeRequested += HandleCameraShakeRequested;
             GameEvents.OnScreenFlashRequested += HandleScreenFlashRequested;
             GameEvents.OnKillCountChanged += HandleKillCountChanged;
+            GameEvents.OnGamePhaseChanged += HandleGamePhaseChanged;
+            GameEvents.OnHitstopRequested += HandleHitstopRequested;
+            GameEvents.OnBossDefeated += HandleBossDefeated;
+            GameEvents.OnCombatSfxRequested += HandleCombatSfxRequested;
+            GameEvents.OnLowHpStateChanged += HandleLowHpStateChanged;
+            GameEvents.OnPlayerHPChanged += HandlePlayerHpChanged;
+            GameEvents.OnPlayerDied += HandlePlayerEnded;
+            GameEvents.OnVictoryAchieved += HandlePlayerEnded;
+            GameEvents.OnPlayerRevived += HandlePlayerRevived;
             MetaEvents.OnSettingsChanged += RefreshSettings;
             _subscribed = true;
         }
@@ -195,6 +258,15 @@ namespace SurvivorIO.Juice
             GameEvents.OnCameraShakeRequested -= HandleCameraShakeRequested;
             GameEvents.OnScreenFlashRequested -= HandleScreenFlashRequested;
             GameEvents.OnKillCountChanged -= HandleKillCountChanged;
+            GameEvents.OnGamePhaseChanged -= HandleGamePhaseChanged;
+            GameEvents.OnHitstopRequested -= HandleHitstopRequested;
+            GameEvents.OnBossDefeated -= HandleBossDefeated;
+            GameEvents.OnCombatSfxRequested -= HandleCombatSfxRequested;
+            GameEvents.OnLowHpStateChanged -= HandleLowHpStateChanged;
+            GameEvents.OnPlayerHPChanged -= HandlePlayerHpChanged;
+            GameEvents.OnPlayerDied -= HandlePlayerEnded;
+            GameEvents.OnVictoryAchieved -= HandlePlayerEnded;
+            GameEvents.OnPlayerRevived -= HandlePlayerRevived;
             MetaEvents.OnSettingsChanged -= RefreshSettings;
             _subscribed = false;
         }
@@ -327,6 +399,191 @@ namespace SurvivorIO.Juice
             _comboCount += delta;
             _comboTimer = comboDecayWindow;
             GameEvents.RaiseComboUpdated(_comboCount);
+        }
+
+        private void HandleGamePhaseChanged(GamePhase phase)
+        {
+            _currentPhase = phase;
+            if (phase != GamePhase.Playing && _hitstopActive)
+            {
+                // Never overwrite modal/pause timeScale = 0f when leaving Playing phase
+                _hitstopActive = false;
+                _hitstopRemainingUnscaled = 0f;
+            }
+        }
+
+        private void HandleHitstopRequested(float durationSeconds)
+        {
+            TriggerMicroHitstop(durationSeconds);
+        }
+
+        private void HandleBossDefeated(string bossName)
+        {
+            TriggerMicroHitstop(0.050f);
+        }
+
+        private void HandleCombatSfxRequested(CombatSfxId sfxId)
+        {
+            if (sfxId == CombatSfxId.EvoUnlock)
+            {
+                TriggerMicroHitstop(0.045f);
+            }
+            else if (sfxId == CombatSfxId.BombExplosion)
+            {
+                TriggerMicroHitstop(0.040f);
+            }
+        }
+
+        private void HandleLowHpStateChanged(bool isLowHp)
+        {
+            _isLowHp = isLowHp;
+        }
+
+        private void HandlePlayerHpChanged(float currentHp, float maxHp)
+        {
+            if (maxHp > 0.01f)
+            {
+                _isLowHp = currentHp > 0f && (currentHp / maxHp) < LowHpThresholdRatio;
+            }
+
+            if (_hasObservedPlayerHp && currentHp < _lastObservedPlayerHp - 0.01f && _hurtJuiceCooldown <= 0f)
+            {
+                _hurtJuiceCooldown = HurtJuiceCooldownDuration;
+                HandleScreenFlashRequested(HurtFlashColor, 0.18f);
+                HandleCameraShakeRequested(0.18f, 0.14f);
+            }
+
+            _lastObservedPlayerHp = currentHp;
+            _hasObservedPlayerHp = true;
+        }
+
+        private void HandlePlayerEnded()
+        {
+            _isLowHp = false;
+            CancelHitstopSafely(restoreIfPlaying: false);
+        }
+
+        private void HandlePlayerRevived()
+        {
+            _isLowHp = false;
+            _hasObservedPlayerHp = false;
+        }
+
+        private void TriggerMicroHitstop(float durationSeconds)
+        {
+            if (_currentPhase != GamePhase.Playing || Time.timeScale <= 0.01f)
+            {
+                return;
+            }
+
+            float clamped = Mathf.Clamp(durationSeconds, MinHitstopDuration, MaxHitstopDuration);
+            if (_reducedVfx)
+            {
+                clamped *= 0.65f;
+            }
+
+            if (!_hitstopActive)
+            {
+                _hitstopActive = true;
+                _hitstopRemainingUnscaled = clamped;
+                Time.timeScale = HitstopTimeScale;
+            }
+            else if (clamped > _hitstopRemainingUnscaled)
+            {
+                _hitstopRemainingUnscaled = clamped;
+            }
+        }
+
+        private void UpdateHitstop(float unscaledDt)
+        {
+            if (!_hitstopActive)
+            {
+                return;
+            }
+
+            // If another system paused the game or entered a modal, drop hitstop cleanly without touching timeScale
+            if (_currentPhase != GamePhase.Playing || Time.timeScale <= 0.001f)
+            {
+                _hitstopActive = false;
+                _hitstopRemainingUnscaled = 0f;
+                return;
+            }
+
+            _hitstopRemainingUnscaled -= unscaledDt;
+            if (_hitstopRemainingUnscaled <= 0f)
+            {
+                _hitstopActive = false;
+                _hitstopRemainingUnscaled = 0f;
+                if (_currentPhase == GamePhase.Playing)
+                {
+                    Time.timeScale = 1f;
+                }
+            }
+        }
+
+        private void CancelHitstopSafely(bool restoreIfPlaying)
+        {
+            if (!_hitstopActive)
+            {
+                return;
+            }
+
+            _hitstopActive = false;
+            _hitstopRemainingUnscaled = 0f;
+
+            if (restoreIfPlaying && _currentPhase == GamePhase.Playing && Time.timeScale > 0.001f && Time.timeScale < 0.99f)
+            {
+                Time.timeScale = 1f;
+            }
+        }
+
+        private void UpdateLowHpVignette(float unscaledDt)
+        {
+            if (lowHpVignetteImage == null)
+            {
+                return;
+            }
+
+            bool shouldShow = _isLowHp && _currentPhase == GamePhase.Playing;
+            if (shouldShow)
+            {
+                _lowHpPulsePhase += unscaledDt * 4.4f;
+                if (_lowHpPulsePhase > Mathf.PI * 200f)
+                {
+                    _lowHpPulsePhase -= Mathf.PI * 200f;
+                }
+
+                float wave = 0.5f + 0.5f * Mathf.Sin(_lowHpPulsePhase);
+                float maxAlpha = _reducedVfx ? 0.20f : 0.42f;
+                float minAlpha = _reducedVfx ? 0.06f : 0.14f;
+                float targetAlpha = Mathf.Lerp(minAlpha, maxAlpha, wave);
+                _lowHpCurrentAlpha = Mathf.MoveTowards(_lowHpCurrentAlpha, targetAlpha, unscaledDt * 2.2f);
+
+                if (!lowHpVignetteImage.enabled)
+                {
+                    lowHpVignetteImage.enabled = true;
+                }
+
+                Color c = LowHpVignetteBaseColor;
+                c.a = _lowHpCurrentAlpha;
+                lowHpVignetteImage.color = c;
+            }
+            else if (_lowHpCurrentAlpha > 0.001f)
+            {
+                _lowHpCurrentAlpha = Mathf.MoveTowards(_lowHpCurrentAlpha, 0f, unscaledDt * 2.6f);
+                Color c = LowHpVignetteBaseColor;
+                c.a = _lowHpCurrentAlpha;
+                lowHpVignetteImage.color = c;
+                if (_lowHpCurrentAlpha <= 0.001f)
+                {
+                    _lowHpCurrentAlpha = 0f;
+                    lowHpVignetteImage.enabled = false;
+                }
+            }
+            else if (lowHpVignetteImage.enabled)
+            {
+                lowHpVignetteImage.enabled = false;
+            }
         }
 
         private void UpdateScreenFlash(float unscaledDt)

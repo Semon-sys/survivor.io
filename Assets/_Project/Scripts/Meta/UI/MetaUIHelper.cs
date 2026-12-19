@@ -1,15 +1,98 @@
 using System.Text;
+using SurvivorIO.Core;
+using SurvivorIO.Juice;
 using SurvivorIO.Meta.Core;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace SurvivorIO.Meta.UI
 {
     /// <summary>
-    /// Shared formatting and display utilities for MainMenu Meta UI views.
+    /// Shared formatting, icon lookup, button color styling, and audio feedback utilities for MainMenu Meta UI views.
     /// Avoids duplicating string formatting, currency names, and reward summaries across controllers.
     /// </summary>
     public static class MetaUIHelper
     {
+        // Semantic button-state colors (P2-3)
+        public static readonly Color ColorBtnGreen = new Color(0.20f, 0.78f, 0.38f, 1f);
+        public static readonly Color ColorBtnGold = new Color(0.98f, 0.70f, 0.16f, 1f);
+        public static readonly Color ColorBtnBlue = new Color(0.22f, 0.54f, 0.96f, 1f);
+        public static readonly Color ColorBtnRed = new Color(0.90f, 0.28f, 0.28f, 1f);
+        public static readonly Color ColorBtnDisabled = new Color(0.24f, 0.28f, 0.36f, 1f);
+
+        // Clean active/inactive tab tints when swapping tab sprites (P1-16)
+        public static readonly Color ColorTabSpriteActive = Color.white;
+        public static readonly Color ColorTabSpriteInactive = new Color(0.76f, 0.80f, 0.88f, 0.92f);
+
+        public static void ApplyButtonColor(Button button, Color color)
+        {
+            if (button == null)
+            {
+                return;
+            }
+
+            if (button.targetGraphic != null)
+            {
+                button.targetGraphic.color = color;
+                return;
+            }
+
+            Image img = button.GetComponent<Image>();
+            if (img != null)
+            {
+                img.color = color;
+            }
+        }
+
+        public static void PlayUiClick()
+        {
+            ProceduralAudioManager.Instance?.PlaySfx(CombatSfxId.UiClick);
+        }
+
+        public static void PlayTabSwitchSfx()
+        {
+            ProceduralAudioManager.Instance?.PlayUiTabSwitch();
+        }
+
+        public static void PlayUpgradeSfx()
+        {
+            ProceduralAudioManager.Instance?.PlayUiUpgrade();
+        }
+
+        public static void PlayClaimSfx()
+        {
+            ProceduralAudioManager.Instance?.PlaySfx(CombatSfxId.PowerupPickup);
+        }
+
+        public static void PlayGachaRevealSfx()
+        {
+            ProceduralAudioManager.Instance?.PlaySfx(CombatSfxId.GachaReveal);
+        }
+
+        public static Sprite GetCurrencyIcon(CurrencyType currency)
+        {
+            MetaGameDatabaseSO db = MetaServices.Database;
+            return db != null ? db.GetCurrencyIcon(currency) : null;
+        }
+
+        public static Sprite GetSlotSilhouette(EquipmentSlot slot)
+        {
+            MetaGameDatabaseSO db = MetaServices.Database;
+            return db != null ? db.GetSlotSilhouette(slot) : null;
+        }
+
+        public static Sprite GetRarityFrame(ItemRarity rarity)
+        {
+            MetaGameDatabaseSO db = MetaServices.Database;
+            return db != null ? db.GetRarityFrame(rarity) : null;
+        }
+
+        public static Sprite GetChestIcon(ChestType chestType)
+        {
+            MetaGameDatabaseSO db = MetaServices.Database;
+            return db != null ? db.GetChestIcon(chestType) : null;
+        }
+
         public static string FormatNumber(int value)
         {
             if (value >= 1000000)

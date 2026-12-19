@@ -80,7 +80,7 @@ MonoBehaviour:
     slowDuration: 0
     upgradeSummary: 6 roaring fire zones scorch the field.
   evoStats:
-    damage: 62
+    damage: 42
     cooldown: 2.2
     areaScale: 1.65
     duration: 5.4

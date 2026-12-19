@@ -20,6 +20,8 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Button loginTabButton;
         [SerializeField] private Image mailTabBg;
         [SerializeField] private Image loginTabBg;
+        [SerializeField] private Sprite tabActiveSprite;
+        [SerializeField] private Sprite tabInactiveSprite;
         [SerializeField] private GameObject mailSectionRoot;
         [SerializeField] private GameObject loginSectionRoot;
         [SerializeField] private Color activeTabColor = new Color(0.98f, 0.72f, 0.18f, 1f);
@@ -47,6 +49,7 @@ namespace SurvivorIO.Meta.UI
 
         private void Awake()
         {
+            CaptureInitialTabSprites();
             WireListeners();
             if (mailRowTemplate != null)
             {
@@ -112,6 +115,7 @@ namespace SurvivorIO.Meta.UI
             loginStatusText = loginStatusLabel;
             claimTodayLoginButton = claimTodayBtn;
             claimTodayButtonText = claimTodayBtnLabel;
+            CaptureInitialTabSprites();
 
             if (mailRowTemplate != null)
             {
@@ -121,6 +125,16 @@ namespace SurvivorIO.Meta.UI
             if (Application.isPlaying)
             {
                 WireListeners();
+            }
+        }
+
+        public void SetupTabSprites(Sprite activeSprite, Sprite inactiveSprite)
+        {
+            tabActiveSprite = activeSprite;
+            tabInactiveSprite = inactiveSprite;
+            if (Application.isPlaying)
+            {
+                ApplyTabHighlight();
             }
         }
 
@@ -152,6 +166,7 @@ namespace SurvivorIO.Meta.UI
 
         public void CloseModal()
         {
+            MetaUIHelper.PlayUiClick();
             if (modalRoot != null)
             {
                 modalRoot.SetActive(false);
@@ -174,18 +189,53 @@ namespace SurvivorIO.Meta.UI
                 loginSectionRoot.SetActive(_showingLogin);
             }
 
+            ApplyTabHighlight();
+
+            RefreshMailInbox();
+            RefreshLoginCalendar();
+        }
+
+        private void ApplyTabHighlight()
+        {
+            bool hasBothSprites = tabActiveSprite != null && tabInactiveSprite != null;
             if (mailTabBg != null)
             {
-                mailTabBg.color = !_showingLogin ? activeTabColor : inactiveTabColor;
+                if (hasBothSprites)
+                {
+                    mailTabBg.sprite = !_showingLogin ? tabActiveSprite : tabInactiveSprite;
+                    mailTabBg.color = !_showingLogin ? MetaUIHelper.ColorTabSpriteActive : MetaUIHelper.ColorTabSpriteInactive;
+                }
+                else
+                {
+                    mailTabBg.color = !_showingLogin ? activeTabColor : inactiveTabColor;
+                }
             }
 
             if (loginTabBg != null)
             {
-                loginTabBg.color = _showingLogin ? activeTabColor : inactiveTabColor;
+                if (hasBothSprites)
+                {
+                    loginTabBg.sprite = _showingLogin ? tabActiveSprite : tabInactiveSprite;
+                    loginTabBg.color = _showingLogin ? MetaUIHelper.ColorTabSpriteActive : MetaUIHelper.ColorTabSpriteInactive;
+                }
+                else
+                {
+                    loginTabBg.color = _showingLogin ? activeTabColor : inactiveTabColor;
+                }
+            }
+        }
+
+        private void CaptureInitialTabSprites()
+        {
+            if (tabActiveSprite == null && mailTabBg != null)
+            {
+                tabActiveSprite = mailTabBg.sprite;
             }
 
-            RefreshMailInbox();
-            RefreshLoginCalendar();
+            if (tabInactiveSprite == null && loginTabBg != null && loginTabBg.sprite != tabActiveSprite)
+            {
+                tabInactiveSprite = loginTabBg.sprite;
+            }
         }
 
         public void ClaimMail(string mailId)
@@ -196,12 +246,10 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
-            if (service.TryClaimMail(mailId, out RewardBundle rewards))
+            // P1-18: MailAndLoginSystem.TryClaimMail emits RewardPopup via GrantRewardBundle(rewards, true)
+            if (service.TryClaimMail(mailId, out _))
             {
-                if (rewards != null && !rewards.IsEmpty)
-                {
-                    MetaEvents.RaiseRewardPopupRequested(rewards);
-                }
+                MetaUIHelper.PlayClaimSfx();
                 Refresh();
             }
         }
@@ -214,14 +262,16 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
+            // P1-18: MailAndLoginSystem.ClaimAllMail emits RewardPopup via GrantRewardBundle(combined, true)
             RewardBundle rewards = service.ClaimAllMail();
             if (rewards == null || rewards.IsEmpty)
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("No unclaimed mail gifts remaining.");
                 return;
             }
 
-            MetaEvents.RaiseRewardPopupRequested(rewards);
+            MetaUIHelper.PlayClaimSfx();
             Refresh();
         }
 
@@ -235,16 +285,15 @@ namespace SurvivorIO.Meta.UI
 
             if (!service.CanClaimTodayLogin)
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("Today's check-in reward has already been claimed!");
                 return;
             }
 
-            if (service.TryClaimDailyLogin(out RewardBundle rewards))
+            // P1-18: MailAndLoginSystem.TryClaimDailyLogin emits RewardPopup via GrantRewardBundle(rewards, true)
+            if (service.TryClaimDailyLogin(out _))
             {
-                if (rewards != null && !rewards.IsEmpty)
-                {
-                    MetaEvents.RaiseRewardPopupRequested(rewards);
-                }
+                MetaUIHelper.PlayClaimSfx();
                 Refresh();
             }
         }
@@ -261,9 +310,11 @@ namespace SurvivorIO.Meta.UI
                 mailEmptyText.text = "Your inbox is empty.";
             }
 
+            bool hasUnclaimedMail = service != null && service.UnclaimedMailCount > 0;
             if (claimAllMailButton != null)
             {
-                claimAllMailButton.interactable = service != null && service.UnclaimedMailCount > 0;
+                claimAllMailButton.interactable = hasUnclaimedMail;
+                MetaUIHelper.ApplyButtonColor(claimAllMailButton, hasUnclaimedMail ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
             }
 
             if (mailListContainer == null || mailRowTemplate == null)
@@ -271,26 +322,46 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
+            MetaGameDatabaseSO db = MetaServices.Database;
             for (int i = 0; i < count; i++)
             {
                 MailMessageData mail = inbox[i];
                 MetaCardRowUI row = GetOrCreateMailRow(i);
                 string attachmentSummary = FormatMailAttachments(mail);
                 string capturedId = mail.mailId;
-                bool canClaim = !mail.isClaimed && mail.attachments != null && mail.attachments.Count > 0;
+                bool hasAttachments = mail.attachments != null && mail.attachments.Count > 0;
+                // P2-6: Allow attachment-less mails to be marked read/claimed so Mail red dot never gets stuck
+                bool canAct = !mail.isClaimed;
+
+                string btnLabel = mail.isClaimed
+                    ? (hasAttachments ? "CLAIMED" : "READ")
+                    : (hasAttachments ? "CLAIM" : "MARK READ");
+                Color btnColor = !canAct
+                    ? MetaUIHelper.ColorBtnDisabled
+                    : (hasAttachments ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnBlue);
+
+                Sprite mailIcon = hasAttachments
+                    ? MetaUIHelper.GetCurrencyIcon(mail.attachments[0].currency)
+                    : (db != null ? db.iconMail : null);
+                if (mailIcon == null && db != null)
+                {
+                    mailIcon = db.iconMail;
+                }
 
                 row.Bind(
                     mail.title,
                     mail.body,
                     attachmentSummary,
-                    mail.isClaimed ? "CLAIMED" : "CLAIM",
-                    canClaim,
+                    btnLabel,
+                    canAct,
                     () => ClaimMail(capturedId),
                     -1f,
                     mail.isClaimed ? "READ" : "NEW",
                     mail.isClaimed
                         ? new Color(0.15f, 0.19f, 0.25f, 0.85f)
-                        : new Color(0.20f, 0.25f, 0.35f, 0.96f));
+                        : new Color(0.20f, 0.25f, 0.35f, 0.96f),
+                    mailIcon,
+                    btnColor);
             }
 
             for (int i = count; i < _pooledMailRows.Count; i++)
@@ -316,6 +387,7 @@ namespace SurvivorIO.Meta.UI
             if (claimTodayLoginButton != null)
             {
                 claimTodayLoginButton.interactable = canClaimToday;
+                MetaUIHelper.ApplyButtonColor(claimTodayLoginButton, canClaimToday ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
             }
 
             if (claimTodayButtonText != null)
@@ -330,6 +402,7 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
+            MetaGameDatabaseSO db = MetaServices.Database;
             for (int i = 0; i < loginDayCards.Length; i++)
             {
                 MetaCardRowUI card = loginDayCards[i];
@@ -350,6 +423,22 @@ namespace SurvivorIO.Meta.UI
                     : (isCurrentClaimable
                         ? new Color(0.45f, 0.34f, 0.12f, 0.98f)
                         : new Color(0.17f, 0.21f, 0.29f, 0.92f));
+                Color btnColor = isCurrentClaimable ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled;
+
+                Sprite dayIcon = null;
+                if (preview != null && preview.equipmentDrops != null && preview.equipmentDrops.Count > 0 && db != null)
+                {
+                    EquipmentItemSO eqDef = db.FindEquipment(preview.equipmentDrops[0].itemId);
+                    dayIcon = eqDef != null ? eqDef.icon : null;
+                }
+                if (dayIcon == null && preview != null && preview.currencies != null && preview.currencies.Count > 0)
+                {
+                    dayIcon = MetaUIHelper.GetCurrencyIcon(preview.currencies[0].currency);
+                }
+                if (dayIcon == null && db != null)
+                {
+                    dayIcon = db.iconCalendar;
+                }
 
                 card.Bind(
                     "Day " + dayNumber,
@@ -360,7 +449,9 @@ namespace SurvivorIO.Meta.UI
                     ClaimTodayLogin,
                     -1f,
                     isCurrentClaimable ? "TODAY" : (isClaimed ? "OK" : null),
-                    bg);
+                    bg,
+                    dayIcon,
+                    btnColor);
             }
         }
 
@@ -494,12 +585,20 @@ namespace SurvivorIO.Meta.UI
 
         private void SelectMailTab()
         {
+            if (_showingLogin)
+            {
+                MetaUIHelper.PlayTabSwitchSfx();
+            }
             _showingLogin = false;
             Refresh();
         }
 
         private void SelectLoginTab()
         {
+            if (!_showingLogin)
+            {
+                MetaUIHelper.PlayTabSwitchSfx();
+            }
             _showingLogin = true;
             Refresh();
         }

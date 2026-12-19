@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using SurvivorIO.Meta.Core;
 using UnityEngine;
 
@@ -14,9 +13,6 @@ namespace SurvivorIO.Meta.Services
     /// </summary>
     public class MockIAPService : MonoBehaviour, IIAPService
     {
-        private static readonly FieldInfo SimulatedIapEventField =
-            typeof(MetaEvents).GetField("OnSimulatedIapRequested", BindingFlags.Static | BindingFlags.NonPublic);
-
         private bool isPurchasing;
 
         private void Awake()
@@ -110,8 +106,10 @@ namespace SurvivorIO.Meta.Services
                 resolved = true;
                 isPurchasing = false;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 string receiptToken = Guid.NewGuid().ToString("N").Substring(0, 12).ToUpperInvariant();
                 Debug.Log($"[MockIAP] Receipt verified: product={productId}, item=\"{safeName}\", price={safePrice}, receipt=MOCK-{receiptToken}");
+#endif
 
                 RecordFirstTimePurchase(productId);
                 MetaServices.Save?.MarkDirty(true);
@@ -131,7 +129,7 @@ namespace SurvivorIO.Meta.Services
                 onCancelOrFail?.Invoke(string.IsNullOrEmpty(reason) ? "Purchase cancelled." : reason);
             };
 
-            if (HasSimulatedIapListener())
+            if (MetaEvents.HasSimulatedIapListeners)
             {
                 MetaEvents.RaiseSimulatedIapRequested(
                     productId,
@@ -142,20 +140,11 @@ namespace SurvivorIO.Meta.Services
             }
             else
             {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
                 Debug.Log($"[MockIAP] No UI confirmation listener attached for '{productId}'; confirming mock purchase immediately.");
+#endif
                 wrappedOnConfirm();
             }
-        }
-
-        private static bool HasSimulatedIapListener()
-        {
-            if (SimulatedIapEventField == null)
-            {
-                return false;
-            }
-
-            Delegate handler = SimulatedIapEventField.GetValue(null) as Delegate;
-            return handler != null && handler.GetInvocationList().Length > 0;
         }
 
         private static void RecordFirstTimePurchase(string productId)

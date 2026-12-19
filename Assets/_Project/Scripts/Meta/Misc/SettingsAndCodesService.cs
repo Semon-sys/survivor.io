@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SurvivorIO.Juice;
 using SurvivorIO.Meta.Core;
 using UnityEngine;
 
@@ -142,7 +143,13 @@ namespace SurvivorIO.Meta.Misc
 
         public void ApplyAudioSettings()
         {
-            AudioListener.volume = Mathf.Clamp01(Settings.sfxVolume);
+            // P1-10: Keep AudioListener master at 1f so SFX slider never attenuates or mutes BGM;
+            // delegate independent BGM & SFX channel volumes solely to ProceduralAudioManager.
+            AudioListener.volume = 1f;
+            if (ProceduralAudioManager.Instance != null)
+            {
+                ProceduralAudioManager.Instance.SyncSettings();
+            }
         }
 
         public string CopyPlayerIdToClipboard()
@@ -201,8 +208,6 @@ namespace SurvivorIO.Meta.Misc
 
             data.mailAndLogin.redeemedGiftCodes.Add(normalized);
             MetaServices.Save.GrantRewardBundle(rewards, true);
-            MetaServices.Save.MarkDirty(true);
-            MetaServices.RedDots?.RefreshAll();
 
             message = $"Redeemed {normalized}!";
             MetaEvents.RaiseToastRequested(message);

@@ -412,8 +412,17 @@ namespace SurvivorIO.Core
         public static event Action<CombatSfxId> OnCombatSfxRequested;
         public static event Action<Vector2, Color, int, float> OnBurstVfxRequested;
         public static event Action<float, bool> OnDamageDealtToEnemy;
+        public static event Action<string, float, bool> OnDamageSourceDealt;
         public static event Action<float, float, float> OnDpsUpdated;
         public static event Action OnUnlimitedModeActivated;
+        public static event Action<int> OnLuckyChestSpinRequested;
+        public static event Action OnRevivePromptRequested;
+        public static event Action OnPlayerRevived;
+        public static event Action<bool> OnLowHpStateChanged;
+        public static event Action<float> OnHitstopRequested;
+
+        public static bool HasLuckyChestSpinListeners => OnLuckyChestSpinRequested != null;
+        public static bool HasRevivePromptListeners => OnRevivePromptRequested != null;
 
         public static void RaisePlayerHPChanged(float current, float max) => OnPlayerHPChanged?.Invoke(current, max);
         public static void RaisePlayerXPChanged(int currentXp, int xpToNext, int level) => OnPlayerXPChanged?.Invoke(currentXp, xpToNext, level);
@@ -440,8 +449,18 @@ namespace SurvivorIO.Core
         public static void RaiseBurstVfxRequested(Vector2 worldPos, Color color, int count = 6, float scale = 1f)
             => OnBurstVfxRequested?.Invoke(worldPos, color, count, scale);
         public static void RaiseDamageDealtToEnemy(float damage, bool isCrit) => OnDamageDealtToEnemy?.Invoke(damage, isCrit);
+        public static void RaiseDamageSourceDealt(string sourceName, float damage, bool isCrit)
+        {
+            DamageSourceTracker.Record(sourceName, damage, isCrit);
+            OnDamageSourceDealt?.Invoke(sourceName, damage, isCrit);
+        }
         public static void RaiseDpsUpdated(float currentDps, float peakDps, float totalDamage) => OnDpsUpdated?.Invoke(currentDps, peakDps, totalDamage);
         public static void RaiseUnlimitedModeActivated() => OnUnlimitedModeActivated?.Invoke();
+        public static void RaiseLuckyChestSpinRequested(int rollCount) => OnLuckyChestSpinRequested?.Invoke(rollCount);
+        public static void RaiseRevivePromptRequested() => OnRevivePromptRequested?.Invoke();
+        public static void RaisePlayerRevived() => OnPlayerRevived?.Invoke();
+        public static void RaiseLowHpStateChanged(bool isLowHp) => OnLowHpStateChanged?.Invoke(isLowHp);
+        public static void RaiseHitstopRequested(float durationSeconds) => OnHitstopRequested?.Invoke(durationSeconds);
 
         public static void ClearAllListeners()
         {
@@ -468,8 +487,90 @@ namespace SurvivorIO.Core
             OnCombatSfxRequested = null;
             OnBurstVfxRequested = null;
             OnDamageDealtToEnemy = null;
+            OnDamageSourceDealt = null;
             OnDpsUpdated = null;
             OnUnlimitedModeActivated = null;
+            OnLuckyChestSpinRequested = null;
+            OnRevivePromptRequested = null;
+            OnPlayerRevived = null;
+            OnLowHpStateChanged = null;
+            OnHitstopRequested = null;
+            DamageAttribution.Reset();
+            DamageSourceTracker.Reset();
+        }
+    }
+
+    /// <summary>
+    /// Zero-GC ambient damage source attribution stack so weapons, pets, and hero skills can
+    /// tag IDamageable.TakeDamage calls without changing the IDamageable interface signature.
+    /// </summary>
+    public static class DamageAttribution
+    {
+        private const int MaxStackDepth = 16;
+        private static readonly string[] SourceStack = new string[MaxStackDepth];
+        private static int stackDepth;
+
+        public static string CurrentSource => stackDepth > 0 ? SourceStack[stackDepth - 1] : null;
+        public static string CurrentSourceOrDefault =>
+            stackDepth > 0 && !string.IsNullOrEmpty(SourceStack[stackDepth - 1])
+                ? SourceStack[stackDepth - 1]
+                : "Other";
+
+        public static void BeginSource(string sourceName)
+        {
+            if (stackDepth < MaxStackDepth)
+            {
+                SourceStack[stackDepth] = sourceName;
+            }
+            stackDepth++;
+        }
+
+        public static void EndSource()
+        {
+            if (stackDepth <= 0)
+            {
+                return;
+            }
+
+            stackDepth--;
+            if (stackDepth < MaxStackDepth)
+            {
+                SourceStack[stackDepth] = null;
+            }
+        }
+
+        public static Scope Push(string sourceName)
+        {
+            BeginSource(sourceName);
+            return new Scope(true);
+        }
+
+        public static void Reset()
+        {
+            int clearCount = stackDepth < MaxStackDepth ? stackDepth : MaxStackDepth;
+            for (int i = 0; i < clearCount; i++)
+            {
+                SourceStack[i] = null;
+            }
+            stackDepth = 0;
+        }
+
+        public readonly struct Scope : IDisposable
+        {
+            private readonly bool active;
+
+            internal Scope(bool isActive)
+            {
+                active = isActive;
+            }
+
+            public void Dispose()
+            {
+                if (active)
+                {
+                    EndSource();
+                }
+            }
         }
     }
 

@@ -163,12 +163,12 @@ MonoBehaviour:
     announcement: ORC WARLORD VANGUARD!
   bosses:
   - triggerTimeSeconds: 300
-    bossData: {fileID: 11400000, guid: 586fd41d82e2ea04ba5e03797db3e860, type: 2}
+    bossData: {fileID: 11400000, guid: 600ae05ec2b8c754985f0af18aef6e75, type: 2}
     arenaHalfWidth: 10
     arenaHalfHeight: 14
     isFinalBoss: 0
   - triggerTimeSeconds: 600
-    bossData: {fileID: 11400000, guid: 586fd41d82e2ea04ba5e03797db3e860, type: 2}
+    bossData: {fileID: 11400000, guid: d3cf81f297ae7db4294c49785e5e9f84, type: 2}
     arenaHalfWidth: 10
     arenaHalfHeight: 14
     isFinalBoss: 0

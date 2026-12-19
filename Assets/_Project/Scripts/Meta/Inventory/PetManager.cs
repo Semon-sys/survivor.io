@@ -34,6 +34,15 @@ namespace SurvivorIO.Meta.Inventory
 
         private IStatAggregator _registeredStats;
         private IRedDotRegistry _registeredRedDots;
+        private int _batchDepth;
+        private bool _batchDirty;
+        private bool _batchStatsDirty;
+        private bool _batchSaveImmediate;
+
+        public static int GetBaselineStarsForRarity(ItemRarity rarity)
+        {
+            return Mathf.Clamp((int)rarity, 0, 5);
+        }
 
         public string ProviderId => "PetManager";
         ItemCategory IStatProvider.Category => ItemCategory.Pet;
@@ -169,20 +178,47 @@ namespace SurvivorIO.Meta.Inventory
                 itemId = def != null ? def.petId : petId,
                 rarity = rarity,
                 level = 1,
-                stars = 0,
+                stars = GetBaselineStarsForRarity(rarity),
                 investedGold = 0,
                 investedMaterials = 0
             };
 
             module.ownedPets.Add(instance);
 
+            bool equippedNow = false;
             if (autoEquipIfEmpty && GetEquippedPet() == null)
             {
                 module.equippedPetInstanceId = instance.instanceId;
+                equippedNow = true;
             }
 
-            NotifyInventoryChanged(recalculateStats: true, saveImmediately: true);
+            NotifyInventoryChanged(recalculateStats: equippedNow, saveImmediately: true);
             return instance;
+        }
+
+        public void BeginBatch()
+        {
+            _batchDepth++;
+        }
+
+        public void EndBatch()
+        {
+            if (_batchDepth <= 0)
+            {
+                _batchDepth = 0;
+                return;
+            }
+
+            _batchDepth--;
+            if (_batchDepth == 0 && _batchDirty)
+            {
+                bool recalc = _batchStatsDirty;
+                bool saveImmediate = _batchSaveImmediate;
+                _batchDirty = false;
+                _batchStatsDirty = false;
+                _batchSaveImmediate = false;
+                NotifyInventoryChanged(recalculateStats: recalc, saveImmediately: saveImmediate);
+            }
         }
 
         public bool EquipPet(string instanceId)
@@ -315,6 +351,55 @@ namespace SurvivorIO.Meta.Inventory
             pet.level = Mathf.Max(1, pet.level) + 1;
             pet.investedGold += goldCost;
             pet.investedMaterials += cookieCost;
+
+            NotifyInventoryChanged(recalculateStats: true, saveImmediately: true);
+            return true;
+        }
+
+        public bool CanLevelDownPet(string instanceId)
+        {
+            FutureModuleItemSave pet = GetPetByInstanceId(instanceId);
+            if (pet == null)
+            {
+                return false;
+            }
+
+            return pet.level > 1 || pet.investedGold > 0 || pet.investedMaterials > 0;
+        }
+
+        public bool TryLevelDownPet(string instanceId, out int refundedGold, out int refundedCookies)
+        {
+            refundedGold = 0;
+            refundedCookies = 0;
+
+            ISaveService save = MetaServices.Save;
+            if (save == null)
+            {
+                return false;
+            }
+
+            FutureModuleItemSave pet = GetPetByInstanceId(instanceId);
+            if (pet == null || (pet.level <= 1 && pet.investedGold <= 0 && pet.investedMaterials <= 0))
+            {
+                return false;
+            }
+
+            refundedGold = Mathf.Max(0, pet.investedGold);
+            refundedCookies = Mathf.Max(0, pet.investedMaterials);
+
+            pet.level = 1;
+            pet.investedGold = 0;
+            pet.investedMaterials = 0;
+
+            if (refundedGold > 0)
+            {
+                save.AddCurrency(CurrencyType.Gold, refundedGold);
+            }
+
+            if (refundedCookies > 0)
+            {
+                save.AddCurrency(CurrencyType.PetCookie, refundedCookies);
+            }
 
             NotifyInventoryChanged(recalculateStats: true, saveImmediately: true);
             return true;
@@ -647,8 +732,12 @@ namespace SurvivorIO.Meta.Inventory
             }
 
             // Promote primary in-place: preserves primary.instanceId, level, invested resources, and equipped state.
+            // P1-13: Align stars consistently with rarity baseline (and preserve highest stars from inputs)
+            // so gacha-pulled pets and merged pets of the same rarity have identical star baselines.
             primary.rarity = (ItemRarity)((int)primary.rarity + 1);
-            primary.stars = Mathf.Max(0, primary.stars) + 1;
+            int baselineStars = GetBaselineStarsForRarity(primary.rarity);
+            int maxInputStars = Mathf.Max(primary.stars, Mathf.Max(fodderA.stars, fodderB.stars));
+            primary.stars = Mathf.Clamp(Mathf.Max(baselineStars, maxInputStars), 0, 5);
 
             module.ownedPets.Remove(fodderA);
             module.ownedPets.Remove(fodderB);
@@ -859,9 +948,14 @@ namespace SurvivorIO.Meta.Inventory
                     pet.level = 1;
                 }
 
-                if (pet.stars < 0)
+                int baselineStars = GetBaselineStarsForRarity(pet.rarity);
+                if (pet.stars < baselineStars)
                 {
-                    pet.stars = 0;
+                    pet.stars = baselineStars;
+                }
+                else if (pet.stars > 5)
+                {
+                    pet.stars = 5;
                 }
 
                 if (pet.investedGold < 0)
@@ -910,6 +1004,22 @@ namespace SurvivorIO.Meta.Inventory
 
         private void NotifyInventoryChanged(bool recalculateStats, bool saveImmediately)
         {
+            if (_batchDepth > 0)
+            {
+                _batchDirty = true;
+                if (recalculateStats)
+                {
+                    _batchStatsDirty = true;
+                }
+
+                if (saveImmediately)
+                {
+                    _batchSaveImmediate = true;
+                }
+
+                return;
+            }
+
             if (recalculateStats)
             {
                 MetaServices.Stats?.Recalculate();

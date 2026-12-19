@@ -27,7 +27,11 @@ namespace SurvivorIO.Meta.Services
         private static readonly byte[] ObfuscationKey = Encoding.UTF8.GetBytes("SurvivorIO_MetaSave_v1_Key_2026");
 
         [Header("Persistence Settings")]
+#if UNITY_EDITOR
         [SerializeField] private bool obfuscateSave = false;
+#else
+        [SerializeField] private bool obfuscateSave = true;
+#endif
         [SerializeField] private float dirtyAutoSaveDelay = 1.5f;
 
         private SaveData data;
@@ -263,6 +267,7 @@ namespace SurvivorIO.Meta.Services
             SaveNow();
 
             MetaServices.DailyShop?.EnsureOffersGenerated();
+            MetaServices.Settings?.ApplyAudioSettings();
             MetaServices.Stats?.Recalculate();
 
             Array currencyValues = Enum.GetValues(typeof(CurrencyType));
@@ -436,7 +441,7 @@ namespace SurvivorIO.Meta.Services
                 for (int i = 0; i < bundle.equipmentDrops.Count; i++)
                 {
                     EquipmentRewardGrant drop = bundle.equipmentDrops[i];
-                    if (string.IsNullOrEmpty(drop.itemId))
+                    if (string.IsNullOrEmpty(drop.itemId) || !string.IsNullOrEmpty(drop.grantedInstanceId))
                     {
                         continue;
                     }
@@ -569,7 +574,7 @@ namespace SurvivorIO.Meta.Services
         {
             long nowUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             long utcDay = nowUtc / 86400L;
-            long utcWeek = nowUtc / (86400L * 7L);
+            long utcWeek = (nowUtc + 3L * 86400L) / (7L * 86400L);
 
             SaveData fresh = new SaveData
             {
@@ -717,10 +722,7 @@ namespace SurvivorIO.Meta.Services
                 return;
             }
 
-            if (target.schemaVersion <= 0)
-            {
-                target.schemaVersion = CurrentSchemaVersion;
-            }
+            MigrateSaveSchemaIfNeeded(target);
 
             if (target.profile == null) target.profile = new PlayerProfileSave();
             if (string.IsNullOrEmpty(target.profile.playerId)) target.profile.playerId = GeneratePlayerId();
@@ -781,7 +783,7 @@ namespace SurvivorIO.Meta.Services
             if (target.missions.missions == null) target.missions.missions = new List<MissionStateEntry>();
             if (target.missions.claimedDailyChests == null) target.missions.claimedDailyChests = new List<int>();
             if (target.missions.claimedWeeklyChests == null) target.missions.claimedWeeklyChests = new List<int>();
-            if (target.missions.lastWeeklyResetUtcWeek <= 0) target.missions.lastWeeklyResetUtcWeek = nowUtc / (86400L * 7L);
+            if (target.missions.lastWeeklyResetUtcWeek <= 0) target.missions.lastWeeklyResetUtcWeek = (nowUtc + 3L * 86400L) / (7L * 86400L);
 
             if (target.mailAndLogin == null) target.mailAndLogin = new MailAndLoginSave();
             if (target.mailAndLogin.inbox == null) target.mailAndLogin.inbox = new List<MailMessageData>();
@@ -817,6 +819,30 @@ namespace SurvivorIO.Meta.Services
             if (target.collectibleModule.ownedCollectibles == null) target.collectibleModule.ownedCollectibles = new List<FutureModuleItemSave>();
 
             EnsureExpansionSaveDefaults(target);
+        }
+
+        private static void MigrateSaveSchemaIfNeeded(SaveData target)
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            if (target.schemaVersion <= 0)
+            {
+                target.schemaVersion = CurrentSchemaVersion;
+                return;
+            }
+
+            if (target.schemaVersion < CurrentSchemaVersion)
+            {
+                // Future sequential migrations (v1 -> v2 -> ...) route here cleanly.
+                target.schemaVersion = CurrentSchemaVersion;
+            }
+            else if (target.schemaVersion > CurrentSchemaVersion)
+            {
+                Debug.LogWarning($"[SaveManager] Loaded save schema v{target.schemaVersion} is newer than supported v{CurrentSchemaVersion}; preserving compatible fields.");
+            }
         }
 
         /// <summary>

@@ -42,6 +42,7 @@ namespace SurvivorIO.Enemies
         private Color baseTint = Color.white;
 
         private bool isAlive;
+        private bool isForcedBoss;
         private float hitFlashTimer;
         private float slowMultiplier = 1f;
         private float slowTimer;
@@ -66,7 +67,7 @@ namespace SurvivorIO.Enemies
         internal int ActiveListIndex { get; set; } = -1;
 
         public bool IsAlive => isAlive;
-        public bool IsBoss => data != null && data.isBoss;
+        public bool IsBoss => isForcedBoss || (data != null && data.isBoss);
         public float CurrentHp => currentHp;
         public float MaxHp => maxHp;
         public EnemyDataSO Data => data;
@@ -130,14 +131,16 @@ namespace SurvivorIO.Enemies
             }
         }
 
-        public void Configure(EnemyDataSO enemyData, float hpMultiplier, float speedMultiplier, PoolManager pool, float damageMultiplier = 1f)
+        public void Configure(EnemyDataSO enemyData, float hpMultiplier, float speedMultiplier, PoolManager pool, float damageMultiplier = 1f, bool forceBossEvent = false)
         {
             data = enemyData;
             poolManager = pool;
+            isForcedBoss = forceBossEvent;
 
             if (data == null)
             {
                 isAlive = false;
+                isForcedBoss = false;
                 return;
             }
 
@@ -234,9 +237,29 @@ namespace SurvivorIO.Enemies
             cachedSeparation = Vector2.zero;
         }
 
+        public void RelocateTo(Vector2 newWorldPos)
+        {
+            Vector3 pos3 = new Vector3(newWorldPos.x, newWorldPos.y, cachedTransform.position.z);
+            cachedTransform.position = pos3;
+            if (body != null)
+            {
+                body.position = newWorldPos;
+                if (body.bodyType != RigidbodyType2D.Static)
+                {
+                    body.linearVelocity = Vector2.zero;
+                }
+            }
+            knockbackVelocity = Vector2.zero;
+            cachedSeparation = Vector2.zero;
+        }
+
         public void OnReturnToPool()
         {
             isAlive = false;
+            isForcedBoss = false;
+            isTelegraphing = false;
+            telegraphTimer = 0f;
+            dashTimer = 0f;
 
             if (poolManager != null)
             {
@@ -335,7 +358,7 @@ namespace SurvivorIO.Enemies
             }
 
             float effectiveSpeed = baseMoveSpeed * slowMultiplier;
-            float sepScale = data.isBoss ? 0.3f : separationStrength;
+            float sepScale = IsBoss ? 0.3f : separationStrength;
             Vector2 desiredVelocity = ComputeClassMovementVelocity(pos, chaseDir, sqrDistToPlayer, effectiveSpeed, dt);
             Vector2 moveVelocity = desiredVelocity + cachedSeparation * sepScale + knockbackVelocity;
 
@@ -470,6 +493,12 @@ namespace SurvivorIO.Enemies
             isTelegraphing = true;
             telegraphTimer = Mathf.Max(0.2f, data.telegraphDuration);
             dashDirection = chaseDir.sqrMagnitude > 0.0001f ? chaseDir : Vector2.right;
+
+            if (data.attackKind == EnemyAttackKind.ChargeDash)
+            {
+                // Visual ground-line cue along locked telegraph direction so player can sidestep cleanly
+                GameEvents.RaiseBurstVfxRequested(pos + dashDirection * 1.4f, TelegraphTintColor, 4, 0.75f);
+            }
         }
 
         private void ExecuteSpecialAttack(Vector2 pos, Vector2 playerPos, Vector2 chaseDir)
@@ -534,7 +563,10 @@ namespace SurvivorIO.Enemies
                 }
 
                 case EnemyAttackKind.ChargeDash:
-                    dashDirection = chaseDir.sqrMagnitude > 0.0001f ? chaseDir : Vector2.right;
+                    if (dashDirection.sqrMagnitude <= 0.0001f)
+                    {
+                        dashDirection = chaseDir.sqrMagnitude > 0.0001f ? chaseDir : Vector2.right;
+                    }
                     dashTimer = 0.48f;
                     GameEvents.RaiseBurstVfxRequested(pos, new Color(1f, 0.45f, 0.2f, 1f), 8, 1.1f);
                     break;
@@ -644,6 +676,7 @@ namespace SurvivorIO.Enemies
             currentHp -= amount;
 
             GameEvents.RaiseDamageDealtToEnemy(amount, isCrit);
+            GameEvents.RaiseDamageSourceDealt(DamageAttribution.CurrentSourceOrDefault, amount, isCrit);
             GameEvents.RaiseCombatSfxRequested(isCrit ? CombatSfxId.CritHit : CombatSfxId.EnemyHit);
 
             int displayDamage = Mathf.Max(1, Mathf.RoundToInt(amount));
@@ -674,7 +707,7 @@ namespace SurvivorIO.Enemies
                 }
             }
 
-            if (data != null && data.isBoss)
+            if (IsBoss)
             {
                 GameEvents.RaiseBossHPChanged(Mathf.Max(0f, currentHp), maxHp);
             }
@@ -725,7 +758,7 @@ namespace SurvivorIO.Enemies
             }
 
             isShowingSlowTint = true;
-            if (hitFlashTimer <= 0f && spriteRenderer != null)
+            if (hitFlashTimer <= 0f && !isTelegraphing && spriteRenderer != null)
             {
                 spriteRenderer.color = Color.Lerp(baseTint, SlowTintColor, 0.35f);
             }
@@ -735,6 +768,12 @@ namespace SurvivorIO.Enemies
         {
             if (spriteRenderer == null)
             {
+                return;
+            }
+
+            if (isTelegraphing)
+            {
+                spriteRenderer.color = TelegraphTintColor;
                 return;
             }
 
@@ -753,9 +792,13 @@ namespace SurvivorIO.Enemies
             isAlive = false;
 
             Vector2 deathPos = WorldPosition;
-            bool isBoss = data != null && data.isBoss;
+            bool isBoss = IsBoss;
             GameEvents.RaiseCombatSfxRequested(CombatSfxId.EnemyDeath);
             GameEvents.RaiseBurstVfxRequested(deathPos, baseTint, isBoss ? 14 : 5, isBoss ? 1.8f : 0.9f);
+            if (isBoss)
+            {
+                GameEvents.RaiseHitstopRequested(0.045f);
+            }
 
             ICombatWorld world = poolManager != null ? (ICombatWorld)poolManager : GameServices.CombatWorld;
 
@@ -763,7 +806,7 @@ namespace SurvivorIO.Enemies
             {
                 world.SpawnXPGem(deathPos, data.xpTier, data.xpValue);
 
-                bool isEliteOrBoss = data.isBoss
+                bool isEliteOrBoss = isBoss
                     || data.isElite
                     || data.archetype == EnemyArchetype.MiniElite
                     || data.archetype == EnemyArchetype.Boss;
@@ -778,7 +821,12 @@ namespace SurvivorIO.Enemies
                     world.SpawnPickup(new Vector2(deathPos.x + 0.45f, deathPos.y + 0.2f), kind);
                 }
 
-                world.RegisterKill(data.isBoss, data.displayName);
+                string safeBossName = string.IsNullOrEmpty(data.displayName) ? "Boss" : data.displayName;
+                world.RegisterKill(isBoss, safeBossName);
+            }
+            else if (world != null && isBoss)
+            {
+                world.RegisterKill(true, "Boss");
             }
 
             if (poolManager != null)

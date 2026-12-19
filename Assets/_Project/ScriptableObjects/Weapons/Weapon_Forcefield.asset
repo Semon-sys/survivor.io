@@ -80,14 +80,14 @@ MonoBehaviour:
     slowDuration: 1.15
     upgradeSummary: Maximum Forcefield radius, slow & damage.
   evoStats:
-    damage: 40
-    cooldown: 0.3
+    damage: 75
+    cooldown: 0.25
     areaScale: 2.4
     duration: 0
     projectileSpeed: 0
     projectileCount: 0
     pierceCount: 0
     knockbackForce: 1.5
-    slowMultiplier: 0.4
+    slowMultiplier: 0.55
     slowDuration: 1.5
-    upgradeSummary: 'EVO: Huge Pressure Field with 60% slow & rapid ticks!'
+    upgradeSummary: 'EVO: Huge Pressure Field with rapid 0.25s ticks & 45% slow!'

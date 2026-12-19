@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using SurvivorIO.Meta.Core;
+using SurvivorIO.Meta.Survivors;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -115,6 +116,7 @@ namespace SurvivorIO.Meta.UI
 
             if (surv.TryUpgradeLevel(selectedId))
             {
+                MetaUIHelper.PlayUpgradeSfx();
                 SurvivorDefinitionSO def = ResolveDefinition(selectedId);
                 SurvivorSaveEntry entry = surv.GetSaveEntry(selectedId);
                 string heroName = def != null && !string.IsNullOrEmpty(def.displayName) ? def.displayName : selectedId;
@@ -124,6 +126,14 @@ namespace SurvivorIO.Meta.UI
             }
             else
             {
+                MetaUIHelper.PlayUiClick();
+                SurvivorSaveEntry entry = surv.GetSaveEntry(selectedId);
+                if (entry != null && entry.level >= SurvivorManager.MaxSurvivorLevel)
+                {
+                    MetaEvents.RaiseToastRequested("Hero is already at maximum level (Lv." + SurvivorManager.MaxSurvivorLevel + ")!");
+                    return;
+                }
+
                 int goldCost = surv.GetUpgradeGoldCost(selectedId);
                 int essenceCost = surv.GetUpgradeEssenceCost(selectedId);
                 MetaEvents.RaiseToastRequested(string.Format(
@@ -150,12 +160,14 @@ namespace SurvivorIO.Meta.UI
             int reqShards = surv.GetStarUpShardCost(selectedId);
             if (reqShards <= 0)
             {
+                MetaUIHelper.PlayUiClick();
                 MetaEvents.RaiseToastRequested("Hero is already at maximum star rank!");
                 return;
             }
 
             if (surv.TryStarUp(selectedId))
             {
+                MetaUIHelper.PlayUpgradeSfx();
                 SurvivorDefinitionSO def = ResolveDefinition(selectedId);
                 SurvivorSaveEntry entry = surv.GetSaveEntry(selectedId);
                 string heroName = def != null && !string.IsNullOrEmpty(def.displayName) ? def.displayName : selectedId;
@@ -165,6 +177,7 @@ namespace SurvivorIO.Meta.UI
             }
             else
             {
+                MetaUIHelper.PlayUiClick();
                 SurvivorSaveEntry entry = surv.GetSaveEntry(selectedId);
                 int owned = entry != null ? entry.shards : 0;
                 MetaEvents.RaiseToastRequested(string.Format(
@@ -272,30 +285,35 @@ namespace SurvivorIO.Meta.UI
                     string btnLabel;
                     bool btnInteractable;
                     System.Action onClick;
+                    Color btnColor;
 
                     if (isSelected)
                     {
                         btnLabel = "ACTIVE";
                         btnInteractable = false;
                         onClick = null;
+                        btnColor = MetaUIHelper.ColorBtnDisabled;
                     }
                     else if (unlocked)
                     {
                         btnLabel = "SELECT HERO";
                         btnInteractable = true;
                         onClick = () => HandleSelectHero(capturedId);
+                        btnColor = MetaUIHelper.ColorBtnBlue;
                     }
                     else if (canUnlock)
                     {
                         btnLabel = "RECRUIT";
                         btnInteractable = true;
                         onClick = () => HandleRecruitHero(capturedId);
+                        btnColor = MetaUIHelper.ColorBtnGreen;
                     }
                     else
                     {
                         btnLabel = shards + "/" + unlockCost;
                         btnInteractable = false;
                         onClick = null;
+                        btnColor = MetaUIHelper.ColorBtnDisabled;
                     }
 
                     Color cardBg;
@@ -327,7 +345,8 @@ namespace SurvivorIO.Meta.UI
                         progressNormalized,
                         badge,
                         cardBg,
-                        def.portraitIcon);
+                        def.portraitIcon,
+                        btnColor);
                 }
             }
 
@@ -392,36 +411,44 @@ namespace SurvivorIO.Meta.UI
 
             int goldCost = surv.GetUpgradeGoldCost(selectedId);
             int essenceCost = surv.GetUpgradeEssenceCost(selectedId);
-            bool canLevelUp = surv.CanUpgradeLevel(selectedId);
+            bool atMaxLevel = level >= SurvivorManager.MaxSurvivorLevel || goldCost <= 0;
+            bool canLevelUp = !atMaxLevel && surv.CanUpgradeLevel(selectedId);
 
             if (levelUpButton != null)
             {
-                levelUpButton.interactable = true;
+                levelUpButton.interactable = !atMaxLevel;
+                MetaUIHelper.ApplyButtonColor(
+                    levelUpButton,
+                    canLevelUp ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
             }
 
             if (levelUpButtonText != null)
             {
-                levelUpButtonText.text = string.Format(
-                    "LEVEL UP ({0}G + {1} Ess){2}",
-                    MetaUIHelper.FormatNumber(goldCost),
-                    essenceCost,
-                    canLevelUp ? string.Empty : " !");
+                levelUpButtonText.text = atMaxLevel
+                    ? "MAX LEVEL"
+                    : string.Format(
+                        "LEVEL UP ({0}G + {1} Ess)",
+                        MetaUIHelper.FormatNumber(goldCost),
+                        essenceCost);
             }
 
             int starCost = surv.GetStarUpShardCost(selectedId);
-            bool atMaxStars = starCost <= 0;
-            bool canStarUp = surv.CanStarUp(selectedId);
+            bool atMaxStars = stars >= SurvivorManager.MaxSurvivorStars || starCost <= 0;
+            bool canStarUp = !atMaxStars && surv.CanStarUp(selectedId);
 
             if (starUpButton != null)
             {
                 starUpButton.interactable = !atMaxStars;
+                MetaUIHelper.ApplyButtonColor(
+                    starUpButton,
+                    canStarUp ? MetaUIHelper.ColorBtnGold : MetaUIHelper.ColorBtnDisabled);
             }
 
             if (starUpButtonText != null)
             {
                 starUpButtonText.text = atMaxStars
                     ? "MAX STARS"
-                    : string.Format("STAR UP ({0}/{1} Shards){2}", entry.shards, starCost, canStarUp ? string.Empty : " !");
+                    : string.Format("STAR UP ({0}/{1} Shards)", entry.shards, starCost);
             }
         }
 
@@ -435,6 +462,7 @@ namespace SurvivorIO.Meta.UI
 
             if (surv.TryUnlockSurvivor(survivorId))
             {
+                MetaUIHelper.PlayUpgradeSfx();
                 SurvivorDefinitionSO def = ResolveDefinition(survivorId);
                 string heroName = def != null && !string.IsNullOrEmpty(def.displayName) ? def.displayName : survivorId;
                 surv.SelectSurvivor(survivorId);

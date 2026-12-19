@@ -29,6 +29,10 @@ namespace SurvivorIO.Meta.Inventory
 
         private IStatAggregator _registeredStats;
         private IRedDotRegistry _registeredRedDots;
+        private int _batchDepth;
+        private bool _batchDirty;
+        private bool _batchStatsDirty;
+        private bool _batchSaveImmediate;
 
         public string ProviderId => "TechPartManager";
         ItemCategory IStatProvider.Category => ItemCategory.TechPart;
@@ -183,6 +187,7 @@ namespace SurvivorIO.Meta.Inventory
 
             module.ownedParts.Add(instance);
 
+            bool slottedNow = false;
             if (autoEquipIfSlotFree)
             {
                 bool isAttack = IsAttackPart(instance);
@@ -194,12 +199,38 @@ namespace SurvivorIO.Meta.Inventory
                     if (emptySlot >= 0)
                     {
                         slots[emptySlot] = instance.instanceId;
+                        slottedNow = true;
                     }
                 }
             }
 
-            NotifyInventoryChanged(recalculateStats: true, saveImmediately: true);
+            NotifyInventoryChanged(recalculateStats: slottedNow, saveImmediately: true);
             return instance;
+        }
+
+        public void BeginBatch()
+        {
+            _batchDepth++;
+        }
+
+        public void EndBatch()
+        {
+            if (_batchDepth <= 0)
+            {
+                _batchDepth = 0;
+                return;
+            }
+
+            _batchDepth--;
+            if (_batchDepth == 0 && _batchDirty)
+            {
+                bool recalc = _batchStatsDirty;
+                bool saveImmediate = _batchSaveImmediate;
+                _batchDirty = false;
+                _batchStatsDirty = false;
+                _batchSaveImmediate = false;
+                NotifyInventoryChanged(recalculateStats: recalc, saveImmediately: saveImmediate);
+            }
         }
 
         public bool EquipTechPart(string instanceId)
@@ -1083,6 +1114,22 @@ namespace SurvivorIO.Meta.Inventory
 
         private void NotifyInventoryChanged(bool recalculateStats, bool saveImmediately)
         {
+            if (_batchDepth > 0)
+            {
+                _batchDirty = true;
+                if (recalculateStats)
+                {
+                    _batchStatsDirty = true;
+                }
+
+                if (saveImmediately)
+                {
+                    _batchSaveImmediate = true;
+                }
+
+                return;
+            }
+
             if (recalculateStats)
             {
                 MetaServices.Stats?.Recalculate();

@@ -1,8 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using SurvivorIO.Meta.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace SurvivorIO.Meta.UI
@@ -22,6 +25,18 @@ namespace SurvivorIO.Meta.UI
         public const int TabTalents = 3;
         public const int TabTrials = 4;
 
+        private static readonly string[] LoadingTips =
+        {
+            "Tip: Pair Kunai + Koga Ninja Scroll at Lv.5 to unlock Spirit Shuriken!",
+            "Tip: Level Down refunds 100% of Gold & Designs — experiment freely with new gear!",
+            "Tip: Merge 3 identical gear pieces to raise rarity and unlock powerful tier perks.",
+            "Tip: Equip Attack & Defense Tech Parts to supercharge your favorite weapons.",
+            "Tip: Claim Idle Patrol loot daily and check Missions for bonus Gems & Keys!",
+            "Tip: Use Equip Best on the Gear tab to instantly wear your strongest loadout."
+        };
+
+        public static MetaNavigationController ActiveInstance { get; private set; }
+
         [Header("Persistent Top Bar")]
         [SerializeField] private TMP_Text accountLevelText;
         [SerializeField] private Image accountXpFillImage;
@@ -37,6 +52,8 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private GameObject[] tabRoots = new GameObject[5];
         [SerializeField] private Image[] tabBackgrounds = new Image[5];
         [SerializeField] private GameObject[] tabRedDots = new GameObject[5];
+        [SerializeField] private Sprite tabActiveSprite;
+        [SerializeField] private Sprite tabInactiveSprite;
         [SerializeField] private Color activeTabColor = new Color(0.98f, 0.72f, 0.18f, 1f);
         [SerializeField] private Color inactiveTabColor = new Color(0.18f, 0.22f, 0.30f, 0.95f);
 
@@ -69,12 +86,46 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Button iapConfirmButton;
         [SerializeField] private Button iapCancelButton;
 
+        [Header("Gem Spend Confirmation Modal")]
+        [SerializeField] private GameObject gemConfirmRoot;
+        [SerializeField] private TMP_Text gemConfirmTitleText;
+        [SerializeField] private TMP_Text gemConfirmBodyText;
+        [SerializeField] private Button gemConfirmOkButton;
+        [SerializeField] private Button gemConfirmCancelButton;
+
+        [Header("Offline Patrol Welcome Back Modal")]
+        [SerializeField] private GameObject offlineWelcomeRoot;
+        [SerializeField] private TMP_Text offlineWelcomeTimeText;
+        [SerializeField] private TMP_Text offlineWelcomeBodyText;
+        [SerializeField] private Transform offlineWelcomeGridRoot;
+        [SerializeField] private MetaItemSlotUI offlineWelcomeSlotTemplate;
+        [SerializeField] private Button offlineWelcomeClaimButton;
+        [SerializeField] private Button offlineWelcomeCloseButton;
+
+        [Header("Async Loading Transition Overlay")]
+        [SerializeField] private GameObject loadingOverlayRoot;
+        [SerializeField] private Image loadingProgressFillImage;
+        [SerializeField] private TMP_Text loadingTipText;
+        [SerializeField] private TMP_Text loadingStatusText;
+
         private readonly List<MetaItemSlotUI> _spawnedRewardSlots = new List<MetaItemSlotUI>(12);
+        private readonly List<MetaItemSlotUI> _spawnedWelcomeSlots = new List<MetaItemSlotUI>(12);
         private UnityEngine.Events.UnityAction[] _tabActions;
+
+        // Cached sibling views for Back-key stack (resolved lazily via GetComponentInChildren)
+        private ShopTabView _cachedShopView;
+        private EquipmentTabView _cachedEquipView;
+        private PatrolModalView _cachedPatrolModal;
+        private MissionsModalView _cachedMissionsModal;
+        private MailAndLoginModalView _cachedMailModal;
+        private SettingsModalView _cachedSettingsModal;
+        private bool _backStackResolved;
 
         private int _activeTabIndex = TabBattle;
         private bool _subscribed;
         private bool _listenersWired;
+        private float _lastBackExitTapTime = -10f;
+        private bool _isLoadingScene;
 
         // Timer accumulators (1Hz updates for zero per-frame GC)
         private float _secondAccumulator;
@@ -96,14 +147,23 @@ namespace SurvivorIO.Meta.UI
         private Action _pendingIapConfirm;
         private Action<string> _pendingIapCancel;
 
+        // Gem Spend Confirmation state
+        private Action _pendingGemConfirmOk;
+        private Action _pendingGemConfirmCancel;
+
         public int ActiveTabIndex => _activeTabIndex;
         public bool IsAdPlaying => _adPlaying;
         public string ActiveAdPlacementId => _adPlacementId;
         public bool IsRewardPopupOpen => rewardPopupRoot != null && rewardPopupRoot.activeSelf;
         public bool IsIapPopupOpen => iapPopupRoot != null && iapPopupRoot.activeSelf;
+        public bool IsGemConfirmOpen => gemConfirmRoot != null && gemConfirmRoot.activeSelf;
+        public bool IsOfflineWelcomeOpen => offlineWelcomeRoot != null && offlineWelcomeRoot.activeSelf;
+        public bool IsLoadingScene => _isLoadingScene;
 
         private void Awake()
         {
+            ActiveInstance = this;
+            CaptureInitialTabSprites();
             WireListeners();
             HideAllOverlaysImmediate();
         }
@@ -111,7 +171,7 @@ namespace SurvivorIO.Meta.UI
         private void OnEnable()
         {
             SubscribeEvents();
-            SelectTab(_activeTabIndex);
+            SelectTabInternal(_activeTabIndex, playAudio: false);
             Refresh();
         }
 
@@ -122,6 +182,14 @@ namespace SurvivorIO.Meta.UI
 
         private void OnDestroy()
         {
+            if (ReferenceEquals(ActiveInstance, this))
+            {
+                ActiveInstance = null;
+            }
+
+            // P0-2: Cancel any pending Ad / IAP / GemConfirm callbacks so DontDestroyOnLoad services never softlock!
+            CancelPendingCallbacksOnDestroy();
+
             UnsubscribeEvents();
             UnwireListeners();
         }
@@ -129,6 +197,12 @@ namespace SurvivorIO.Meta.UI
         private void Update()
         {
             float dt = Time.unscaledDeltaTime;
+
+            // P2-4: Android Back / Keyboard Escape handling
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                HandleBackKeyPressed();
+            }
 
             // 1Hz top-bar energy regen tick & countdown refresh
             _secondAccumulator += dt;
@@ -223,10 +297,72 @@ namespace SurvivorIO.Meta.UI
             tabRoots = tabRootPanels;
             tabBackgrounds = tabBgImages;
             tabRedDots = tabRedDotPips;
+            CaptureInitialTabSprites();
 
             if (Application.isPlaying)
             {
                 WireListeners();
+            }
+        }
+
+        public void SetupTabSprites(Sprite activeSprite, Sprite inactiveSprite)
+        {
+            tabActiveSprite = activeSprite;
+            tabInactiveSprite = inactiveSprite;
+            if (Application.isPlaying)
+            {
+                ApplyTabVisuals(_activeTabIndex);
+            }
+        }
+
+        public void SetupExtraOverlays(
+            GameObject gemConfirmPanel,
+            TMP_Text gemConfirmTitle,
+            TMP_Text gemConfirmBody,
+            Button gemConfirmOkBtn,
+            Button gemConfirmCancelBtn,
+            GameObject offlineWelcomePanel,
+            TMP_Text offlineWelcomeTime,
+            TMP_Text offlineWelcomeBody,
+            Transform offlineWelcomeGrid,
+            MetaItemSlotUI offlineWelcomeSlotTmpl,
+            Button offlineWelcomeClaimBtn,
+            Button offlineWelcomeCloseBtn,
+            GameObject loadingPanel,
+            Image loadingProgressFill,
+            TMP_Text loadingTipLabel,
+            TMP_Text loadingStatusLabel)
+        {
+            UnwireListeners();
+
+            gemConfirmRoot = gemConfirmPanel;
+            gemConfirmTitleText = gemConfirmTitle;
+            gemConfirmBodyText = gemConfirmBody;
+            gemConfirmOkButton = gemConfirmOkBtn;
+            gemConfirmCancelButton = gemConfirmCancelBtn;
+
+            offlineWelcomeRoot = offlineWelcomePanel;
+            offlineWelcomeTimeText = offlineWelcomeTime;
+            offlineWelcomeBodyText = offlineWelcomeBody;
+            offlineWelcomeGridRoot = offlineWelcomeGrid;
+            offlineWelcomeSlotTemplate = offlineWelcomeSlotTmpl;
+            offlineWelcomeClaimButton = offlineWelcomeClaimBtn;
+            offlineWelcomeCloseButton = offlineWelcomeCloseBtn;
+
+            loadingOverlayRoot = loadingPanel;
+            loadingProgressFillImage = loadingProgressFill;
+            loadingTipText = loadingTipLabel;
+            loadingStatusText = loadingStatusLabel;
+
+            if (offlineWelcomeSlotTemplate != null)
+            {
+                offlineWelcomeSlotTemplate.gameObject.SetActive(false);
+            }
+
+            if (Application.isPlaying)
+            {
+                WireListeners();
+                HideExtraOverlaysImmediate();
             }
         }
 
@@ -287,9 +423,20 @@ namespace SurvivorIO.Meta.UI
 
         public void SelectTab(int index)
         {
+            SelectTabInternal(index, playAudio: true);
+        }
+
+        private void SelectTabInternal(int index, bool playAudio)
+        {
             int maxTabs = tabRoots != null && tabRoots.Length > 0 ? tabRoots.Length : 5;
             int clamped = Mathf.Clamp(index, 0, maxTabs - 1);
+            bool changed = clamped != _activeTabIndex;
             _activeTabIndex = clamped;
+
+            if (playAudio && changed)
+            {
+                MetaUIHelper.PlayTabSwitchSfx();
+            }
 
             if (tabRoots != null)
             {
@@ -302,13 +449,61 @@ namespace SurvivorIO.Meta.UI
                 }
             }
 
-            if (tabBackgrounds != null)
+            ApplyTabVisuals(clamped);
+        }
+
+        private void ApplyTabVisuals(int activeIndex)
+        {
+            if (tabBackgrounds == null)
+            {
+                return;
+            }
+
+            bool hasBothSprites = tabActiveSprite != null && tabInactiveSprite != null;
+            for (int i = 0; i < tabBackgrounds.Length; i++)
+            {
+                Image bg = tabBackgrounds[i];
+                if (bg == null)
+                {
+                    continue;
+                }
+
+                bool isActive = i == activeIndex;
+                if (hasBothSprites)
+                {
+                    bg.sprite = isActive ? tabActiveSprite : tabInactiveSprite;
+                    bg.color = isActive ? MetaUIHelper.ColorTabSpriteActive : MetaUIHelper.ColorTabSpriteInactive;
+                }
+                else
+                {
+                    bg.color = isActive ? activeTabColor : inactiveTabColor;
+                }
+            }
+        }
+
+        private void CaptureInitialTabSprites()
+        {
+            if (tabBackgrounds == null || tabBackgrounds.Length == 0)
+            {
+                return;
+            }
+
+            if (tabActiveSprite == null && TabBattle < tabBackgrounds.Length && tabBackgrounds[TabBattle] != null)
+            {
+                tabActiveSprite = tabBackgrounds[TabBattle].sprite;
+            }
+
+            if (tabInactiveSprite == null)
             {
                 for (int i = 0; i < tabBackgrounds.Length; i++)
                 {
-                    if (tabBackgrounds[i] != null)
+                    if (i != TabBattle && tabBackgrounds[i] != null && tabBackgrounds[i].sprite != null)
                     {
-                        tabBackgrounds[i].color = i == clamped ? activeTabColor : inactiveTabColor;
+                        if (tabBackgrounds[i].sprite != tabActiveSprite)
+                        {
+                            tabInactiveSprite = tabBackgrounds[i].sprite;
+                            break;
+                        }
                     }
                 }
             }
@@ -447,10 +642,228 @@ namespace SurvivorIO.Meta.UI
 
         public void CloseRewardPopup()
         {
+            MetaUIHelper.PlayUiClick();
             if (rewardPopupRoot != null)
             {
                 rewardPopupRoot.SetActive(false);
             }
+        }
+
+        public void ShowGemConfirmation(string title, string message, int gemCost, Action onConfirm, Action onCancel = null)
+        {
+            EnsureGemConfirmModalExists();
+            _pendingGemConfirmOk = onConfirm;
+            _pendingGemConfirmCancel = onCancel;
+
+            if (gemConfirmTitleText != null)
+            {
+                gemConfirmTitleText.text = string.IsNullOrEmpty(title) ? "CONFIRM GEM SPEND" : title;
+            }
+
+            if (gemConfirmBodyText != null)
+            {
+                gemConfirmBodyText.text = string.IsNullOrEmpty(message)
+                    ? string.Format("Spend {0} Gems to continue?", MetaUIHelper.FormatExact(gemCost))
+                    : message;
+            }
+
+            if (gemConfirmRoot != null)
+            {
+                gemConfirmRoot.SetActive(true);
+                gemConfirmRoot.transform.SetAsLastSibling();
+            }
+            else
+            {
+                Action confirm = _pendingGemConfirmOk;
+                _pendingGemConfirmOk = null;
+                _pendingGemConfirmCancel = null;
+                confirm?.Invoke();
+            }
+        }
+
+        public void ConfirmGemSpend()
+        {
+            MetaUIHelper.PlayUiClick();
+            Action confirm = _pendingGemConfirmOk;
+            _pendingGemConfirmOk = null;
+            _pendingGemConfirmCancel = null;
+
+            if (gemConfirmRoot != null)
+            {
+                gemConfirmRoot.SetActive(false);
+            }
+
+            confirm?.Invoke();
+        }
+
+        public void CancelGemSpend()
+        {
+            MetaUIHelper.PlayUiClick();
+            Action cancel = _pendingGemConfirmCancel;
+            _pendingGemConfirmOk = null;
+            _pendingGemConfirmCancel = null;
+
+            if (gemConfirmRoot != null)
+            {
+                gemConfirmRoot.SetActive(false);
+            }
+
+            cancel?.Invoke();
+        }
+
+        public void ShowOfflinePatrolWelcome(RewardBundle previewBundle, long elapsedSeconds)
+        {
+            if (previewBundle == null || previewBundle.IsEmpty)
+            {
+                return;
+            }
+
+            if (offlineWelcomeRoot == null)
+            {
+                ResolveBackStackViews();
+                if (_cachedPatrolModal != null)
+                {
+                    _cachedPatrolModal.OpenModal();
+                    ShowToast("Welcome back! Idle Patrol rewards are ready!");
+                }
+                else
+                {
+                    ShowRewardPopup(previewBundle);
+                }
+                return;
+            }
+
+            if (offlineWelcomeTimeText != null)
+            {
+                offlineWelcomeTimeText.text = "You were away for " + MetaUIHelper.FormatHHMMSS(elapsedSeconds);
+            }
+
+            if (offlineWelcomeBodyText != null)
+            {
+                offlineWelcomeBodyText.text = MetaUIHelper.FormatRewardSummary(previewBundle, "\n");
+            }
+
+            PopulateSlotGrid(
+                previewBundle,
+                offlineWelcomeGridRoot,
+                offlineWelcomeSlotTemplate != null ? offlineWelcomeSlotTemplate : rewardItemTemplate,
+                _spawnedWelcomeSlots);
+
+            offlineWelcomeRoot.SetActive(true);
+            offlineWelcomeRoot.transform.SetAsLastSibling();
+        }
+
+        public void ClaimOfflinePatrolWelcome()
+        {
+            MetaUIHelper.PlayClaimSfx();
+            if (offlineWelcomeRoot != null)
+            {
+                offlineWelcomeRoot.SetActive(false);
+            }
+
+            MetaServices.Patrol?.ClaimIdlePatrol();
+            Refresh();
+        }
+
+        public void CloseOfflinePatrolWelcome()
+        {
+            MetaUIHelper.PlayUiClick();
+            if (offlineWelcomeRoot != null)
+            {
+                offlineWelcomeRoot.SetActive(false);
+            }
+        }
+
+        public void ShowLoadingAndLoadScene(string sceneName, string tipText = null, Action onBeforeLoad = null)
+        {
+            if (_isLoadingScene || string.IsNullOrEmpty(sceneName))
+            {
+                return;
+            }
+
+            StartCoroutine(LoadSceneAsyncRoutine(sceneName, tipText, onBeforeLoad));
+        }
+
+        private IEnumerator LoadSceneAsyncRoutine(string sceneName, string tipText, Action onBeforeLoad)
+        {
+            _isLoadingScene = true;
+
+            if (loadingOverlayRoot != null)
+            {
+                loadingOverlayRoot.SetActive(true);
+                loadingOverlayRoot.transform.SetAsLastSibling();
+            }
+
+            if (loadingTipText != null)
+            {
+                loadingTipText.text = !string.IsNullOrEmpty(tipText)
+                    ? tipText
+                    : LoadingTips[UnityEngine.Random.Range(0, LoadingTips.Length)];
+            }
+
+            if (loadingProgressFillImage != null)
+            {
+                loadingProgressFillImage.fillAmount = 0.08f;
+            }
+
+            if (loadingStatusText != null)
+            {
+                loadingStatusText.text = "LOADING... 0%";
+            }
+
+            // Give one frame for the overlay to render smoothly before heavy scene load begins
+            yield return null;
+
+            onBeforeLoad?.Invoke();
+
+            AsyncOperation op = SceneManager.LoadSceneAsync(sceneName);
+            if (op == null)
+            {
+                _isLoadingScene = false;
+                if (loadingOverlayRoot != null)
+                {
+                    loadingOverlayRoot.SetActive(false);
+                }
+                yield break;
+            }
+
+            op.allowSceneActivation = false;
+            float elapsed = 0f;
+            const float minTransitionSeconds = 0.35f;
+
+            while (!op.isDone)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float rawProgress = Mathf.Clamp01(op.progress / 0.9f);
+                float visualProgress = Mathf.Min(rawProgress, Mathf.Clamp01(elapsed / minTransitionSeconds));
+
+                if (loadingProgressFillImage != null)
+                {
+                    loadingProgressFillImage.fillAmount = Mathf.Max(0.08f, visualProgress);
+                }
+
+                if (loadingStatusText != null)
+                {
+                    loadingStatusText.text = "LOADING... " + Mathf.RoundToInt(visualProgress * 100f) + "%";
+                }
+
+                if (op.progress >= 0.9f && elapsed >= minTransitionSeconds)
+                {
+                    if (loadingProgressFillImage != null)
+                    {
+                        loadingProgressFillImage.fillAmount = 1f;
+                    }
+                    if (loadingStatusText != null)
+                    {
+                        loadingStatusText.text = "DEPLOYING... 100%";
+                    }
+                    op.allowSceneActivation = true;
+                }
+
+                yield return null;
+            }
+
+            _isLoadingScene = false;
         }
 
         public void ShowSimulatedAd(string placementId, float durationSeconds, Action onComplete, Action<string> onFail)
@@ -534,6 +947,7 @@ namespace SurvivorIO.Meta.UI
 
         public void ConfirmSimulatedIap()
         {
+            MetaUIHelper.PlayClaimSfx();
             Action confirm = _pendingIapConfirm;
             _pendingIapConfirm = null;
             _pendingIapCancel = null;
@@ -548,6 +962,7 @@ namespace SurvivorIO.Meta.UI
 
         public void CancelSimulatedIap()
         {
+            MetaUIHelper.PlayUiClick();
             Action<string> cancel = _pendingIapCancel;
             _pendingIapConfirm = null;
             _pendingIapCancel = null;
@@ -558,6 +973,259 @@ namespace SurvivorIO.Meta.UI
             }
 
             cancel?.Invoke("Purchase cancelled.");
+        }
+
+        private void CancelPendingCallbacksOnDestroy()
+        {
+            if (_adPlaying || _pendingAdFail != null || _pendingAdComplete != null)
+            {
+                _adPlaying = false;
+                Action<string> adFail = _pendingAdFail;
+                _pendingAdComplete = null;
+                _pendingAdFail = null;
+                adFail?.Invoke("Ad cancelled due to scene change.");
+            }
+
+            if (_pendingIapCancel != null || _pendingIapConfirm != null)
+            {
+                Action<string> iapCancel = _pendingIapCancel;
+                _pendingIapConfirm = null;
+                _pendingIapCancel = null;
+                iapCancel?.Invoke("Purchase cancelled due to scene change.");
+            }
+
+            if (_pendingGemConfirmCancel != null || _pendingGemConfirmOk != null)
+            {
+                Action gemCancel = _pendingGemConfirmCancel;
+                _pendingGemConfirmOk = null;
+                _pendingGemConfirmCancel = null;
+                gemCancel?.Invoke();
+            }
+        }
+
+        private void HandleBackKeyPressed()
+        {
+            if (_isLoadingScene)
+            {
+                return;
+            }
+
+            // 1. Highest-priority global overlays
+            if (_adPlaying)
+            {
+                CancelSimulatedAd();
+                return;
+            }
+
+            if (IsIapPopupOpen)
+            {
+                CancelSimulatedIap();
+                return;
+            }
+
+            if (IsGemConfirmOpen)
+            {
+                CancelGemSpend();
+                return;
+            }
+
+            if (IsOfflineWelcomeOpen)
+            {
+                CloseOfflinePatrolWelcome();
+                return;
+            }
+
+            if (IsRewardPopupOpen)
+            {
+                CloseRewardPopup();
+                return;
+            }
+
+            // 2. Tab-scoped modals & sub-modes
+            ResolveBackStackViews();
+
+            if (_cachedShopView != null && _cachedShopView.IsChestRevealOpen)
+            {
+                _cachedShopView.CloseChestRevealModal();
+                return;
+            }
+
+            if (_cachedEquipView != null && _cachedEquipView.IsInspectorOpen)
+            {
+                _cachedEquipView.CloseInspector();
+                return;
+            }
+
+            if (_cachedEquipView != null && _cachedEquipView.IsMergeModeActive)
+            {
+                _cachedEquipView.SetMergeMode(false);
+                return;
+            }
+
+            if (_cachedPatrolModal != null && _cachedPatrolModal.IsOpen)
+            {
+                _cachedPatrolModal.CloseModal();
+                return;
+            }
+
+            if (_cachedMissionsModal != null && _cachedMissionsModal.IsOpen)
+            {
+                _cachedMissionsModal.CloseModal();
+                return;
+            }
+
+            if (_cachedMailModal != null && _cachedMailModal.IsOpen)
+            {
+                _cachedMailModal.CloseModal();
+                return;
+            }
+
+            if (_cachedSettingsModal != null && _cachedSettingsModal.IsOpen)
+            {
+                _cachedSettingsModal.CloseModal();
+                return;
+            }
+
+            // 3. Return to Battle tab if on another tab
+            if (_activeTabIndex != TabBattle)
+            {
+                SelectTab(TabBattle);
+                return;
+            }
+
+            // 4. Double-tap Back on Battle tab to quit
+            float now = Time.unscaledTime;
+            if (now - _lastBackExitTapTime <= 2.2f)
+            {
+                Application.Quit();
+            }
+            else
+            {
+                _lastBackExitTapTime = now;
+                ShowToast("Press Back again to exit.");
+            }
+        }
+
+        private void ResolveBackStackViews()
+        {
+            if (_backStackResolved)
+            {
+                return;
+            }
+
+            Transform searchRoot = transform.root != null ? transform.root : transform;
+            _cachedShopView = searchRoot.GetComponentInChildren<ShopTabView>(true);
+            _cachedEquipView = searchRoot.GetComponentInChildren<EquipmentTabView>(true);
+            _cachedPatrolModal = searchRoot.GetComponentInChildren<PatrolModalView>(true);
+            _cachedMissionsModal = searchRoot.GetComponentInChildren<MissionsModalView>(true);
+            _cachedMailModal = searchRoot.GetComponentInChildren<MailAndLoginModalView>(true);
+            _cachedSettingsModal = searchRoot.GetComponentInChildren<SettingsModalView>(true);
+            _backStackResolved = true;
+        }
+
+        private void EnsureGemConfirmModalExists()
+        {
+            if (gemConfirmRoot != null)
+            {
+                return;
+            }
+
+            // Runtime-safe fallback dialog if scene has not been rebuilt with GemConfirmModal yet
+            Transform parent = iapPopupRoot != null && iapPopupRoot.transform.parent != null
+                ? iapPopupRoot.transform.parent
+                : transform;
+
+            GameObject backdrop = new GameObject("GemConfirmModalFallback", typeof(RectTransform), typeof(Image));
+            backdrop.transform.SetParent(parent, false);
+            RectTransform backdropRt = backdrop.GetComponent<RectTransform>();
+            backdropRt.anchorMin = Vector2.zero;
+            backdropRt.anchorMax = Vector2.one;
+            backdropRt.offsetMin = Vector2.zero;
+            backdropRt.offsetMax = Vector2.zero;
+            Image backdropImg = backdrop.GetComponent<Image>();
+            backdropImg.color = new Color(0.03f, 0.05f, 0.09f, 0.78f);
+
+            GameObject card = new GameObject("Card", typeof(RectTransform), typeof(Image));
+            card.transform.SetParent(backdrop.transform, false);
+            RectTransform cardRt = card.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(780f, 420f);
+            Image cardImg = card.GetComponent<Image>();
+            cardImg.color = new Color(0.13f, 0.17f, 0.25f, 0.98f);
+
+            GameObject titleGo = new GameObject("Title", typeof(RectTransform), typeof(TextMeshProUGUI));
+            titleGo.transform.SetParent(card.transform, false);
+            RectTransform titleRt = titleGo.GetComponent<RectTransform>();
+            titleRt.anchorMin = new Vector2(0f, 1f);
+            titleRt.anchorMax = new Vector2(1f, 1f);
+            titleRt.pivot = new Vector2(0.5f, 1f);
+            titleRt.anchoredPosition = new Vector2(0f, -26f);
+            titleRt.sizeDelta = new Vector2(-48f, 64f);
+            TextMeshProUGUI titleTmp = titleGo.GetComponent<TextMeshProUGUI>();
+            titleTmp.text = "CONFIRM GEM SPEND";
+            titleTmp.fontSize = 36f;
+            titleTmp.fontStyle = FontStyles.Bold;
+            titleTmp.color = MetaUIHelper.ColorBtnGold;
+            titleTmp.alignment = TextAlignmentOptions.Center;
+
+            GameObject bodyGo = new GameObject("Body", typeof(RectTransform), typeof(TextMeshProUGUI));
+            bodyGo.transform.SetParent(card.transform, false);
+            RectTransform bodyRt = bodyGo.GetComponent<RectTransform>();
+            bodyRt.anchorMin = new Vector2(0f, 0.30f);
+            bodyRt.anchorMax = new Vector2(1f, 0.78f);
+            bodyRt.offsetMin = new Vector2(36f, 0f);
+            bodyRt.offsetMax = new Vector2(-36f, 0f);
+            TextMeshProUGUI bodyTmp = bodyGo.GetComponent<TextMeshProUGUI>();
+            bodyTmp.fontSize = 26f;
+            bodyTmp.color = Color.white;
+            bodyTmp.alignment = TextAlignmentOptions.Center;
+            bodyTmp.textWrappingMode = TextWrappingModes.Normal;
+
+            Button cancelBtn = CreateFallbackButton("CancelBtn", card.transform, new Vector2(-175f, 68f), new Vector2(300f, 84f), MetaUIHelper.ColorBtnDisabled, "CANCEL");
+            Button okBtn = CreateFallbackButton("ConfirmBtn", card.transform, new Vector2(175f, 68f), new Vector2(300f, 84f), MetaUIHelper.ColorBtnGreen, "SPEND GEMS");
+
+            UnwireListeners();
+            gemConfirmRoot = backdrop;
+            gemConfirmTitleText = titleTmp;
+            gemConfirmBodyText = bodyTmp;
+            gemConfirmOkButton = okBtn;
+            gemConfirmCancelButton = cancelBtn;
+            gemConfirmRoot.SetActive(false);
+            WireListeners();
+        }
+
+        private static Button CreateFallbackButton(string name, Transform parent, Vector2 anchoredPos, Vector2 size, Color bgColor, string labelText)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = size;
+
+            Image img = go.GetComponent<Image>();
+            img.color = bgColor;
+            Button btn = go.GetComponent<Button>();
+            btn.targetGraphic = img;
+
+            GameObject lblGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            lblGo.transform.SetParent(go.transform, false);
+            RectTransform lblRt = lblGo.GetComponent<RectTransform>();
+            lblRt.anchorMin = Vector2.zero;
+            lblRt.anchorMax = Vector2.one;
+            lblRt.offsetMin = Vector2.zero;
+            lblRt.offsetMax = Vector2.zero;
+            TextMeshProUGUI tmp = lblGo.GetComponent<TextMeshProUGUI>();
+            tmp.text = labelText;
+            tmp.fontSize = 26f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.color = Color.white;
+            tmp.alignment = TextAlignmentOptions.Center;
+
+            return btn;
         }
 
         private void CompleteSimulatedAd()
@@ -617,12 +1285,21 @@ namespace SurvivorIO.Meta.UI
 
         private void PopulateRewardGrid(RewardBundle bundle)
         {
-            if (rewardPopupGridRoot == null || rewardItemTemplate == null)
+            PopulateSlotGrid(bundle, rewardPopupGridRoot, rewardItemTemplate, _spawnedRewardSlots);
+        }
+
+        private static void PopulateSlotGrid(
+            RewardBundle bundle,
+            Transform gridRoot,
+            MetaItemSlotUI template,
+            List<MetaItemSlotUI> pool)
+        {
+            if (gridRoot == null || template == null || bundle == null)
             {
                 return;
             }
 
-            rewardItemTemplate.gameObject.SetActive(false);
+            template.gameObject.SetActive(false);
 
             int slotCursor = 0;
 
@@ -636,8 +1313,8 @@ namespace SurvivorIO.Meta.UI
                         continue;
                     }
 
-                    MetaItemSlotUI slot = GetOrCreateRewardSlot(slotCursor++);
-                    slot.BindCurrencyReward(entry.currency, entry.amount);
+                    MetaItemSlotUI slot = GetOrCreateSlot(pool, template, gridRoot, slotCursor++);
+                    slot.BindCurrencyReward(entry.currency, entry.amount, MetaUIHelper.GetCurrencyIcon(entry.currency));
                 }
             }
 
@@ -650,7 +1327,7 @@ namespace SurvivorIO.Meta.UI
                         ? MetaServices.Equipment.GetDefinition(drop.itemId)
                         : MetaServices.Database != null ? MetaServices.Database.FindEquipment(drop.itemId) : null;
 
-                    MetaItemSlotUI slot = GetOrCreateRewardSlot(slotCursor++);
+                    MetaItemSlotUI slot = GetOrCreateSlot(pool, template, gridRoot, slotCursor++);
                     slot.BindEquipmentReward(drop, def);
                 }
             }
@@ -665,29 +1342,29 @@ namespace SurvivorIO.Meta.UI
                         continue;
                     }
 
-                    MetaItemSlotUI slot = GetOrCreateRewardSlot(slotCursor++);
+                    MetaItemSlotUI slot = GetOrCreateSlot(pool, template, gridRoot, slotCursor++);
                     slot.BindModuleReward(drop);
                 }
             }
 
-            for (int i = slotCursor; i < _spawnedRewardSlots.Count; i++)
+            for (int i = slotCursor; i < pool.Count; i++)
             {
-                if (_spawnedRewardSlots[i] != null)
+                if (pool[i] != null)
                 {
-                    _spawnedRewardSlots[i].gameObject.SetActive(false);
+                    pool[i].gameObject.SetActive(false);
                 }
             }
         }
 
-        private MetaItemSlotUI GetOrCreateRewardSlot(int index)
+        private static MetaItemSlotUI GetOrCreateSlot(List<MetaItemSlotUI> pool, MetaItemSlotUI template, Transform parent, int index)
         {
-            while (_spawnedRewardSlots.Count <= index)
+            while (pool.Count <= index)
             {
-                MetaItemSlotUI instance = Instantiate(rewardItemTemplate, rewardPopupGridRoot);
-                _spawnedRewardSlots.Add(instance);
+                MetaItemSlotUI instance = Instantiate(template, parent);
+                pool.Add(instance);
             }
 
-            MetaItemSlotUI slot = _spawnedRewardSlots[index];
+            MetaItemSlotUI slot = pool[index];
             slot.gameObject.SetActive(true);
             return slot;
         }
@@ -721,10 +1398,31 @@ namespace SurvivorIO.Meta.UI
             {
                 iapPopupRoot.SetActive(false);
             }
+
+            HideExtraOverlaysImmediate();
+        }
+
+        private void HideExtraOverlaysImmediate()
+        {
+            if (gemConfirmRoot != null)
+            {
+                gemConfirmRoot.SetActive(false);
+            }
+
+            if (offlineWelcomeRoot != null)
+            {
+                offlineWelcomeRoot.SetActive(false);
+            }
+
+            if (loadingOverlayRoot != null)
+            {
+                loadingOverlayRoot.SetActive(false);
+            }
         }
 
         private void OnEnergyPlusClicked()
         {
+            MetaUIHelper.PlayUiClick();
             IGemAndAdStoreService store = MetaServices.GemStore;
             if (store != null && store.GetAdRewardRemaining("ad_free_energy", 2) > 0)
             {
@@ -738,6 +1436,7 @@ namespace SurvivorIO.Meta.UI
 
         private void OnGemsPlusClicked()
         {
+            MetaUIHelper.PlayUiClick();
             SelectTab(TabShop);
         }
 
@@ -756,6 +1455,8 @@ namespace SurvivorIO.Meta.UI
             MetaEvents.OnNavigateTabRequested += HandleNavigateTabRequested;
             MetaEvents.OnSimulatedAdRequested += HandleSimulatedAdRequested;
             MetaEvents.OnSimulatedIapRequested += HandleSimulatedIapRequested;
+            MetaEvents.OnSceneLoadRequested += HandleSceneLoadRequested;
+            MetaEvents.OnOfflinePatrolWelcomeRequested += HandleOfflinePatrolWelcomeRequested;
             _subscribed = true;
         }
 
@@ -774,6 +1475,8 @@ namespace SurvivorIO.Meta.UI
             MetaEvents.OnNavigateTabRequested -= HandleNavigateTabRequested;
             MetaEvents.OnSimulatedAdRequested -= HandleSimulatedAdRequested;
             MetaEvents.OnSimulatedIapRequested -= HandleSimulatedIapRequested;
+            MetaEvents.OnSceneLoadRequested -= HandleSceneLoadRequested;
+            MetaEvents.OnOfflinePatrolWelcomeRequested -= HandleOfflinePatrolWelcomeRequested;
             _subscribed = false;
         }
 
@@ -787,6 +1490,10 @@ namespace SurvivorIO.Meta.UI
             => ShowSimulatedAd(placementId, duration, onComplete, onFail);
         private void HandleSimulatedIapRequested(string productId, string title, string price, Action onConfirm, Action<string> onCancel)
             => ShowSimulatedIap(productId, title, price, onConfirm, onCancel);
+        private void HandleSceneLoadRequested(string sceneName, Action onBeforeLoad)
+            => ShowLoadingAndLoadScene(sceneName, null, onBeforeLoad);
+        private void HandleOfflinePatrolWelcomeRequested(RewardBundle previewBundle, long elapsedSeconds)
+            => ShowOfflinePatrolWelcome(previewBundle, elapsedSeconds);
 
         private void WireListeners()
         {
@@ -840,6 +1547,26 @@ namespace SurvivorIO.Meta.UI
                 iapCancelButton.onClick.AddListener(CancelSimulatedIap);
             }
 
+            if (gemConfirmOkButton != null)
+            {
+                gemConfirmOkButton.onClick.AddListener(ConfirmGemSpend);
+            }
+
+            if (gemConfirmCancelButton != null)
+            {
+                gemConfirmCancelButton.onClick.AddListener(CancelGemSpend);
+            }
+
+            if (offlineWelcomeClaimButton != null)
+            {
+                offlineWelcomeClaimButton.onClick.AddListener(ClaimOfflinePatrolWelcome);
+            }
+
+            if (offlineWelcomeCloseButton != null)
+            {
+                offlineWelcomeCloseButton.onClick.AddListener(CloseOfflinePatrolWelcome);
+            }
+
             _listenersWired = true;
         }
 
@@ -890,6 +1617,26 @@ namespace SurvivorIO.Meta.UI
             if (iapCancelButton != null)
             {
                 iapCancelButton.onClick.RemoveListener(CancelSimulatedIap);
+            }
+
+            if (gemConfirmOkButton != null)
+            {
+                gemConfirmOkButton.onClick.RemoveListener(ConfirmGemSpend);
+            }
+
+            if (gemConfirmCancelButton != null)
+            {
+                gemConfirmCancelButton.onClick.RemoveListener(CancelGemSpend);
+            }
+
+            if (offlineWelcomeClaimButton != null)
+            {
+                offlineWelcomeClaimButton.onClick.RemoveListener(ClaimOfflinePatrolWelcome);
+            }
+
+            if (offlineWelcomeCloseButton != null)
+            {
+                offlineWelcomeCloseButton.onClick.RemoveListener(CloseOfflinePatrolWelcome);
             }
 
             _listenersWired = false;
