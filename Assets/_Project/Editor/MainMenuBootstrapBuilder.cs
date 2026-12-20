@@ -52,16 +52,17 @@ namespace SurvivorIO.Editor
         public const string MainMenuScenePath = ScenesDir + "/MainMenu.unity";
         public const string MainGameScenePath = ScenesDir + "/MainGame.unity";
 
-        // Palette
-        private static readonly Color BgDarkNavy = new Color(0.071f, 0.094f, 0.149f, 1f);     // #121826
-        private static readonly Color PanelSlate = new Color(0.114f, 0.149f, 0.231f, 0.97f);  // #1D263B
-        private static readonly Color CardSlate = new Color(0.153f, 0.196f, 0.294f, 0.96f);   // #27324B
-        private static readonly Color CardInset = new Color(0.090f, 0.118f, 0.184f, 0.95f);   // #171E2F
-        private static readonly Color AccentGold = new Color(0.98f, 0.76f, 0.20f, 1f);
-        private static readonly Color AccentGreen = new Color(0.20f, 0.78f, 0.42f, 1f);
-        private static readonly Color AccentBlue = new Color(0.24f, 0.62f, 0.98f, 1f);
-        private static readonly Color AccentRed = new Color(0.86f, 0.28f, 0.26f, 1f);
-        private static readonly Color TextMuted = new Color(0.75f, 0.82f, 0.92f, 1f);
+        // Midnight-Glass & Warm-Gold Palette (2026 Modern Mobile Aesthetic)
+        private static readonly Color BgDarkNavy = new Color(0.039f, 0.059f, 0.118f, 1f);     // #0A0F1E
+        private static readonly Color PanelSlate = new Color(0.078f, 0.114f, 0.192f, 0.99f);  // #141D31 (opaque modal card)
+        private static readonly Color CardSlate = new Color(0.106f, 0.149f, 0.251f, 0.98f);   // #1B2640
+        private static readonly Color CardInset = new Color(0.059f, 0.090f, 0.165f, 0.97f);   // #0F172A
+        private static readonly Color ModalScrim = new Color(0.020f, 0.031f, 0.071f, 0.86f);  // rgba(5,8,18,0.86)
+        private static readonly Color AccentGold = new Color(0.961f, 0.725f, 0.259f, 1f);     // #F5B942
+        private static readonly Color AccentGreen = new Color(0.133f, 0.773f, 0.369f, 1f);    // #22C55E
+        private static readonly Color AccentBlue = new Color(0.220f, 0.741f, 0.973f, 1f);     // #38BDF8
+        private static readonly Color AccentRed = new Color(0.937f, 0.267f, 0.267f, 1f);      // #EF4444
+        private static readonly Color TextMuted = new Color(0.580f, 0.639f, 0.722f, 1f);      // #94A3B8
 
         private sealed class MetaSprites
         {
@@ -934,6 +935,10 @@ namespace SurvivorIO.Editor
             GameObject[] tabRoots = new GameObject[] { shopTab, equipmentTab, battleTab, talentsTab, trialsTab };
             for (int i = 0; i < tabRoots.Length; i++)
             {
+                if (tabRoots[i].GetComponent<CanvasGroup>() == null)
+                {
+                    tabRoots[i].AddComponent<CanvasGroup>();
+                }
                 tabRoots[i].SetActive(i == MetaNavigationController.TabBattle);
             }
 
@@ -945,6 +950,9 @@ namespace SurvivorIO.Editor
 
             // Global Overlays (Reward Popup, Ad Overlay, IAP Popup, Toast Banner)
             BuildGlobalOverlays(modalsLayer, navController, sprites);
+
+            // Attach springy tactile ModernButtonFeedback to every interactive Button in MainMenu
+            AttachModernButtonFeedbackToAll(canvasGo);
 
             EditorSceneManager.SaveScene(scene, MainMenuScenePath);
         }
@@ -1163,7 +1171,7 @@ namespace SurvivorIO.Editor
                 Image bg = tabRt.gameObject.AddComponent<Image>();
                 bg.sprite = i == MetaNavigationController.TabBattle ? sprites.tabActive : sprites.tabInactive;
                 bg.type = Image.Type.Sliced;
-                bg.color = i == MetaNavigationController.TabBattle ? AccentGold : new Color(0.18f, 0.22f, 0.30f, 0.95f);
+                bg.color = i == MetaNavigationController.TabBattle ? Color.white : new Color(0.74f, 0.80f, 0.90f, 0.92f);
 
                 Button btn = tabRt.gameObject.AddComponent<Button>();
                 btn.targetGraphic = bg;
@@ -3670,12 +3678,13 @@ namespace SurvivorIO.Editor
                             new Vector2(0f, -332f),
                             new Vector2(500f, 92f),
                             btnSprite,
-                            new Color(0.32f, 0.38f, 0.50f, 1f),
+                            new Color(0.200f, 0.255f, 0.333f, 1f),
                             "QUIT TO MENU",
                             34f,
                             out _);
                     }
 
+                    AttachModernButtonFeedback(quitBtn.gameObject);
                     quitBtn.gameObject.SetActive(false);
                     session.SetupMetaReferences(quitBtn);
                     EditorUtility.SetDirty(session);
@@ -3750,6 +3759,7 @@ namespace SurvivorIO.Editor
                             out _);
                     }
 
+                    AttachModernButtonFeedback(returnBtn.gameObject);
                     returnBtn.gameObject.SetActive(false);
                     endScreen.SetupMetaReferences(lootText, returnBtn);
                     EditorUtility.SetDirty(endScreen);
@@ -4083,7 +4093,7 @@ namespace SurvivorIO.Editor
             RectTransform rt = CreateRect(name, parent);
             StretchFull(rt);
             Image dimmer = rt.gameObject.AddComponent<Image>();
-            dimmer.color = new Color(0f, 0f, 0f, 0.88f);
+            dimmer.color = ModalScrim;
             dimmer.raycastTarget = true;
             return rt;
         }
@@ -4100,7 +4110,48 @@ namespace SurvivorIO.Editor
             bg.sprite = panelSprite;
             bg.type = Image.Type.Sliced;
             bg.color = PanelSlate;
+
+            // Wire ModernModalAnimator + CanvasGroup on modal backdrop targeting inner card panel
+            CanvasGroup cg = backdrop.GetComponent<CanvasGroup>();
+            if (cg == null)
+            {
+                cg = backdrop.gameObject.AddComponent<CanvasGroup>();
+            }
+            ModernModalAnimator animator = backdrop.GetComponent<ModernModalAnimator>();
+            if (animator == null)
+            {
+                animator = backdrop.gameObject.AddComponent<ModernModalAnimator>();
+            }
+            animator.SetupTarget(card, cg);
+
             return card;
+        }
+
+        private static void AttachModernButtonFeedback(GameObject buttonGo)
+        {
+            if (buttonGo == null)
+            {
+                return;
+            }
+
+            if (buttonGo.GetComponent<ModernButtonFeedback>() == null)
+            {
+                buttonGo.AddComponent<ModernButtonFeedback>();
+            }
+        }
+
+        private static void AttachModernButtonFeedbackToAll(GameObject canvasRoot)
+        {
+            if (canvasRoot == null)
+            {
+                return;
+            }
+
+            Button[] buttons = canvasRoot.GetComponentsInChildren<Button>(true);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                AttachModernButtonFeedback(buttons[i].gameObject);
+            }
         }
 
         private static Button CreateCloseXButton(RectTransform card, Sprite redSprite)

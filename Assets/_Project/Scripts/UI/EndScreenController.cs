@@ -38,11 +38,14 @@ namespace SurvivorIO.UI
         private Action _onReturnToMenu;
         private Action _onMetaRestart;
         private string _pendingLootSummary;
+        private ModernModalAnimator _modalAnimator;
 
         public bool IsShown => _isShown;
 
         private void Awake()
         {
+            CacheModalAnimator();
+
             if (endScreenRoot != null)
             {
                 endScreenRoot.SetActive(false);
@@ -120,6 +123,7 @@ namespace SurvivorIO.UI
             totalKillsText = totalKillsLabel;
             restartButton = restartBtn;
             sessionController = session;
+            CacheModalAnimator();
 
             if (Application.isPlaying && isActiveAndEnabled && restartButton != null)
             {
@@ -228,6 +232,15 @@ namespace SurvivorIO.UI
             if (endScreenRoot != null)
             {
                 endScreenRoot.SetActive(true);
+                if (_modalAnimator == null)
+                {
+                    endScreenRoot.TryGetComponent(out _modalAnimator);
+                }
+
+                if (_modalAnimator != null)
+                {
+                    _modalAnimator.PlayShowAnimation();
+                }
             }
 
             if (titleText != null)
@@ -263,6 +276,15 @@ namespace SurvivorIO.UI
             if (returnToMenuButton != null)
             {
                 returnToMenuButton.gameObject.SetActive(_onReturnToMenu != null);
+            }
+        }
+
+        private void CacheModalAnimator()
+        {
+            _modalAnimator = null;
+            if (endScreenRoot != null)
+            {
+                endScreenRoot.TryGetComponent(out _modalAnimator);
             }
         }
 

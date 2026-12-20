@@ -54,8 +54,8 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private GameObject[] tabRedDots = new GameObject[5];
         [SerializeField] private Sprite tabActiveSprite;
         [SerializeField] private Sprite tabInactiveSprite;
-        [SerializeField] private Color activeTabColor = new Color(0.98f, 0.72f, 0.18f, 1f);
-        [SerializeField] private Color inactiveTabColor = new Color(0.18f, 0.22f, 0.30f, 0.95f);
+        [SerializeField] private Color activeTabColor = new Color(0.961f, 0.620f, 0.043f, 1f);
+        [SerializeField] private Color inactiveTabColor = new Color(0.118f, 0.161f, 0.231f, 0.94f);
 
         [Header("Toast Banner")]
         [SerializeField] private GameObject toastRoot;
@@ -134,6 +134,13 @@ namespace SurvivorIO.Meta.UI
         // Toast animation state
         private float _toastTimer;
 
+        // Zero-GC tab fade-in state (0.14s smooth unscaled transition)
+        private const float TabFadeDurationSeconds = 0.14f;
+        private CanvasGroup[] _tabCanvasGroups;
+        private CanvasGroup _fadingTabGroup;
+        private float _tabFadeElapsed;
+        private bool _isFadingTab;
+
         // Simulated Ad state
         private bool _adPlaying;
         private float _adDuration;
@@ -164,6 +171,7 @@ namespace SurvivorIO.Meta.UI
         {
             ActiveInstance = this;
             CaptureInitialTabSprites();
+            CacheTabCanvasGroups();
             WireListeners();
             HideAllOverlaysImmediate();
         }
@@ -177,6 +185,7 @@ namespace SurvivorIO.Meta.UI
 
         private void OnDisable()
         {
+            FinishActiveTabFadeImmediate();
             UnsubscribeEvents();
         }
 
@@ -227,6 +236,28 @@ namespace SurvivorIO.Meta.UI
                 if (_toastTimer <= 0f && toastRoot != null)
                 {
                     toastRoot.SetActive(false);
+                }
+            }
+
+            // Smooth 0.14s zero-GC tab fade-in
+            if (_isFadingTab)
+            {
+                if (_fadingTabGroup == null)
+                {
+                    _isFadingTab = false;
+                }
+                else
+                {
+                    _tabFadeElapsed += dt;
+                    float t = Mathf.Clamp01(_tabFadeElapsed / TabFadeDurationSeconds);
+                    float inv = 1f - t;
+                    _fadingTabGroup.alpha = 1f - (inv * inv * inv);
+                    if (t >= 1f)
+                    {
+                        _fadingTabGroup.alpha = 1f;
+                        _fadingTabGroup = null;
+                        _isFadingTab = false;
+                    }
                 }
             }
 
@@ -298,6 +329,7 @@ namespace SurvivorIO.Meta.UI
             tabBackgrounds = tabBgImages;
             tabRedDots = tabRedDotPips;
             CaptureInitialTabSprites();
+            CacheTabCanvasGroups();
 
             if (Application.isPlaying)
             {
@@ -449,7 +481,99 @@ namespace SurvivorIO.Meta.UI
                 }
             }
 
+            if (Application.isPlaying && changed)
+            {
+                BeginTabFadeIn(clamped);
+            }
+            else
+            {
+                FinishActiveTabFadeImmediate();
+            }
+
             ApplyTabVisuals(clamped);
+        }
+
+        private void CacheTabCanvasGroups()
+        {
+            FinishActiveTabFadeImmediate();
+
+            if (tabRoots == null || tabRoots.Length == 0)
+            {
+                _tabCanvasGroups = null;
+                return;
+            }
+
+            if (_tabCanvasGroups == null || _tabCanvasGroups.Length != tabRoots.Length)
+            {
+                _tabCanvasGroups = new CanvasGroup[tabRoots.Length];
+            }
+
+            for (int i = 0; i < tabRoots.Length; i++)
+            {
+                GameObject root = tabRoots[i];
+                if (root == null)
+                {
+                    _tabCanvasGroups[i] = null;
+                    continue;
+                }
+
+                if (!root.TryGetComponent(out CanvasGroup cg) && Application.isPlaying)
+                {
+                    cg = root.AddComponent<CanvasGroup>();
+                }
+
+                _tabCanvasGroups[i] = cg;
+            }
+        }
+
+        private void BeginTabFadeIn(int tabIndex)
+        {
+            FinishActiveTabFadeImmediate();
+
+            if (tabRoots == null || tabIndex < 0 || tabIndex >= tabRoots.Length)
+            {
+                return;
+            }
+
+            if (_tabCanvasGroups == null || _tabCanvasGroups.Length != tabRoots.Length)
+            {
+                CacheTabCanvasGroups();
+            }
+
+            CanvasGroup cg = _tabCanvasGroups != null && tabIndex < _tabCanvasGroups.Length
+                ? _tabCanvasGroups[tabIndex]
+                : null;
+
+            if (cg == null && tabRoots[tabIndex] != null)
+            {
+                tabRoots[tabIndex].TryGetComponent(out cg);
+                if (_tabCanvasGroups != null && tabIndex < _tabCanvasGroups.Length)
+                {
+                    _tabCanvasGroups[tabIndex] = cg;
+                }
+            }
+
+            if (cg == null)
+            {
+                return;
+            }
+
+            cg.alpha = 0f;
+            _fadingTabGroup = cg;
+            _tabFadeElapsed = 0f;
+            _isFadingTab = true;
+        }
+
+        private void FinishActiveTabFadeImmediate()
+        {
+            if (_fadingTabGroup != null)
+            {
+                _fadingTabGroup.alpha = 1f;
+                _fadingTabGroup = null;
+            }
+
+            _tabFadeElapsed = 0f;
+            _isFadingTab = false;
         }
 
         private void ApplyTabVisuals(int activeIndex)

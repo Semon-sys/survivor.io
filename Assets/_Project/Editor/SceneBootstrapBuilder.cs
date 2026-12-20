@@ -46,6 +46,19 @@ namespace SurvivorIO.Editor
         private const string ScenesDir = "Assets/_Project/Scenes";
         public const string MainScenePath = ScenesDir + "/MainGame.unity";
 
+        // Cohesive Midnight-Glass & Warm-Gold UI Palette (matches MainMenuBootstrapBuilder)
+        private static readonly Color PanelSlate = new Color(0.078f, 0.114f, 0.192f, 0.99f);  // #141D31 (opaque modal card)
+        private static readonly Color CardSlate = new Color(0.106f, 0.149f, 0.251f, 0.98f);   // #1B2640
+        private static readonly Color CardInset = new Color(0.059f, 0.090f, 0.165f, 0.97f);   // #0F172A
+        private static readonly Color ModalScrim = new Color(0.020f, 0.031f, 0.071f, 0.86f);  // rgba(5,8,18,0.86)
+        private static readonly Color AccentGold = new Color(0.961f, 0.725f, 0.259f, 1f);     // #F5B942
+        private static readonly Color AccentGreen = new Color(0.133f, 0.773f, 0.369f, 1f);    // #22C55E
+        private static readonly Color AccentCyan = new Color(0.220f, 0.741f, 0.973f, 1f);     // #38BDF8
+        private static readonly Color AccentIndigo = new Color(0.388f, 0.400f, 0.945f, 1f);   // #6366F1
+        private static readonly Color AccentRed = new Color(0.937f, 0.267f, 0.267f, 1f);      // #EF4444
+        private static readonly Color TextPrimary = new Color(0.945f, 0.961f, 0.976f, 1f);    // #F1F5F9
+        private static readonly Color TextMuted = new Color(0.580f, 0.639f, 0.722f, 1f);      // #94A3B8
+
         private sealed class BuiltPrefabs
         {
             public GameObject kunaiProjectile;
@@ -1958,6 +1971,10 @@ namespace SurvivorIO.Editor
             flashImg.color = new Color(1f, 1f, 1f, 0f);
             flashImg.raycastTarget = false;
             flashImg.enabled = false;
+
+            // Attach springy tactile ModernButtonFeedback to every interactive Button in MainGame UI
+            AttachModernButtonFeedbackToAll(canvasGo);
+
             return flashImg;
         }
 
@@ -2058,7 +2075,7 @@ namespace SurvivorIO.Editor
             Image xpBgImg = xpRoot.gameObject.AddComponent<Image>();
             xpBgImg.sprite = barBg;
             xpBgImg.type = Image.Type.Sliced;
-            xpBgImg.color = new Color(0.08f, 0.11f, 0.17f, 0.95f);
+            xpBgImg.color = CardInset;
             xpBgImg.raycastTarget = false;
 
             RectTransform xpFillRt = CreateRect("XPBarFill", xpRoot);
@@ -2069,7 +2086,7 @@ namespace SurvivorIO.Editor
             xpFillImg.fillMethod = Image.FillMethod.Horizontal;
             xpFillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
             xpFillImg.fillAmount = 0f;
-            xpFillImg.color = new Color(0.15f, 0.85f, 1f, 1f);
+            xpFillImg.color = AccentCyan;
             xpFillImg.raycastTarget = false;
 
             // Level Badge right-aligned on XP Bar
@@ -2083,7 +2100,7 @@ namespace SurvivorIO.Editor
             Image lvlBadgeBg = lvlBadgeRt.gameObject.AddComponent<Image>();
             lvlBadgeBg.sprite = barBg;
             lvlBadgeBg.type = Image.Type.Sliced;
-            lvlBadgeBg.color = new Color(0.12f, 0.18f, 0.30f, 0.96f);
+            lvlBadgeBg.color = CardSlate;
             lvlBadgeBg.raycastTarget = false;
 
             TMP_Text levelText = CreateTMP("LevelText", lvlBadgeRt, "Lv.1", 24f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
@@ -2149,7 +2166,7 @@ namespace SurvivorIO.Editor
             Image pauseBgImg = pauseBtnRt.gameObject.AddComponent<Image>();
             pauseBgImg.sprite = slotFrame;
             pauseBgImg.type = Image.Type.Sliced;
-            pauseBgImg.color = new Color(0.18f, 0.24f, 0.36f, 0.92f);
+            pauseBgImg.color = CardSlate;
 
             Button pauseButton = pauseBtnRt.gameObject.AddComponent<Button>();
             pauseButton.targetGraphic = pauseBgImg;
@@ -2528,7 +2545,7 @@ namespace SurvivorIO.Editor
             StretchFull(modalRoot);
 
             Image dimmer = modalRoot.gameObject.AddComponent<Image>();
-            dimmer.color = new Color(0f, 0f, 0f, 0.72f); // #000000B8
+            dimmer.color = ModalScrim;
             dimmer.raycastTarget = true;
 
             RectTransform panelRt = CreateRect("ModalPanel", modalRoot);
@@ -2540,9 +2557,11 @@ namespace SurvivorIO.Editor
             Image panelBg = panelRt.gameObject.AddComponent<Image>();
             panelBg.sprite = panel9Slice;
             panelBg.type = Image.Type.Sliced;
-            panelBg.color = new Color(0.13f, 0.17f, 0.27f, 0.98f);
+            panelBg.color = PanelSlate;
 
-            TMP_Text headerTitle = CreateTMP("HeaderTitle", panelRt, "LEVEL UP!", 58f, FontStyles.Bold, new Color(1f, 0.85f, 0.26f, 1f), TextAlignmentOptions.Center);
+            AttachModernModalAnimator(modalRoot, panelRt);
+
+            TMP_Text headerTitle = CreateTMP("HeaderTitle", panelRt, "LEVEL UP!", 58f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
             headerTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             headerTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             headerTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -2550,7 +2569,7 @@ namespace SurvivorIO.Editor
             headerTitle.rectTransform.sizeDelta = new Vector2(0f, 68f);
             AddOutlineShadow(headerTitle.gameObject);
 
-            TMP_Text subtitle = CreateTMP("HeaderSubtitle", panelRt, "Choose an Upgrade", 28f, FontStyles.Normal, new Color(0.75f, 0.84f, 0.96f, 1f), TextAlignmentOptions.Center);
+            TMP_Text subtitle = CreateTMP("HeaderSubtitle", panelRt, "Choose an Upgrade", 28f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
             subtitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             subtitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             subtitle.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -2592,7 +2611,7 @@ namespace SurvivorIO.Editor
                 Vector2.zero,
                 new Vector2(460f, 76f),
                 barFill,
-                new Color(0.16f, 0.56f, 0.92f, 1f),
+                AccentIndigo,
                 "REFRESH SKILLS (1/1)",
                 26f);
             RectTransform rrRt = rerollBtn.GetComponent<RectTransform>();
@@ -2784,7 +2803,7 @@ namespace SurvivorIO.Editor
             StretchFull(modalRoot);
 
             Image dimmer = modalRoot.gameObject.AddComponent<Image>();
-            dimmer.color = new Color(0f, 0f, 0f, 0.82f);
+            dimmer.color = ModalScrim;
             dimmer.raycastTarget = true;
 
             RectTransform card = CreateRect("LuckyWheelCard", modalRoot);
@@ -2796,9 +2815,11 @@ namespace SurvivorIO.Editor
             Image cardBg = card.gameObject.AddComponent<Image>();
             cardBg.sprite = panel9Slice;
             cardBg.type = Image.Type.Sliced;
-            cardBg.color = new Color(0.14f, 0.12f, 0.26f, 0.98f);
+            cardBg.color = PanelSlate;
 
-            TMP_Text title = CreateTMP("WheelTitle", card, "LUCKY CHEST!", 50f, FontStyles.Bold, new Color(1f, 0.86f, 0.24f, 1f), TextAlignmentOptions.Center);
+            AttachModernModalAnimator(modalRoot, card);
+
+            TMP_Text title = CreateTMP("WheelTitle", card, "LUCKY CHEST!", 50f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -2971,7 +2992,7 @@ namespace SurvivorIO.Editor
             StretchFull(modalRoot);
 
             Image dimmer = modalRoot.gameObject.AddComponent<Image>();
-            dimmer.color = new Color(0f, 0f, 0f, 0.80f);
+            dimmer.color = ModalScrim;
             dimmer.raycastTarget = true;
 
             RectTransform card = CreateRect("ReviveCard", modalRoot);
@@ -2983,9 +3004,11 @@ namespace SurvivorIO.Editor
             Image cardBg = card.gameObject.AddComponent<Image>();
             cardBg.sprite = panel9Slice;
             cardBg.type = Image.Type.Sliced;
-            cardBg.color = new Color(0.15f, 0.14f, 0.25f, 0.98f);
+            cardBg.color = PanelSlate;
 
-            TMP_Text title = CreateTMP("ReviveTitle", card, "SECOND CHANCE!", 54f, FontStyles.Bold, new Color(1f, 0.84f, 0.24f, 1f), TextAlignmentOptions.Center);
+            AttachModernModalAnimator(modalRoot, card);
+
+            TMP_Text title = CreateTMP("ReviveTitle", card, "SECOND CHANCE!", 54f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -3197,7 +3220,7 @@ namespace SurvivorIO.Editor
             StretchFull(pauseRoot);
 
             Image dimmer = pauseRoot.gameObject.AddComponent<Image>();
-            dimmer.color = new Color(0f, 0f, 0f, 0.76f);
+            dimmer.color = ModalScrim;
             dimmer.raycastTarget = true;
 
             RectTransform cardRt = CreateRect("PauseCard", pauseRoot);
@@ -3209,9 +3232,11 @@ namespace SurvivorIO.Editor
             Image cardBg = cardRt.gameObject.AddComponent<Image>();
             cardBg.sprite = panel9Slice;
             cardBg.type = Image.Type.Sliced;
-            cardBg.color = new Color(0.13f, 0.17f, 0.27f, 0.98f);
+            cardBg.color = PanelSlate;
 
-            TMP_Text title = CreateTMP("PauseTitle", cardRt, "PAUSED", 54f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+            AttachModernModalAnimator(pauseRoot, cardRt);
+
+            TMP_Text title = CreateTMP("PauseTitle", cardRt, "PAUSED", 54f, FontStyles.Bold, TextPrimary, TextAlignmentOptions.Center);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -3235,7 +3260,7 @@ namespace SurvivorIO.Editor
                 new Vector2(0f, -108f),
                 new Vector2(500f, 92f),
                 barFill,
-                new Color(0.16f, 0.76f, 0.36f, 1f),
+                AccentGreen,
                 "RESUME",
                 36f);
 
@@ -3245,7 +3270,7 @@ namespace SurvivorIO.Editor
                 new Vector2(0f, -220f),
                 new Vector2(500f, 92f),
                 barFill,
-                new Color(0.86f, 0.32f, 0.20f, 1f),
+                AccentRed,
                 "RESTART",
                 36f);
 
@@ -3265,7 +3290,7 @@ namespace SurvivorIO.Editor
             StretchFull(endRoot);
 
             Image dimmer = endRoot.gameObject.AddComponent<Image>();
-            dimmer.color = new Color(0f, 0f, 0f, 0.80f);
+            dimmer.color = ModalScrim;
             dimmer.raycastTarget = true;
 
             RectTransform cardRt = CreateRect("EndCard", endRoot);
@@ -3277,9 +3302,11 @@ namespace SurvivorIO.Editor
             Image cardBg = cardRt.gameObject.AddComponent<Image>();
             cardBg.sprite = panel9Slice;
             cardBg.type = Image.Type.Sliced;
-            cardBg.color = new Color(0.13f, 0.17f, 0.27f, 0.98f);
+            cardBg.color = PanelSlate;
 
-            TMP_Text headerTitle = CreateTMP("EndTitleText", cardRt, "VICTORY!", 60f, FontStyles.Bold, new Color(1f, 0.85f, 0.25f, 1f), TextAlignmentOptions.Center);
+            AttachModernModalAnimator(endRoot, cardRt);
+
+            TMP_Text headerTitle = CreateTMP("EndTitleText", cardRt, "VICTORY!", 60f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
             headerTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             headerTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             headerTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -3321,7 +3348,7 @@ namespace SurvivorIO.Editor
                 new Vector2(0f, -334f),
                 new Vector2(540f, 94f),
                 barFill,
-                new Color(0.14f, 0.74f, 0.94f, 1f),
+                AccentCyan,
                 "RESTART",
                 36f);
 
@@ -3390,6 +3417,44 @@ namespace SurvivorIO.Editor
             AddOutlineShadow(label.gameObject);
 
             return btn;
+        }
+
+        private static void AttachModernModalAnimator(RectTransform modalRoot, RectTransform innerPanel)
+        {
+            if (modalRoot == null)
+            {
+                return;
+            }
+
+            CanvasGroup cg = modalRoot.GetComponent<CanvasGroup>();
+            if (cg == null)
+            {
+                cg = modalRoot.gameObject.AddComponent<CanvasGroup>();
+            }
+
+            ModernModalAnimator animator = modalRoot.GetComponent<ModernModalAnimator>();
+            if (animator == null)
+            {
+                animator = modalRoot.gameObject.AddComponent<ModernModalAnimator>();
+            }
+            animator.SetupTarget(innerPanel, cg);
+        }
+
+        private static void AttachModernButtonFeedbackToAll(GameObject canvasRoot)
+        {
+            if (canvasRoot == null)
+            {
+                return;
+            }
+
+            Button[] buttons = canvasRoot.GetComponentsInChildren<Button>(true);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i].GetComponent<ModernButtonFeedback>() == null)
+                {
+                    buttons[i].gameObject.AddComponent<ModernButtonFeedback>();
+                }
+            }
         }
 
         private static RectTransform CreateRect(string name, Transform parent)

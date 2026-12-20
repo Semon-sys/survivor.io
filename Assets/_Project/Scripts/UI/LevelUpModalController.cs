@@ -42,6 +42,7 @@ namespace SurvivorIO.UI
         private bool _isOpen;
         private bool _isFallbackDraft;
         private bool _isSessionEnded;
+        private ModernModalAnimator _modalAnimator;
 
         public bool IsOpen => _isOpen;
         public int CurrentOptionCount => _currentOptionCount;
@@ -51,6 +52,7 @@ namespace SurvivorIO.UI
         {
             _cachedSelectCallback = SelectOption;
             _rerollsRemaining = Mathf.Max(0, freeRerollsPerRun);
+            CacheModalAnimator();
         }
 
         private void OnEnable()
@@ -94,6 +96,7 @@ namespace SurvivorIO.UI
             modalRoot = root;
             cards = upgradeCards;
             headerText = titleLabel;
+            CacheModalAnimator();
         }
 
         public void SetupRerollButton(Button btn, TMP_Text label)
@@ -282,6 +285,15 @@ namespace SurvivorIO.UI
             if (modalRoot != null)
             {
                 modalRoot.SetActive(true);
+                if (_modalAnimator == null)
+                {
+                    modalRoot.TryGetComponent(out _modalAnimator);
+                }
+
+                if (_modalAnimator != null)
+                {
+                    _modalAnimator.PlayShowAnimation();
+                }
             }
 
             if (headerText != null)
@@ -439,6 +451,15 @@ namespace SurvivorIO.UI
                 Time.timeScale = 1f;
                 _currentPhase = GamePhase.Playing;
                 GameEvents.RaiseGamePhaseChanged(GamePhase.Playing);
+            }
+        }
+
+        private void CacheModalAnimator()
+        {
+            _modalAnimator = null;
+            if (modalRoot != null)
+            {
+                modalRoot.TryGetComponent(out _modalAnimator);
             }
         }
 

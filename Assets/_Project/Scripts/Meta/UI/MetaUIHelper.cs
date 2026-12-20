@@ -13,16 +13,18 @@ namespace SurvivorIO.Meta.UI
     /// </summary>
     public static class MetaUIHelper
     {
-        // Semantic button-state colors (P2-3)
-        public static readonly Color ColorBtnGreen = new Color(0.20f, 0.78f, 0.38f, 1f);
-        public static readonly Color ColorBtnGold = new Color(0.98f, 0.70f, 0.16f, 1f);
-        public static readonly Color ColorBtnBlue = new Color(0.22f, 0.54f, 0.96f, 1f);
-        public static readonly Color ColorBtnRed = new Color(0.90f, 0.28f, 0.28f, 1f);
-        public static readonly Color ColorBtnDisabled = new Color(0.24f, 0.28f, 0.36f, 1f);
+        // Semantic button-state colors — Midnight-Glass & Warm-Gold modern palette
+        public static readonly Color ColorBtnGreen = new Color(0.133f, 0.773f, 0.369f, 1f);    // #22C55E Emerald ready/claim
+        public static readonly Color ColorBtnGold = new Color(0.961f, 0.620f, 0.043f, 1f);     // #F59E0B Warm Gold primary CTA
+        public static readonly Color ColorBtnGoldBright = new Color(0.984f, 0.749f, 0.141f, 1f); // #FBBF24 Warm Gold highlight
+        public static readonly Color ColorBtnBlue = new Color(0.231f, 0.510f, 0.965f, 1f);     // #3B82F6 Indigo-Sky action
+        public static readonly Color ColorBtnSky = new Color(0.220f, 0.741f, 0.973f, 1f);      // #38BDF8 Sky accent
+        public static readonly Color ColorBtnRed = new Color(0.937f, 0.267f, 0.267f, 1f);      // #EF4444 Soft Rose destructive
+        public static readonly Color ColorBtnDisabled = new Color(0.200f, 0.255f, 0.333f, 1f); // #334155 Muted Slate disabled
 
-        // Clean active/inactive tab tints when swapping tab sprites (P1-16)
+        // Clean active/inactive tab tints when swapping tab sprites
         public static readonly Color ColorTabSpriteActive = Color.white;
-        public static readonly Color ColorTabSpriteInactive = new Color(0.76f, 0.80f, 0.88f, 0.92f);
+        public static readonly Color ColorTabSpriteInactive = new Color(0.74f, 0.80f, 0.90f, 0.92f);
 
         public static void ApplyButtonColor(Button button, Color color)
         {
@@ -46,27 +48,47 @@ namespace SurvivorIO.Meta.UI
 
         public static void PlayUiClick()
         {
-            ProceduralAudioManager.Instance?.PlaySfx(CombatSfxId.UiClick);
+            ProceduralAudioManager audio = ProceduralAudioManager.Instance;
+            if (audio != null)
+            {
+                audio.PlaySfx(CombatSfxId.UiClick);
+            }
         }
 
         public static void PlayTabSwitchSfx()
         {
-            ProceduralAudioManager.Instance?.PlayUiTabSwitch();
+            ProceduralAudioManager audio = ProceduralAudioManager.Instance;
+            if (audio != null)
+            {
+                audio.PlayUiTabSwitch();
+            }
         }
 
         public static void PlayUpgradeSfx()
         {
-            ProceduralAudioManager.Instance?.PlayUiUpgrade();
+            ProceduralAudioManager audio = ProceduralAudioManager.Instance;
+            if (audio != null)
+            {
+                audio.PlayUiUpgrade();
+            }
         }
 
         public static void PlayClaimSfx()
         {
-            ProceduralAudioManager.Instance?.PlaySfx(CombatSfxId.PowerupPickup);
+            ProceduralAudioManager audio = ProceduralAudioManager.Instance;
+            if (audio != null)
+            {
+                audio.PlaySfx(CombatSfxId.PowerupPickup);
+            }
         }
 
         public static void PlayGachaRevealSfx()
         {
-            ProceduralAudioManager.Instance?.PlaySfx(CombatSfxId.GachaReveal);
+            ProceduralAudioManager audio = ProceduralAudioManager.Instance;
+            if (audio != null)
+            {
+                audio.PlaySfx(CombatSfxId.GachaReveal);
+            }
         }
 
         public static Sprite GetCurrencyIcon(CurrencyType currency)
