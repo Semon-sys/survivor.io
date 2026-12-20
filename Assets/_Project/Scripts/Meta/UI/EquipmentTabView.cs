@@ -43,8 +43,8 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private TMP_Text roadmapTitleText;
         [SerializeField] private TMP_Text roadmapBodyText;
         [SerializeField] private Button roadmapBackToGearButton;
-        [SerializeField] private Color activeSubTabColor = new Color(0.98f, 0.72f, 0.18f, 1f);
-        [SerializeField] private Color inactiveSubTabColor = new Color(0.20f, 0.24f, 0.32f, 0.95f);
+        [SerializeField] private Color activeSubTabColor = new Color(0.32f, 0.35f, 0.41f, 0.98f);
+        [SerializeField] private Color inactiveSubTabColor = new Color(0.11f, 0.12f, 0.15f, 0.92f);
 
         [Header("Bag Controls & Grid")]
         [SerializeField] private Button sortCycleButton;
@@ -625,6 +625,12 @@ namespace SurvivorIO.Meta.UI
             if (inspectorModalRoot != null)
             {
                 inspectorModalRoot.SetActive(true);
+                inspectorModalRoot.transform.SetAsLastSibling();
+                if (inspectorModalRoot.TryGetComponent(out CanvasGroup cg))
+                {
+                    cg.interactable = true;
+                    cg.blocksRaycasts = true;
+                }
             }
 
             RefreshInspectorModal();
@@ -1131,15 +1137,15 @@ namespace SurvivorIO.Meta.UI
                     int delta = roundedStat - eqStat;
                     if (delta > 0)
                     {
-                        baseLine += string.Format("  <color=#4CE87A>(+{0} {1})</color>", MetaUIHelper.FormatExact(delta), statKind);
+                        baseLine += string.Format("  <color=#E2E8F0>(+{0} {1})</color>", MetaUIHelper.FormatExact(delta), statKind);
                     }
                     else if (delta < 0)
                     {
-                        baseLine += string.Format("  <color=#FF5C5C>(-{0} {1})</color>", MetaUIHelper.FormatExact(Mathf.Abs(delta)), statKind);
+                        baseLine += string.Format("  <color=#D4A5A5>(-{0} {1})</color>", MetaUIHelper.FormatExact(Mathf.Abs(delta)), statKind);
                     }
                     else
                     {
-                        baseLine += "  <color=#9CA8BC>(Same)</color>";
+                        baseLine += "  <color=#8E96A4>(Same)</color>";
                     }
                 }
 
@@ -1320,7 +1326,7 @@ namespace SurvivorIO.Meta.UI
                 bool unlocked = item.rarity >= milestones[i];
                 if (unlocked)
                 {
-                    sb.Append("<color=#4CE87A>[ACTIVE] ")
+                    sb.Append("<color=#E5E7EB>[ACTIVE] ")
                       .Append(rarityName)
                       .Append(": ")
                       .Append(trimmedPerk)
@@ -1328,7 +1334,7 @@ namespace SurvivorIO.Meta.UI
                 }
                 else
                 {
-                    sb.Append("<color=#8E9BB0>[LOCKED] ")
+                    sb.Append("<color=#7B8494>[LOCKED] ")
                       .Append(rarityName)
                       .Append(": ")
                       .Append(trimmedPerk)

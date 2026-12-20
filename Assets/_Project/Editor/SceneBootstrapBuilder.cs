@@ -46,18 +46,25 @@ namespace SurvivorIO.Editor
         private const string ScenesDir = "Assets/_Project/Scenes";
         public const string MainScenePath = ScenesDir + "/MainGame.unity";
 
-        // Cohesive Midnight-Glass & Warm-Gold UI Palette (matches MainMenuBootstrapBuilder)
-        private static readonly Color PanelSlate = new Color(0.078f, 0.114f, 0.192f, 0.99f);  // #141D31 (opaque modal card)
-        private static readonly Color CardSlate = new Color(0.106f, 0.149f, 0.251f, 0.98f);   // #1B2640
-        private static readonly Color CardInset = new Color(0.059f, 0.090f, 0.165f, 0.97f);   // #0F172A
-        private static readonly Color ModalScrim = new Color(0.020f, 0.031f, 0.071f, 0.86f);  // rgba(5,8,18,0.86)
-        private static readonly Color AccentGold = new Color(0.961f, 0.725f, 0.259f, 1f);     // #F5B942
-        private static readonly Color AccentGreen = new Color(0.133f, 0.773f, 0.369f, 1f);    // #22C55E
-        private static readonly Color AccentCyan = new Color(0.220f, 0.741f, 0.973f, 1f);     // #38BDF8
-        private static readonly Color AccentIndigo = new Color(0.388f, 0.400f, 0.945f, 1f);   // #6366F1
-        private static readonly Color AccentRed = new Color(0.937f, 0.267f, 0.267f, 1f);      // #EF4444
-        private static readonly Color TextPrimary = new Color(0.945f, 0.961f, 0.976f, 1f);    // #F1F5F9
-        private static readonly Color TextMuted = new Color(0.580f, 0.639f, 0.722f, 1f);      // #94A3B8
+        // Cohesive Modern Monochrome Frosted-Glass Palette (matches MainMenuBootstrapBuilder)
+        private static readonly Color PanelSlate = new Color(0.071f, 0.078f, 0.098f, 0.99f);    // rgba(18,20,25,0.99)
+        private static readonly Color CardSlate = new Color(0.102f, 0.114f, 0.141f, 0.98f);     // rgba(26,29,36,0.98)
+        private static readonly Color CardInset = new Color(0.055f, 0.063f, 0.082f, 0.97f);     // rgba(14,16,21,0.97)
+        private static readonly Color ModalScrim = new Color(0.016f, 0.020f, 0.027f, 0.88f);    // rgba(4,5,7,0.88)
+
+        // Monochrome Tiered Button Fills (keeps white TMP labels 100% razor-sharp)
+        private static readonly Color AccentGold = new Color(0.38f, 0.41f, 0.47f, 0.98f);       // Bright Frosted Titanium (Primary CTA)
+        private static readonly Color AccentGreen = new Color(0.30f, 0.34f, 0.40f, 0.98f);      // Crisp Silver-Steel Glass (Ready / Confirm)
+        private static readonly Color AccentCyan = new Color(0.20f, 0.22f, 0.27f, 0.98f);       // Frosted Charcoal Glass (Secondary)
+        private static readonly Color AccentIndigo = new Color(0.26f, 0.29f, 0.35f, 0.98f);     // Frosted Platinum-Charcoal Glass
+        private static readonly Color AccentRed = new Color(0.28f, 0.20f, 0.22f, 0.98f);        // Smoked Obsidian-Slate (Destructive / Cancel)
+
+        // Crisp Monochrome Typography & Bar Fill Tokens
+        private static readonly Color TextPrimary = new Color(0.973f, 0.980f, 0.988f, 1f);      // #F8FAFC Pure Crisp White
+        private static readonly Color TextPearl = new Color(0.898f, 0.906f, 0.922f, 1f);        // #E5E7EB Pearl Silver
+        private static readonly Color TextSilver = new Color(0.820f, 0.835f, 0.859f, 1f);       // #D1D5DB Silver
+        private static readonly Color TextMuted = new Color(0.565f, 0.592f, 0.643f, 1f);        // Muted Frosted Silver
+        private static readonly Color BarFillFrost = new Color(0.84f, 0.87f, 0.92f, 1f);        // Luminous Frosted-Silver Bar Fill
 
         private sealed class BuiltPrefabs
         {
@@ -425,7 +432,7 @@ namespace SurvivorIO.Editor
 
             SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = LoadGameplaySprite("spr_vfx_firepuddle");
-            sr.sortingOrder = -1;
+            sr.sortingOrder = 3;
 
             FireZoneEffect effect = go.AddComponent<FireZoneEffect>();
             effect.SetupReferences(sr);
@@ -788,14 +795,14 @@ namespace SurvivorIO.Editor
                 EnemiesSoDir + "/Enemy_FastRunner.asset",
                 EnemyArchetype.FastRunner, "Fast Runner",
                 LoadGameplaySprite("spr_enemy_runner"), prefabs.enemyRunner,
-                Color.white, 0.80f, 18f, 4.1f, 7f, 0f, 0.38f, 7, XPGemTier.Small, 0.025f, false, false);
+                Color.white, 0.80f, 18f, 4.8f, 7f, 0f, 0.38f, 7, XPGemTier.Small, 0.025f, false, false);
             ConfigureEnemyClass(sos.runner, EnemyClass.Warrior, EnemyAttackKind.MeleeContact);
 
             sos.brute = BuildEnemyData(
                 EnemiesSoDir + "/Enemy_TankBrute.asset",
                 EnemyArchetype.TankBrute, "Tank Brute",
                 LoadGameplaySprite("spr_enemy_brute"), prefabs.enemyBrute,
-                Color.white, 1.35f, 110f, 1.65f, 15f, 0.65f, 0.60f, 18, XPGemTier.Medium, 0.05f, false, false);
+                Color.white, 1.35f, 110f, 1.20f, 15f, 0.72f, 0.60f, 18, XPGemTier.Medium, 0.05f, false, false);
             ConfigureEnemyClass(sos.brute, EnemyClass.Tank, EnemyAttackKind.MeleeContact);
 
             sos.miniElite = BuildEnemyData(
@@ -831,14 +838,14 @@ namespace SurvivorIO.Editor
                 EnemiesSoDir + "/Enemy_SwarmFly.asset",
                 EnemyArchetype.SwarmFly, "Giant Swarm Fly",
                 LoadGameplaySprite("spr_enemy_fly"), prefabs.enemyFly,
-                Color.white, 0.72f, 16f, 3.85f, 6f, 0f, 0.34f, 5, XPGemTier.Small, 0.02f, false, false);
+                Color.white, 0.72f, 16f, 4.6f, 6f, 0f, 0.34f, 5, XPGemTier.Small, 0.02f, false, false);
             ConfigureEnemyClass(sos.fly, EnemyClass.Swarm, EnemyAttackKind.MeleeContact, 0f, 2.6f, 0.4f, 6f, 6f, null, Color.white, 1.6f, 4f, 0.90f);
 
             sos.goblinRaider = BuildEnemyData(
                 EnemiesSoDir + "/Enemy_GoblinRaider.asset",
                 EnemyArchetype.GoblinRaider, "Goblin Raider",
                 LoadGameplaySprite("spr_enemy_goblin"), prefabs.enemyGoblin,
-                Color.white, 0.84f, 34f, 3.25f, 9f, 0.10f, 0.40f, 8, XPGemTier.Small, 0.03f, false, false);
+                Color.white, 0.84f, 34f, 4.1f, 9f, 0.10f, 0.40f, 8, XPGemTier.Small, 0.03f, false, false);
             ConfigureEnemyClass(sos.goblinRaider, EnemyClass.Warrior, EnemyAttackKind.MeleeContact);
 
             sos.goblinSlinger = BuildEnemyData(
@@ -859,7 +866,7 @@ namespace SurvivorIO.Editor
                 EnemiesSoDir + "/Enemy_OrcTank.asset",
                 EnemyArchetype.OrcTank, "Orc Ironclad",
                 LoadGameplaySprite("spr_enemy_orc_tank"), prefabs.enemyOrcTank,
-                Color.white, 1.34f, 170f, 1.55f, 17f, 0.78f, 0.62f, 24, XPGemTier.Medium, 0.06f, false, false);
+                Color.white, 1.34f, 170f, 1.15f, 17f, 0.78f, 0.62f, 24, XPGemTier.Medium, 0.06f, false, false);
             ConfigureEnemyClass(sos.orcTank, EnemyClass.Tank, EnemyAttackKind.MeleeContact);
 
             sos.orcWarlord = BuildEnemyData(
@@ -1435,126 +1442,101 @@ namespace SurvivorIO.Editor
         private static WaveConfigSO BuildWaveConfig(BuiltScriptableObjects sos)
         {
             WaveConfigSO config = LoadOrCreateAsset<WaveConfigSO>(WavesSoDir + "/WaveConfig_Main.asset");
-            config.totalDurationSeconds = 900f;
+            config.totalDurationSeconds = 300f;
             config.spawnRingPadding = 2.0f;
 
+            // 5 action-packed stages across 0..300s (5 min max); ranged/mage weights strictly <= 12% per stage
+            // featuring slow heavy Tanks (brute 1.20, orcTank 1.15) pushed forward by fast melee pushers (runner 4.8, fly 4.6, goblinRaider 4.1).
             config.stages = new[]
             {
                 new WaveStageEntry
                 {
                     startTimeSeconds = 0f,
-                    endTimeSeconds = 90f,
-                    spawnInterval = 0.65f,
+                    endTimeSeconds = 60f,
+                    spawnInterval = 0.60f,
                     spawnBatchCount = 3,
-                    maxAliveCap = 85,
-                    hpMultiplier = 1.0f,
-                    speedMultiplier = 1.0f,
-                    spawnPool = new[] { sos.zombie, sos.fly, sos.goblinRaider },
-                    spawnWeights = new[] { 0.45f, 0.30f, 0.25f }
+                    maxAliveCap = 100,
+                    hpMultiplier = 1.00f,
+                    speedMultiplier = 1.00f,
+                    spawnPool = new[] { sos.zombie, sos.fly, sos.goblinRaider, sos.runner },
+                    spawnWeights = new[] { 0.36f, 0.28f, 0.22f, 0.14f }
                 },
                 new WaveStageEntry
                 {
-                    startTimeSeconds = 90f,
-                    endTimeSeconds = 210f,
-                    spawnInterval = 0.55f,
+                    startTimeSeconds = 60f,
+                    endTimeSeconds = 120f,
+                    spawnInterval = 0.50f,
                     spawnBatchCount = 4,
-                    maxAliveCap = 145,
-                    hpMultiplier = 1.08f,
-                    speedMultiplier = 1.0f,
-                    spawnPool = new[] { sos.goblinRaider, sos.goblinSlinger, sos.fly, sos.runner, sos.poisonFlower },
-                    spawnWeights = new[] { 0.30f, 0.20f, 0.20f, 0.18f, 0.12f }
-                },
-                new WaveStageEntry
-                {
-                    startTimeSeconds = 210f,
-                    endTimeSeconds = 360f,
-                    spawnInterval = 0.48f,
-                    spawnBatchCount = 5,
-                    maxAliveCap = 205,
-                    hpMultiplier = 1.38f,
-                    speedMultiplier = 1.0f,
-                    spawnPool = new[] { sos.orcWarrior, sos.orcTank, sos.goblinSlinger, sos.poisonFlower, sos.elfArcher, sos.zombie },
-                    spawnWeights = new[] { 0.26f, 0.14f, 0.16f, 0.14f, 0.16f, 0.14f }
-                },
-                new WaveStageEntry
-                {
-                    startTimeSeconds = 360f,
-                    endTimeSeconds = 540f,
-                    spawnInterval = 0.42f,
-                    spawnBatchCount = 6,
-                    maxAliveCap = 265,
-                    hpMultiplier = 1.90f,
+                    maxAliveCap = 160,
+                    hpMultiplier = 1.22f,
                     speedMultiplier = 1.02f,
-                    spawnPool = new[] { sos.orcWarrior, sos.orcTank, sos.elfArcher, sos.elfMage, sos.poisonFlower, sos.orcWarlord },
-                    spawnWeights = new[] { 0.24f, 0.18f, 0.20f, 0.18f, 0.14f, 0.06f }
+                    spawnPool = new[] { sos.goblinRaider, sos.runner, sos.fly, sos.brute, sos.goblinSlinger, sos.poisonFlower },
+                    spawnWeights = new[] { 0.28f, 0.26f, 0.20f, 0.16f, 0.06f, 0.04f }
                 },
                 new WaveStageEntry
                 {
-                    startTimeSeconds = 540f,
-                    endTimeSeconds = 720f,
-                    spawnInterval = 0.36f,
+                    startTimeSeconds = 120f,
+                    endTimeSeconds = 180f,
+                    spawnInterval = 0.44f,
+                    spawnBatchCount = 5,
+                    maxAliveCap = 220,
+                    hpMultiplier = 1.62f,
+                    speedMultiplier = 1.04f,
+                    spawnPool = new[] { sos.orcWarrior, sos.orcTank, sos.brute, sos.runner, sos.goblinRaider, sos.goblinSlinger, sos.elfArcher },
+                    spawnWeights = new[] { 0.24f, 0.18f, 0.16f, 0.18f, 0.12f, 0.06f, 0.06f }
+                },
+                new WaveStageEntry
+                {
+                    startTimeSeconds = 180f,
+                    endTimeSeconds = 240f,
+                    spawnInterval = 0.38f,
+                    spawnBatchCount = 6,
+                    maxAliveCap = 280,
+                    hpMultiplier = 2.25f,
+                    speedMultiplier = 1.08f,
+                    spawnPool = new[] { sos.orcTank, sos.brute, sos.orcWarrior, sos.runner, sos.fly, sos.orcWarlord, sos.elfArcher, sos.elfMage, sos.poisonFlower },
+                    spawnWeights = new[] { 0.22f, 0.18f, 0.18f, 0.16f, 0.10f, 0.05f, 0.04f, 0.04f, 0.03f }
+                },
+                new WaveStageEntry
+                {
+                    startTimeSeconds = 240f,
+                    endTimeSeconds = 300f,
+                    spawnInterval = 0.32f,
                     spawnBatchCount = 7,
-                    maxAliveCap = 315,
-                    hpMultiplier = 2.55f,
-                    speedMultiplier = 1.06f,
-                    spawnPool = new[] { sos.orcTank, sos.brute, sos.elfArcher, sos.elfMage, sos.poisonFlower, sos.orcWarlord, sos.miniElite },
-                    spawnWeights = new[] { 0.20f, 0.16f, 0.18f, 0.18f, 0.14f, 0.08f, 0.06f }
-                },
-                new WaveStageEntry
-                {
-                    startTimeSeconds = 720f,
-                    endTimeSeconds = 900f,
-                    spawnInterval = 0.30f,
-                    spawnBatchCount = 8,
-                    maxAliveCap = 345,
-                    hpMultiplier = 3.45f,
-                    speedMultiplier = 1.14f,
-                    spawnPool = new[] { sos.orcTank, sos.elfMage, sos.elfArcher, sos.poisonFlower, sos.orcWarlord, sos.miniElite },
-                    spawnWeights = new[] { 0.24f, 0.22f, 0.18f, 0.14f, 0.12f, 0.10f }
+                    maxAliveCap = 340,
+                    hpMultiplier = 3.10f,
+                    speedMultiplier = 1.12f,
+                    spawnPool = new[] { sos.orcTank, sos.brute, sos.runner, sos.goblinRaider, sos.orcWarlord, sos.miniElite, sos.elfArcher, sos.elfMage, sos.poisonFlower },
+                    spawnWeights = new[] { 0.24f, 0.18f, 0.18f, 0.12f, 0.09f, 0.07f, 0.04f, 0.04f, 0.04f }
                 }
             };
 
+            // Every-minute major event cadence: 60s Swarm, 120s Boss, 180s Tank-Push Phalanx Swarm, 240s Boss, 300s Final Boss
             config.surges = new[]
             {
                 new SurgeEventEntry
                 {
                     triggerTimeSeconds = 60f,
                     enemyData = sos.fly,
-                    count = 24,
+                    count = 28,
                     isCircleFormation = true,
                     announcement = "SWARM FLY ENCIRCLEMENT!"
                 },
                 new SurgeEventEntry
                 {
                     triggerTimeSeconds = 180f,
-                    enemyData = sos.goblinRaider,
-                    count = 28,
-                    isCircleFormation = true,
-                    announcement = "GOBLIN RAIDING PARTY!"
-                },
-                new SurgeEventEntry
-                {
-                    triggerTimeSeconds = 420f,
                     enemyData = sos.orcTank,
                     count = 16,
                     isCircleFormation = true,
-                    announcement = "ORC IRONCLAD PHALANX!"
+                    announcement = "TANK-PUSH PHALANX SWARM!"
                 },
                 new SurgeEventEntry
                 {
-                    triggerTimeSeconds = 420.5f,
-                    enemyData = sos.elfMage,
-                    count = 12,
+                    triggerTimeSeconds = 180.5f,
+                    enemyData = sos.runner,
+                    count = 24,
                     isCircleFormation = true,
                     announcement = ""
-                },
-                new SurgeEventEntry
-                {
-                    triggerTimeSeconds = 660f,
-                    enemyData = sos.orcWarlord,
-                    count = 4,
-                    isCircleFormation = true,
-                    announcement = "ORC WARLORD VANGUARD!"
                 }
             };
 
@@ -1562,7 +1544,7 @@ namespace SurvivorIO.Editor
             {
                 new BossEventEntry
                 {
-                    triggerTimeSeconds = 300f,
+                    triggerTimeSeconds = 120f,
                     bossData = sos.bossGoblin,
                     arenaHalfWidth = 10f,
                     arenaHalfHeight = 14f,
@@ -1570,7 +1552,7 @@ namespace SurvivorIO.Editor
                 },
                 new BossEventEntry
                 {
-                    triggerTimeSeconds = 600f,
+                    triggerTimeSeconds = 240f,
                     bossData = sos.bossElf,
                     arenaHalfWidth = 10f,
                     arenaHalfHeight = 14f,
@@ -1578,7 +1560,7 @@ namespace SurvivorIO.Editor
                 },
                 new BossEventEntry
                 {
-                    triggerTimeSeconds = 900f,
+                    triggerTimeSeconds = 300f,
                     bossData = sos.boss,
                     arenaHalfWidth = 11f,
                     arenaHalfHeight = 15f,
@@ -2086,7 +2068,7 @@ namespace SurvivorIO.Editor
             xpFillImg.fillMethod = Image.FillMethod.Horizontal;
             xpFillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
             xpFillImg.fillAmount = 0f;
-            xpFillImg.color = AccentCyan;
+            xpFillImg.color = BarFillFrost;
             xpFillImg.raycastTarget = false;
 
             // Level Badge right-aligned on XP Bar
@@ -2126,7 +2108,7 @@ namespace SurvivorIO.Editor
             Image killBg = killBox.gameObject.AddComponent<Image>();
             killBg.sprite = barBg;
             killBg.type = Image.Type.Sliced;
-            killBg.color = new Color(0.08f, 0.10f, 0.16f, 0.72f);
+            killBg.color = new Color(0.055f, 0.063f, 0.082f, 0.84f);
             killBg.raycastTarget = false;
 
             RectTransform skullRt = CreateRect("SkullIcon", killBox);
@@ -2254,7 +2236,7 @@ namespace SurvivorIO.Editor
             bossRoot.anchoredPosition = new Vector2(0f, -346f);
             bossRoot.sizeDelta = new Vector2(760f, 64f);
 
-            TMP_Text bossNameText = CreateTMP("BossNameText", bossRoot, "DREAD MECH OVERLORD", 24f, FontStyles.Bold, new Color(1f, 0.85f, 0.35f, 1f), TextAlignmentOptions.Center);
+            TMP_Text bossNameText = CreateTMP("BossNameText", bossRoot, "DREAD MECH OVERLORD", 24f, FontStyles.Bold, TextPrimary, TextAlignmentOptions.Center);
             bossNameText.rectTransform.anchorMin = new Vector2(0f, 1f);
             bossNameText.rectTransform.anchorMax = new Vector2(1f, 1f);
             bossNameText.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -2299,7 +2281,7 @@ namespace SurvivorIO.Editor
             Image announceBg = announceRoot.gameObject.AddComponent<Image>();
             announceBg.sprite = panel9Slice;
             announceBg.type = Image.Type.Sliced;
-            announceBg.color = new Color(0.08f, 0.10f, 0.18f, 0.92f);
+            announceBg.color = PanelSlate;
             announceBg.raycastTarget = false;
 
             CanvasGroup announceGroup = announceRoot.gameObject.AddComponent<CanvasGroup>();
@@ -2307,7 +2289,7 @@ namespace SurvivorIO.Editor
             announceGroup.blocksRaycasts = false;
             announceGroup.interactable = false;
 
-            TMP_Text announceText = CreateTMP("AnnouncementText", announceRoot, "SWARM INCOMING!", 36f, FontStyles.Bold, new Color(1f, 0.85f, 0.24f, 1f), TextAlignmentOptions.Center);
+            TMP_Text announceText = CreateTMP("AnnouncementText", announceRoot, "SWARM INCOMING!", 36f, FontStyles.Bold, TextPrimary, TextAlignmentOptions.Center);
             StretchFull(announceText.rectTransform, 16f, 16f, 8f, 8f);
             announceText.enableAutoSizing = true;
             announceText.fontSizeMin = 20f;
@@ -2355,7 +2337,7 @@ namespace SurvivorIO.Editor
             Image bg = root.gameObject.AddComponent<Image>();
             bg.sprite = panel9Slice;
             bg.type = Image.Type.Sliced;
-            bg.color = new Color(0.08f, 0.06f, 0.16f, 0.92f);
+            bg.color = PanelSlate;
             bg.raycastTarget = true;
 
             // Left info block: DPS + Peak + Total on top, Scaling readout on bottom
@@ -2365,7 +2347,7 @@ namespace SurvivorIO.Editor
                 "DPS: 0  |  PEAK: 0  |  DMG: 0",
                 26f,
                 FontStyles.Bold,
-                new Color(0.98f, 0.86f, 0.30f, 1f),
+                TextPrimary,
                 TextAlignmentOptions.MidlineLeft);
             dpsText.rectTransform.anchorMin = new Vector2(0f, 0.50f);
             dpsText.rectTransform.anchorMax = new Vector2(0.62f, 1f);
@@ -2382,7 +2364,7 @@ namespace SurvivorIO.Editor
                 "UNLIMITED SANDBOX  |  HP x1.00  DMG x1.00",
                 21f,
                 FontStyles.Bold,
-                new Color(0.76f, 0.88f, 1f, 1f),
+                TextSilver,
                 TextAlignmentOptions.MidlineLeft);
             scaleText.rectTransform.anchorMin = new Vector2(0f, 0f);
             scaleText.rectTransform.anchorMax = new Vector2(0.62f, 0.50f);
@@ -2406,9 +2388,9 @@ namespace SurvivorIO.Editor
             hlg.childForceExpandWidth = true;
             hlg.childForceExpandHeight = true;
 
-            Button lvBtn = CreateSandboxActionButton("LevelUpNowButton", btnRow, "+LV", new Color(0.18f, 0.68f, 0.96f, 1f), barFill);
-            Button bossBtn = CreateSandboxActionButton("SpawnBossButton", btnRow, "+BOSS", new Color(0.88f, 0.24f, 0.30f, 1f), barFill);
-            Button surgeBtn = CreateSandboxActionButton("SpawnSurgeButton", btnRow, "+SURGE", new Color(0.62f, 0.28f, 0.92f, 1f), barFill);
+            Button lvBtn = CreateSandboxActionButton("LevelUpNowButton", btnRow, "+LV", AccentGreen, barFill);
+            Button bossBtn = CreateSandboxActionButton("SpawnBossButton", btnRow, "+BOSS", AccentRed, barFill);
+            Button surgeBtn = CreateSandboxActionButton("SpawnSurgeButton", btnRow, "+SURGE", AccentGold, barFill);
 
             controller.SetupReferences(root.gameObject, dpsText, scaleText, lvBtn, bossBtn, surgeBtn, waveDirector);
             root.gameObject.SetActive(false);
@@ -2470,7 +2452,7 @@ namespace SurvivorIO.Editor
                 Image frameImg = slotRt.gameObject.AddComponent<Image>();
                 frameImg.sprite = slotFrame;
                 frameImg.type = Image.Type.Sliced;
-                frameImg.color = new Color(0.16f, 0.20f, 0.28f, 0.60f);
+                frameImg.color = new Color(0.13f, 0.145f, 0.18f, 0.72f);
                 frameImg.raycastTarget = false;
 
                 RectTransform iconRt = CreateRect("Icon", slotRt);
@@ -2518,7 +2500,7 @@ namespace SurvivorIO.Editor
                 evoBadgeRt.sizeDelta = new Vector2(20f, 20f);
                 Image evoBadgeImg = evoBadgeRt.gameObject.AddComponent<Image>();
                 evoBadgeImg.sprite = starFilled;
-                evoBadgeImg.color = new Color(1f, 0.38f, 0.82f, 1f);
+                evoBadgeImg.color = TextPrimary;
                 evoBadgeImg.raycastTarget = false;
                 evoBadgeRt.gameObject.SetActive(false);
 
@@ -2561,7 +2543,7 @@ namespace SurvivorIO.Editor
 
             AttachModernModalAnimator(modalRoot, panelRt);
 
-            TMP_Text headerTitle = CreateTMP("HeaderTitle", panelRt, "LEVEL UP!", 58f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text headerTitle = CreateTMP("HeaderTitle", panelRt, "LEVEL UP!", 58f, FontStyles.Bold, TextPrimary, TextAlignmentOptions.Center);
             headerTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             headerTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             headerTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -2662,7 +2644,7 @@ namespace SurvivorIO.Editor
             Image glowImg = glowRt.gameObject.AddComponent<Image>();
             glowImg.sprite = cardEvo;
             glowImg.type = Image.Type.Sliced;
-            glowImg.color = new Color(1f, 0.82f, 0.25f, 0.45f);
+            glowImg.color = new Color(0.95f, 0.96f, 1f, 0.45f);
             glowImg.raycastTarget = false;
             glowRt.gameObject.SetActive(false);
 
@@ -2677,7 +2659,7 @@ namespace SurvivorIO.Editor
             Image iconFrameImg = iconFrameRt.gameObject.AddComponent<Image>();
             iconFrameImg.sprite = slotFrame;
             iconFrameImg.type = Image.Type.Sliced;
-            iconFrameImg.color = new Color(0.18f, 0.24f, 0.36f, 0.95f);
+            iconFrameImg.color = CardSlate;
             iconFrameImg.raycastTarget = false;
 
             RectTransform iconRt = CreateRect("Icon", iconFrameRt);
@@ -2697,7 +2679,7 @@ namespace SurvivorIO.Editor
             Image badgeBg = badgeRt.gameObject.AddComponent<Image>();
             badgeBg.sprite = barFill;
             badgeBg.type = Image.Type.Sliced;
-            badgeBg.color = new Color(0.18f, 0.78f, 0.34f, 1f);
+            badgeBg.color = AccentGold;
             badgeBg.raycastTarget = false;
 
             TMP_Text badgeLabel = CreateTMP("BadgeText", badgeRt, "NEW", 22f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
@@ -2714,7 +2696,7 @@ namespace SurvivorIO.Editor
             AddOutlineShadow(titleText.gameObject);
 
             // Description
-            TMP_Text descText = CreateTMP("DescriptionText", cardRt, "Upgrade description goes here.", 24f, FontStyles.Normal, new Color(0.84f, 0.90f, 0.97f, 1f), TextAlignmentOptions.TopLeft);
+            TMP_Text descText = CreateTMP("DescriptionText", cardRt, "Upgrade description goes here.", 24f, FontStyles.Normal, TextSilver, TextAlignmentOptions.TopLeft);
             descText.textWrappingMode = TextWrappingModes.Normal;
             descText.rectTransform.anchorMin = new Vector2(0f, 0f);
             descText.rectTransform.anchorMax = new Vector2(1f, 1f);
@@ -2760,7 +2742,7 @@ namespace SurvivorIO.Editor
             Image synergyBg = synergyRt.gameObject.AddComponent<Image>();
             synergyBg.sprite = slotFrame;
             synergyBg.type = Image.Type.Sliced;
-            synergyBg.color = new Color(0.14f, 0.18f, 0.28f, 0.95f);
+            synergyBg.color = CardInset;
             synergyBg.raycastTarget = false;
 
             RectTransform synIconRt = CreateRect("SynergyIcon", synergyRt);
@@ -2819,7 +2801,7 @@ namespace SurvivorIO.Editor
 
             AttachModernModalAnimator(modalRoot, card);
 
-            TMP_Text title = CreateTMP("WheelTitle", card, "LUCKY CHEST!", 50f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text title = CreateTMP("WheelTitle", card, "LUCKY CHEST!", 50f, FontStyles.Bold, TextPrimary, TextAlignmentOptions.Center);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -2827,7 +2809,7 @@ namespace SurvivorIO.Editor
             title.rectTransform.sizeDelta = new Vector2(-40f, 62f);
             AddOutlineShadow(title.gameObject);
 
-            TMP_Text subtitle = CreateTMP("WheelSubtitle", card, "SPINNING FOR JACKPOT UPGRADES...", 26f, FontStyles.Bold, new Color(0.74f, 0.90f, 1f, 1f), TextAlignmentOptions.Center);
+            TMP_Text subtitle = CreateTMP("WheelSubtitle", card, "SPINNING FOR JACKPOT UPGRADES...", 26f, FontStyles.Bold, TextSilver, TextAlignmentOptions.Center);
             subtitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             subtitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             subtitle.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -2860,7 +2842,7 @@ namespace SurvivorIO.Editor
                 Image hiImg = sRt.gameObject.AddComponent<Image>();
                 hiImg.sprite = slotFrame;
                 hiImg.type = Image.Type.Sliced;
-                hiImg.color = new Color(0.28f, 0.34f, 0.46f, 0.65f);
+                hiImg.color = new Color(0.22f, 0.24f, 0.29f, 0.72f);
                 hiImg.raycastTarget = false;
 
                 RectTransform iconRt = CreateRect("Icon", sRt);
@@ -2884,7 +2866,7 @@ namespace SurvivorIO.Editor
             Image rewardsBg = rewardsBox.gameObject.AddComponent<Image>();
             rewardsBg.sprite = panel9Slice;
             rewardsBg.type = Image.Type.Sliced;
-            rewardsBg.color = new Color(0.08f, 0.10f, 0.18f, 0.90f);
+            rewardsBg.color = CardInset;
             rewardsBg.raycastTarget = false;
 
             VerticalLayoutGroup rVlg = rewardsBox.gameObject.AddComponent<VerticalLayoutGroup>();
@@ -2908,7 +2890,7 @@ namespace SurvivorIO.Editor
                 Image rowBg = rowRt.gameObject.AddComponent<Image>();
                 rowBg.sprite = slotFrame;
                 rowBg.type = Image.Type.Sliced;
-                rowBg.color = new Color(0.16f, 0.21f, 0.34f, 0.92f);
+                rowBg.color = CardSlate;
                 rowBg.raycastTarget = false;
 
                 RectTransform rIconRt = CreateRect("Icon", rowRt);
@@ -2921,7 +2903,7 @@ namespace SurvivorIO.Editor
                 rIconImg.preserveAspect = true;
                 rIconImg.raycastTarget = false;
 
-                TMP_Text rTitle = CreateTMP("Title", rowRt, "Upgrade", 24f, FontStyles.Bold, new Color(1f, 0.88f, 0.34f, 1f), TextAlignmentOptions.MidlineLeft);
+                TMP_Text rTitle = CreateTMP("Title", rowRt, "Upgrade", 24f, FontStyles.Bold, TextPrimary, TextAlignmentOptions.MidlineLeft);
                 rTitle.rectTransform.anchorMin = new Vector2(0f, 0.50f);
                 rTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
                 rTitle.rectTransform.offsetMin = new Vector2(86f, 0f);
@@ -2931,7 +2913,7 @@ namespace SurvivorIO.Editor
                 rTitle.fontSizeMax = 24f;
                 rTitle.overflowMode = TextOverflowModes.Ellipsis;
 
-                TMP_Text rDesc = CreateTMP("Desc", rowRt, "Description", 20f, FontStyles.Normal, new Color(0.84f, 0.90f, 0.96f, 1f), TextAlignmentOptions.MidlineLeft);
+                TMP_Text rDesc = CreateTMP("Desc", rowRt, "Description", 20f, FontStyles.Normal, TextSilver, TextAlignmentOptions.MidlineLeft);
                 rDesc.rectTransform.anchorMin = new Vector2(0f, 0f);
                 rDesc.rectTransform.anchorMax = new Vector2(1f, 0.50f);
                 rDesc.rectTransform.offsetMin = new Vector2(86f, 4f);
@@ -2954,7 +2936,7 @@ namespace SurvivorIO.Editor
                 Vector2.zero,
                 new Vector2(520f, 92f),
                 barFill,
-                new Color(0.95f, 0.72f, 0.14f, 1f),
+                AccentGold,
                 "CLAIM REWARDS!",
                 32f);
             RectTransform cRt = claimBtn.GetComponent<RectTransform>();
@@ -3008,7 +2990,7 @@ namespace SurvivorIO.Editor
 
             AttachModernModalAnimator(modalRoot, card);
 
-            TMP_Text title = CreateTMP("ReviveTitle", card, "SECOND CHANCE!", 54f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text title = CreateTMP("ReviveTitle", card, "SECOND CHANCE!", 54f, FontStyles.Bold, TextPrimary, TextAlignmentOptions.Center);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -3016,7 +2998,7 @@ namespace SurvivorIO.Editor
             title.rectTransform.sizeDelta = new Vector2(-40f, 70f);
             AddOutlineShadow(title.gameObject);
 
-            TMP_Text subtitle = CreateTMP("ReviveSubtitle", card, "Revive at 100% HP with a 3s Invulnerability Shockwave!", 26f, FontStyles.Normal, new Color(0.84f, 0.90f, 0.98f, 1f), TextAlignmentOptions.Center);
+            TMP_Text subtitle = CreateTMP("ReviveSubtitle", card, "Revive at 100% HP with a 3s Invulnerability Shockwave!", 26f, FontStyles.Normal, TextSilver, TextAlignmentOptions.Center);
             subtitle.textWrappingMode = TextWrappingModes.Normal;
             subtitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             subtitle.rectTransform.anchorMax = new Vector2(1f, 1f);
@@ -3039,7 +3021,7 @@ namespace SurvivorIO.Editor
             Image trackImg = barTrack.gameObject.AddComponent<Image>();
             trackImg.sprite = barBg;
             trackImg.type = Image.Type.Sliced;
-            trackImg.color = new Color(0.08f, 0.10f, 0.16f, 0.95f);
+            trackImg.color = CardInset;
             trackImg.raycastTarget = false;
 
             RectTransform fillRt = CreateRect("CountdownFill", barTrack);
@@ -3050,7 +3032,7 @@ namespace SurvivorIO.Editor
             fillImg.fillMethod = Image.FillMethod.Horizontal;
             fillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
             fillImg.fillAmount = 1f;
-            fillImg.color = new Color(0.22f, 0.90f, 0.44f, 1f);
+            fillImg.color = BarFillFrost;
             fillImg.raycastTarget = false;
 
             Button reviveBtn = CreateStyledButton(
@@ -3059,7 +3041,7 @@ namespace SurvivorIO.Editor
                 new Vector2(0f, -138f),
                 new Vector2(560f, 102f),
                 barFill,
-                new Color(0.18f, 0.78f, 0.36f, 1f),
+                AccentGreen,
                 "REVIVE (FREE AD)",
                 34f);
             TMP_Text reviveLbl = reviveBtn.GetComponentInChildren<TMP_Text>();
@@ -3070,7 +3052,7 @@ namespace SurvivorIO.Editor
                 new Vector2(0f, -252f),
                 new Vector2(420f, 76f),
                 barFill,
-                new Color(0.46f, 0.24f, 0.28f, 1f),
+                AccentRed,
                 "GIVE UP",
                 28f);
             TMP_Text giveUpLbl = giveUpBtn.GetComponentInChildren<TMP_Text>();
@@ -3108,17 +3090,17 @@ namespace SurvivorIO.Editor
             Image bg = box.gameObject.AddComponent<Image>();
             bg.sprite = panel9Slice;
             bg.type = Image.Type.Sliced;
-            bg.color = new Color(0.08f, 0.11f, 0.18f, 0.92f);
+            bg.color = CardInset;
             bg.raycastTarget = false;
 
-            TMP_Text header = CreateTMP("HeaderText", box, "DAMAGE BREAKDOWN", 24f, FontStyles.Bold, new Color(1f, 0.85f, 0.32f, 1f), TextAlignmentOptions.Center);
+            TMP_Text header = CreateTMP("HeaderText", box, "DAMAGE BREAKDOWN", 24f, FontStyles.Bold, TextPrimary, TextAlignmentOptions.Center);
             header.rectTransform.anchorMin = new Vector2(0f, 1f);
             header.rectTransform.anchorMax = new Vector2(1f, 1f);
             header.rectTransform.pivot = new Vector2(0.5f, 1f);
             header.rectTransform.anchoredPosition = new Vector2(0f, -12f);
             header.rectTransform.sizeDelta = new Vector2(-24f, 34f);
 
-            TMP_Text emptyLbl = CreateTMP("EmptyStateText", box, "No combat damage recorded yet.", 22f, FontStyles.Italic, new Color(0.68f, 0.76f, 0.88f, 1f), TextAlignmentOptions.Center);
+            TMP_Text emptyLbl = CreateTMP("EmptyStateText", box, "No combat damage recorded yet.", 22f, FontStyles.Italic, TextMuted, TextAlignmentOptions.Center);
             emptyLbl.rectTransform.anchorMin = new Vector2(0f, 0f);
             emptyLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
             emptyLbl.rectTransform.offsetMin = new Vector2(20f, 16f);
@@ -3156,7 +3138,7 @@ namespace SurvivorIO.Editor
                 nameTxt.fontSizeMax = 21f;
                 nameTxt.overflowMode = TextOverflowModes.Ellipsis;
 
-                TMP_Text dmgTxt = CreateTMP("DamageValue", rowRt, "0", 20f, FontStyles.Bold, new Color(0.96f, 0.90f, 0.62f, 1f), TextAlignmentOptions.MidlineRight);
+                TMP_Text dmgTxt = CreateTMP("DamageValue", rowRt, "0", 20f, FontStyles.Bold, TextPearl, TextAlignmentOptions.MidlineRight);
                 dmgTxt.rectTransform.anchorMin = new Vector2(0.56f, 0.42f);
                 dmgTxt.rectTransform.anchorMax = new Vector2(0.84f, 1f);
                 dmgTxt.rectTransform.offsetMin = Vector2.zero;
@@ -3165,7 +3147,7 @@ namespace SurvivorIO.Editor
                 dmgTxt.fontSizeMin = 15f;
                 dmgTxt.fontSizeMax = 20f;
 
-                TMP_Text pctTxt = CreateTMP("PercentValue", rowRt, "0%", 20f, FontStyles.Bold, new Color(0.56f, 0.88f, 1f, 1f), TextAlignmentOptions.MidlineRight);
+                TMP_Text pctTxt = CreateTMP("PercentValue", rowRt, "0%", 20f, FontStyles.Bold, TextSilver, TextAlignmentOptions.MidlineRight);
                 pctTxt.rectTransform.anchorMin = new Vector2(0.84f, 0.42f);
                 pctTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
                 pctTxt.rectTransform.offsetMin = Vector2.zero;
@@ -3182,7 +3164,7 @@ namespace SurvivorIO.Editor
                 Image trackImg = trackRt.gameObject.AddComponent<Image>();
                 trackImg.sprite = barBg;
                 trackImg.type = Image.Type.Sliced;
-                trackImg.color = new Color(0.05f, 0.07f, 0.12f, 0.95f);
+                trackImg.color = new Color(0.045f, 0.050f, 0.065f, 0.95f);
                 trackImg.raycastTarget = false;
 
                 RectTransform fillRt = CreateRect("BarFill", trackRt);
@@ -3193,7 +3175,7 @@ namespace SurvivorIO.Editor
                 fillImg.fillMethod = Image.FillMethod.Horizontal;
                 fillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
                 fillImg.fillAmount = 0f;
-                fillImg.color = new Color(1f, 0.78f, 0.22f, 1f);
+                fillImg.color = BarFillFrost;
                 fillImg.raycastTarget = false;
 
                 rowRt.gameObject.SetActive(false);
@@ -3306,7 +3288,7 @@ namespace SurvivorIO.Editor
 
             AttachModernModalAnimator(endRoot, cardRt);
 
-            TMP_Text headerTitle = CreateTMP("EndTitleText", cardRt, "VICTORY!", 60f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text headerTitle = CreateTMP("EndTitleText", cardRt, "VICTORY!", 60f, FontStyles.Bold, TextPrimary, TextAlignmentOptions.Center);
             headerTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             headerTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             headerTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -3325,7 +3307,7 @@ namespace SurvivorIO.Editor
             Image statsBg = statsBox.gameObject.AddComponent<Image>();
             statsBg.sprite = panel9Slice;
             statsBg.type = Image.Type.Sliced;
-            statsBg.color = new Color(0.08f, 0.11f, 0.18f, 0.90f);
+            statsBg.color = CardInset;
             statsBg.raycastTarget = false;
 
             TMP_Text survivalVal = CreateStatRow("SurvivalTimeRow", statsBox, 64f, "Survival Time", "00:00");
@@ -3372,7 +3354,7 @@ namespace SurvivorIO.Editor
             rowRt.sizeDelta = new Vector2(-64f, 64f);
             rowRt.anchoredPosition = new Vector2(0f, yPos);
 
-            TMP_Text lbl = CreateTMP("Label", rowRt, label, 30f, FontStyles.Normal, new Color(0.76f, 0.84f, 0.95f, 1f), TextAlignmentOptions.MidlineLeft);
+            TMP_Text lbl = CreateTMP("Label", rowRt, label, 30f, FontStyles.Normal, TextSilver, TextAlignmentOptions.MidlineLeft);
             lbl.rectTransform.anchorMin = new Vector2(0f, 0f);
             lbl.rectTransform.anchorMax = new Vector2(0.6f, 1f);
             lbl.rectTransform.offsetMin = Vector2.zero;

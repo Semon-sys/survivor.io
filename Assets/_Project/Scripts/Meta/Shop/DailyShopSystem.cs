@@ -64,11 +64,21 @@ namespace SurvivorIO.Meta.Shop
 
         private void Awake()
         {
-            Initialize();
+            if (MetaServices.DailyShop is MonoBehaviour existing && existing != null && !ReferenceEquals(existing, this))
+            {
+                return;
+            }
+
+            MetaServices.DailyShop = this;
         }
 
         private void Start()
         {
+            if (!ReferenceEquals(MetaServices.DailyShop, this))
+            {
+                return;
+            }
+
             EnsureOffersGenerated();
         }
 
@@ -82,10 +92,17 @@ namespace SurvivorIO.Meta.Shop
 
         /// <summary>
         /// Idempotent bootstrap entry point. Safe to call from AppBootstrap or Awake.
+        /// Guards against duplicate scene reloads clobbering the DontDestroyOnLoad singleton.
         /// </summary>
         public void Initialize()
         {
+            if (MetaServices.DailyShop is MonoBehaviour existing && existing != null && !ReferenceEquals(existing, this))
+            {
+                return;
+            }
+
             MetaServices.DailyShop = this;
+            _isAwaitingRefreshAd = false;
             if (MetaServices.Save != null && MetaServices.Save.IsLoaded)
             {
                 EnsureOffersGenerated();
@@ -189,8 +206,14 @@ namespace SurvivorIO.Meta.Shop
 
         public void RefreshWithAd(Action onRefreshed)
         {
+            if (_isAwaitingRefreshAd && (!MetaEvents.HasSimulatedAdListeners || (SurvivorIO.Meta.UI.MetaNavigationController.ActiveInstance != null && !SurvivorIO.Meta.UI.MetaNavigationController.ActiveInstance.IsAdPlaying)))
+            {
+                _isAwaitingRefreshAd = false;
+            }
+
             if (_isAwaitingRefreshAd)
             {
+                MetaEvents.RaiseToastRequested("An ad is already playing.");
                 return;
             }
 
@@ -214,31 +237,40 @@ namespace SurvivorIO.Meta.Shop
             }
 
             _isAwaitingRefreshAd = true;
-            ads.ShowRewardedAd(
-                RefreshAdPlacementId,
-                onRewarded: () =>
-                {
-                    _isAwaitingRefreshAd = false;
-
-                    ShopPitySave shop = GetShopSave();
-                    if (shop == null || shop.dailyShopRefreshedByAdToday)
+            try
+            {
+                ads.ShowRewardedAd(
+                    RefreshAdPlacementId,
+                    onRewarded: () =>
                     {
-                        return;
-                    }
+                        _isAwaitingRefreshAd = false;
 
-                    shop.dailyShopRefreshedByAdToday = true;
-                    GenerateOffersInternal(shop, markImmediateSave: true);
-                    MetaEvents.RaiseToastRequested("Daily Shop refreshed!");
-                    onRefreshed?.Invoke();
-                },
-                onFailed: reason =>
-                {
-                    _isAwaitingRefreshAd = false;
-                    if (!string.IsNullOrEmpty(reason))
+                        ShopPitySave shop = GetShopSave();
+                        if (shop == null || shop.dailyShopRefreshedByAdToday)
+                        {
+                            return;
+                        }
+
+                        shop.dailyShopRefreshedByAdToday = true;
+                        GenerateOffersInternal(shop, markImmediateSave: true);
+                        MetaEvents.RaiseToastRequested("Daily Shop refreshed!");
+                        onRefreshed?.Invoke();
+                    },
+                    onFailed: reason =>
                     {
-                        MetaEvents.RaiseToastRequested(reason);
-                    }
-                });
+                        _isAwaitingRefreshAd = false;
+                        if (!string.IsNullOrEmpty(reason))
+                        {
+                            MetaEvents.RaiseToastRequested(reason);
+                        }
+                    });
+            }
+            catch (Exception ex)
+            {
+                _isAwaitingRefreshAd = false;
+                Debug.LogException(ex);
+                MetaEvents.RaiseToastRequested("Ad failed to start. Please try again.");
+            }
         }
 
         private void GenerateOffersInternal(ShopPitySave shop, bool markImmediateSave)

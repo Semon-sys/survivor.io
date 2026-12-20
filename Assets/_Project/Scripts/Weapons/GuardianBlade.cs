@@ -6,6 +6,7 @@ namespace SurvivorIO.Weapons
     public sealed class GuardianBlade : MonoBehaviour, IPoolable
     {
         private const int HitHistoryCapacity = 64;
+        private const float MaxBladeScale = 1.65f;
 
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private float baseHitRadius = 0.55f;
@@ -51,26 +52,47 @@ namespace SurvivorIO.Weapons
         {
             ClearHitHistory();
             isActive = false;
+            damage = 0f;
+            knockbackForce = 0f;
+            currentScale = 1f;
+            hitRadius = baseHitRadius;
+            spinSpeed = baseSpinSpeedDeg;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = Color.white;
+            }
         }
 
         public void OnReturnToPool()
         {
             ClearHitHistory();
             isActive = false;
+            damage = 0f;
+            knockbackForce = 0f;
+            currentScale = 1f;
+            hitRadius = baseHitRadius;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
         }
 
         public void Configure(float dmg, float knockback, float areaScale, Sprite bladeSprite, bool isEvolved)
         {
-            damage = dmg;
-            knockbackForce = knockback;
-            currentScale = Mathf.Max(0.3f, areaScale);
+            damage = Mathf.Max(1f, dmg);
+            knockbackForce = Mathf.Max(0f, knockback);
+            currentScale = Mathf.Clamp(areaScale, 0.35f, MaxBladeScale);
             hitRadius = baseHitRadius * currentScale;
             spinSpeed = isEvolved ? baseSpinSpeedDeg * 1.6f : baseSpinSpeedDeg;
 
             transform.localScale = new Vector3(currentScale, currentScale, 1f);
-            if (spriteRenderer != null && bladeSprite != null)
+            if (spriteRenderer != null)
             {
-                spriteRenderer.sprite = bladeSprite;
+                if (bladeSprite != null)
+                {
+                    spriteRenderer.sprite = bladeSprite;
+                }
+                spriteRenderer.color = Color.white;
             }
 
             isActive = true;

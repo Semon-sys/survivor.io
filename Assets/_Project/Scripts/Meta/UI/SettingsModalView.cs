@@ -149,13 +149,17 @@ namespace SurvivorIO.Meta.UI
                 giftCodeFeedbackText.text = string.Empty;
             }
 
-            if (modalRoot != null)
+            GameObject target = modalRoot != null ? modalRoot : gameObject;
+            target.SetActive(true);
+            transform.SetAsLastSibling();
+            if (target != gameObject)
             {
-                modalRoot.SetActive(true);
+                target.transform.SetAsLastSibling();
             }
-            else
+            if (target.TryGetComponent(out CanvasGroup cg))
             {
-                gameObject.SetActive(true);
+                cg.interactable = true;
+                cg.blocksRaycasts = true;
             }
 
             Refresh();
@@ -410,7 +414,7 @@ namespace SurvivorIO.Meta.UI
 
             if (toggle.graphic != null)
             {
-                toggle.graphic.color = isOn ? new Color(0.16f, 0.68f, 0.32f, 1f) : new Color(0f, 0f, 0f, 0f);
+                toggle.graphic.color = isOn ? MetaUIHelper.ColorBtnGoldBright : new Color(0f, 0f, 0f, 0f);
             }
 
             if (stateLabel == null && toggle.targetGraphic != null)
@@ -441,7 +445,7 @@ namespace SurvivorIO.Meta.UI
             if (stateLabel != null)
             {
                 stateLabel.text = isOn ? "ON" : "OFF";
-                stateLabel.color = isOn ? Color.white : new Color(0.72f, 0.78f, 0.88f, 1f);
+                stateLabel.color = isOn ? Color.white : MetaUIHelper.ColorTextSecondary;
             }
         }
 

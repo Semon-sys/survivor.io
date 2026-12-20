@@ -319,19 +319,19 @@ namespace SurvivorIO.Meta.UI
                     Color cardBg;
                     if (isSelected)
                     {
-                        cardBg = new Color(0.28f, 0.24f, 0.14f, 0.98f);
+                        cardBg = MetaUIHelper.ColorCardGlassHighlight;
                     }
                     else if (isSGrade)
                     {
-                        cardBg = new Color(0.28f, 0.18f, 0.36f, 0.96f);
+                        cardBg = new Color(0.17f, 0.19f, 0.24f, 0.98f);
                     }
                     else if (unlocked)
                     {
-                        cardBg = new Color(0.18f, 0.24f, 0.34f, 0.96f);
+                        cardBg = MetaUIHelper.ColorCardGlassActive;
                     }
                     else
                     {
-                        cardBg = new Color(0.14f, 0.16f, 0.22f, 0.90f);
+                        cardBg = MetaUIHelper.ColorCardGlassDim;
                     }
 
                     MetaCardRowUI card = GetOrCreateHeroCard(visibleCount++);

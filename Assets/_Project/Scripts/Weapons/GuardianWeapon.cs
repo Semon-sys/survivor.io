@@ -7,11 +7,17 @@ namespace SurvivorIO.Weapons
     public sealed class GuardianWeapon : IWeaponController
     {
         private const float BaseOrbitRadius = 2.35f;
+        private const float MaxOrbitRadius = 4.2f;
+        private const float MaxBladeScale = 1.65f;
+        private const float MaxAngularSpeedRad = 7.5f;
         private const float DefaultNormalAngularSpeed = 3.4f;
         private const float DefaultEvoAngularSpeed = 5.4f;
         private const float DefaultActiveDuration = 4.0f;
+        private const float MaxActiveDuration = 7.5f;
         private const float DefaultCooldownDuration = 3.0f;
+        private const float MinCooldownDuration = 0.5f;
         private const float FadeTransitionDuration = 0.22f;
+        private const int MaxBladeCount = 6;
         private const int EvoMinimumBladeCount = 6;
 
         private readonly List<GuardianBlade> activeBlades = new List<GuardianBlade>(8);
@@ -45,9 +51,15 @@ namespace SurvivorIO.Weapons
 
         public void SetLevel(int level, bool isEvolved)
         {
-            CurrentLevel = level;
+            if (IsEvolved)
+            {
+                return;
+            }
+
+            int prevLevel = CurrentLevel;
             IsEvolved = isEvolved;
-            currentStats = Data != null ? Data.GetStats(level, isEvolved) : default;
+            CurrentLevel = isEvolved ? WeaponManager.EvoLevel : Mathf.Clamp(level, 1, WeaponManager.MaxNormalLevel);
+            currentStats = Data != null ? Data.GetStats(CurrentLevel, IsEvolved) : default;
 
             if (IsEvolved)
             {
@@ -64,6 +76,11 @@ namespace SurvivorIO.Weapons
             else if (bladesActive)
             {
                 SyncBladeCountAndStats();
+            }
+            else if (CurrentLevel > prevLevel && player != null && world != null)
+            {
+                // Wake blades immediately when upgraded so the player feels the level-up right away
+                ActivateBlades();
             }
         }
 
@@ -106,7 +123,8 @@ namespace SurvivorIO.Weapons
                 {
                     DeactivateBlades();
                     float baseCd = currentStats.cooldown > 0f ? currentStats.cooldown : DefaultCooldownDuration;
-                    stateTimer = Mathf.Max(0.25f, baseCd * mods.cooldownMultiplier);
+                    float cdMult = Mathf.Max(WeaponManager.MinCooldownMultiplier, mods.cooldownMultiplier);
+                    stateTimer = Mathf.Max(MinCooldownDuration, baseCd * cdMult);
                 }
             }
             else
@@ -136,7 +154,8 @@ namespace SurvivorIO.Weapons
 
             PlayerStatModifiers mods = player.StatModifiers;
             float baseDuration = currentStats.duration > 0f ? currentStats.duration : DefaultActiveDuration;
-            stateTimer = Mathf.Max(0.5f, baseDuration * mods.durationMultiplier);
+            float durMult = Mathf.Clamp(mods.durationMultiplier > 0f ? mods.durationMultiplier : 1f, 0.25f, WeaponManager.MaxDurationMultiplier);
+            stateTimer = Mathf.Clamp(baseDuration * durMult, 1.0f, MaxActiveDuration);
 
             SyncBladeCountAndStats();
             if (SurvivorIO.Juice.ProceduralAudioManager.Instance != null)
@@ -178,9 +197,19 @@ namespace SurvivorIO.Weapons
                 return;
             }
 
-            int desiredCount = IsEvolved
+            // Prune any externally deactivated or destroyed blade references before syncing
+            for (int i = activeBlades.Count - 1; i >= 0; i--)
+            {
+                if (activeBlades[i] == null || !activeBlades[i].gameObject.activeInHierarchy)
+                {
+                    activeBlades.RemoveAt(i);
+                }
+            }
+
+            int rawDesired = IsEvolved
                 ? Mathf.Max(EvoMinimumBladeCount, currentStats.projectileCount)
                 : Mathf.Max(1, currentStats.projectileCount);
+            int desiredCount = Mathf.Clamp(rawDesired, 1, MaxBladeCount);
 
             Vector2 center = player.Position;
 
@@ -237,7 +266,7 @@ namespace SurvivorIO.Weapons
 
         private void ApplyStatsToAllBlades(in PlayerStatModifiers mods)
         {
-            float dmg = currentStats.damage * mods.damageMultiplier;
+            float dmg = Mathf.Max(1f, currentStats.damage * Mathf.Max(0.1f, mods.damageMultiplier));
             float area = GetEffectiveBladeScale(in mods);
             float knockback = GetEffectiveKnockback(in mods);
             Sprite bladeSprite = IsEvolved && Data.evoProjectileSprite != null
@@ -250,14 +279,18 @@ namespace SurvivorIO.Weapons
 
             for (int i = 0; i < activeBlades.Count; i++)
             {
-                activeBlades[i].Configure(dmg, knockback, area, bladeSprite, IsEvolved);
+                if (activeBlades[i] != null)
+                {
+                    activeBlades[i].Configure(dmg, knockback, area, bladeSprite, IsEvolved);
+                }
             }
         }
 
         private float GetEffectiveBladeScale(in PlayerStatModifiers mods)
         {
             float baseScale = currentStats.areaScale > 0f ? currentStats.areaScale : (IsEvolved ? 1.3f : 1.0f);
-            return baseScale * mods.areaMultiplier;
+            float areaMult = Mathf.Clamp(mods.areaMultiplier > 0f ? mods.areaMultiplier : 1f, 0.25f, WeaponManager.MaxAreaMultiplier);
+            return Mathf.Clamp(baseScale * areaMult, 0.45f, MaxBladeScale);
         }
 
         private float GetEffectiveKnockback(in PlayerStatModifiers mods)
@@ -265,7 +298,7 @@ namespace SurvivorIO.Weapons
             float baseKnockback = currentStats.knockbackForce > 0f
                 ? currentStats.knockbackForce
                 : (IsEvolved ? 7.5f : 5.5f);
-            return baseKnockback * (1f + Mathf.Max(0f, mods.techBonuses.guardianKnockbackBonus));
+            return baseKnockback * (1f + Mathf.Clamp(mods.techBonuses.guardianKnockbackBonus, 0f, 0.60f));
         }
 
         private float GetAngularSpeedRad(in PlayerStatModifiers mods)
@@ -285,11 +318,25 @@ namespace SurvivorIO.Weapons
                 baseAngular = IsEvolved ? DefaultEvoAngularSpeed : DefaultNormalAngularSpeed;
             }
 
-            return baseAngular * (1f + Mathf.Max(0f, mods.techBonuses.guardianSpinBonus));
+            return Mathf.Clamp(baseAngular * (1f + Mathf.Clamp(mods.techBonuses.guardianSpinBonus, 0f, 0.50f)), 1.5f, MaxAngularSpeedRad);
         }
 
         private void UpdateBladePositions(float dt, float scaleFactor, in PlayerStatModifiers mods)
         {
+            // Verify blade integrity; resync if any blade was externally disabled/destroyed
+            for (int i = activeBlades.Count - 1; i >= 0; i--)
+            {
+                if (activeBlades[i] == null || !activeBlades[i].gameObject.activeInHierarchy)
+                {
+                    activeBlades.RemoveAt(i);
+                }
+            }
+
+            if (activeBlades.Count == 0 && bladesActive)
+            {
+                SyncBladeCountAndStats();
+            }
+
             int count = activeBlades.Count;
             if (count <= 0)
             {
@@ -303,7 +350,8 @@ namespace SurvivorIO.Weapons
             }
 
             float areaScale = currentStats.areaScale > 0f ? currentStats.areaScale : (IsEvolved ? 1.2f : 1.0f);
-            float orbitRadius = BaseOrbitRadius * Mathf.Lerp(1f, areaScale, 0.5f) * mods.areaMultiplier;
+            float areaMult = Mathf.Clamp(mods.areaMultiplier > 0f ? mods.areaMultiplier : 1f, 0.25f, WeaponManager.MaxAreaMultiplier);
+            float orbitRadius = Mathf.Clamp(BaseOrbitRadius * Mathf.Lerp(1f, areaScale, 0.45f) * Mathf.Lerp(1f, areaMult, 0.65f), 1.6f, MaxOrbitRadius);
             Vector2 center = player.Position;
             float step = (Mathf.PI * 2f) / count;
 

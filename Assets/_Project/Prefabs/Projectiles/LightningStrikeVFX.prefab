@@ -106,5 +106,5 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Weapons.LightningStrikeVFX
   spriteRenderer: {fileID: 7636102106544715687}
-  totalDuration: 0.28
+  totalDuration: 0.32
   verticalOffset: 0.65

@@ -13,9 +13,10 @@ MonoBehaviour:
   m_Name: Chapter_03
   m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.ChapterConfigSO
   chapterIndex: 3
-  chapterName: Subway Tunnels
-  subtitle: Fast runners swarm relentlessly through dark platforms.
+  chapterName: Shattered Highway
+  subtitle: '5-min siege: heavy tank phalanxes lock down the freeway.'
   energyCost: 5
+  durationSeconds: 300
   difficultyHpMult: 1.75
   difficultySpeedMult: 1.1
   rewardMultiplier: 1.65
@@ -24,8 +25,8 @@ MonoBehaviour:
   patrolGoldPerHour: 330
   patrolXpPerHour: 48
   milestoneMinutes:
+  - 1.67
+  - 3.33
   - 5
-  - 10
-  - 15
   milestoneGemRewards: 4b000000960000002c010000i
   milestoneGoldRewards: 58020000b004000060090000i

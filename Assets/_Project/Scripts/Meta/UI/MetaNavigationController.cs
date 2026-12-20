@@ -54,8 +54,8 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private GameObject[] tabRedDots = new GameObject[5];
         [SerializeField] private Sprite tabActiveSprite;
         [SerializeField] private Sprite tabInactiveSprite;
-        [SerializeField] private Color activeTabColor = new Color(0.961f, 0.620f, 0.043f, 1f);
-        [SerializeField] private Color inactiveTabColor = new Color(0.118f, 0.161f, 0.231f, 0.94f);
+        [SerializeField] private Color activeTabColor = new Color(0.32f, 0.35f, 0.41f, 0.98f);
+        [SerializeField] private Color inactiveTabColor = new Color(0.11f, 0.12f, 0.15f, 0.92f);
 
         [Header("Toast Banner")]
         [SerializeField] private GameObject toastRoot;
@@ -186,6 +186,7 @@ namespace SurvivorIO.Meta.UI
         private void OnDisable()
         {
             FinishActiveTabFadeImmediate();
+            CancelPendingCallbacksOnDestroy();
             UnsubscribeEvents();
         }
 
@@ -727,11 +728,14 @@ namespace SurvivorIO.Meta.UI
             if (toastRoot != null)
             {
                 toastRoot.SetActive(true);
+                toastRoot.transform.SetAsLastSibling();
             }
 
             if (toastCanvasGroup != null)
             {
                 toastCanvasGroup.alpha = 1f;
+                toastCanvasGroup.blocksRaycasts = false;
+                toastCanvasGroup.interactable = false;
             }
 
             _toastTimer = Mathf.Max(0.8f, toastDurationSeconds);
@@ -760,7 +764,8 @@ namespace SurvivorIO.Meta.UI
 
             if (rewardPopupRoot != null)
             {
-                rewardPopupRoot.SetActive(true);
+                WireListeners();
+                ActivateModalToFront(rewardPopupRoot);
             }
         }
 
@@ -793,8 +798,8 @@ namespace SurvivorIO.Meta.UI
 
             if (gemConfirmRoot != null)
             {
-                gemConfirmRoot.SetActive(true);
-                gemConfirmRoot.transform.SetAsLastSibling();
+                WireListeners();
+                ActivateModalToFront(gemConfirmRoot);
             }
             else
             {
@@ -873,8 +878,8 @@ namespace SurvivorIO.Meta.UI
                 offlineWelcomeSlotTemplate != null ? offlineWelcomeSlotTemplate : rewardItemTemplate,
                 _spawnedWelcomeSlots);
 
-            offlineWelcomeRoot.SetActive(true);
-            offlineWelcomeRoot.transform.SetAsLastSibling();
+            WireListeners();
+            ActivateModalToFront(offlineWelcomeRoot);
         }
 
         public void ClaimOfflinePatrolWelcome()
@@ -1018,7 +1023,8 @@ namespace SurvivorIO.Meta.UI
 
             if (adOverlayRoot != null)
             {
-                adOverlayRoot.SetActive(true);
+                WireListeners();
+                ActivateModalToFront(adOverlayRoot);
             }
         }
 
@@ -1045,6 +1051,15 @@ namespace SurvivorIO.Meta.UI
 
         public void ShowSimulatedIap(string productId, string title, string priceLabel, Action onConfirm, Action<string> onCancel)
         {
+            // Cleanly resolve any stale pending IAP callback before replacing it.
+            if (_pendingIapCancel != null)
+            {
+                Action<string> previousCancel = _pendingIapCancel;
+                _pendingIapConfirm = null;
+                _pendingIapCancel = null;
+                previousCancel.Invoke("Replaced by a new purchase request.");
+            }
+
             _pendingIapConfirm = onConfirm;
             _pendingIapCancel = onCancel;
 
@@ -1065,7 +1080,37 @@ namespace SurvivorIO.Meta.UI
 
             if (iapPopupRoot != null)
             {
-                iapPopupRoot.SetActive(true);
+                WireListeners();
+                if (iapConfirmButton != null)
+                {
+                    iapConfirmButton.interactable = true;
+                }
+                if (iapCancelButton != null)
+                {
+                    iapCancelButton.interactable = true;
+                }
+                ActivateModalToFront(iapPopupRoot);
+            }
+            else
+            {
+                // Fallback if IAP modal root is unassigned so purchases never softlock.
+                ConfirmSimulatedIap();
+            }
+        }
+
+        private static void ActivateModalToFront(GameObject modalRoot)
+        {
+            if (modalRoot == null)
+            {
+                return;
+            }
+
+            modalRoot.SetActive(true);
+            modalRoot.transform.SetAsLastSibling();
+            if (modalRoot.TryGetComponent(out CanvasGroup cg))
+            {
+                cg.interactable = true;
+                cg.blocksRaycasts = true;
             }
         }
 
@@ -1267,7 +1312,7 @@ namespace SurvivorIO.Meta.UI
             backdropRt.offsetMin = Vector2.zero;
             backdropRt.offsetMax = Vector2.zero;
             Image backdropImg = backdrop.GetComponent<Image>();
-            backdropImg.color = new Color(0.03f, 0.05f, 0.09f, 0.78f);
+            backdropImg.color = MetaUIHelper.ColorScrimGlass;
 
             GameObject card = new GameObject("Card", typeof(RectTransform), typeof(Image));
             card.transform.SetParent(backdrop.transform, false);
@@ -1276,7 +1321,7 @@ namespace SurvivorIO.Meta.UI
             cardRt.anchorMax = new Vector2(0.5f, 0.5f);
             cardRt.sizeDelta = new Vector2(780f, 420f);
             Image cardImg = card.GetComponent<Image>();
-            cardImg.color = new Color(0.13f, 0.17f, 0.25f, 0.98f);
+            cardImg.color = MetaUIHelper.ColorModalGlass;
 
             GameObject titleGo = new GameObject("Title", typeof(RectTransform), typeof(TextMeshProUGUI));
             titleGo.transform.SetParent(card.transform, false);
@@ -1290,7 +1335,7 @@ namespace SurvivorIO.Meta.UI
             titleTmp.text = "CONFIRM GEM SPEND";
             titleTmp.fontSize = 36f;
             titleTmp.fontStyle = FontStyles.Bold;
-            titleTmp.color = MetaUIHelper.ColorBtnGold;
+            titleTmp.color = MetaUIHelper.ColorTextPrimary;
             titleTmp.alignment = TextAlignmentOptions.Center;
 
             GameObject bodyGo = new GameObject("Body", typeof(RectTransform), typeof(TextMeshProUGUI));

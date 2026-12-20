@@ -116,6 +116,7 @@ namespace SurvivorIO.Meta.Bridge
 
             if (waveDirector != null)
             {
+                waveDirector.SetChapterDuration(_activeRun.chapterDurationSeconds);
                 waveDirector.ApplyChapterScaling(_activeRun.enemyHpMultiplier, _activeRun.enemySpeedMultiplier);
                 float powerScore = _activeRun.playerPowerScore > 0f
                     ? _activeRun.playerPowerScore

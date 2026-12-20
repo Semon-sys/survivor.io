@@ -434,6 +434,10 @@ namespace SurvivorIO.Juice
                 _runtimeFallbackProjPrefab.SetActive(false);
                 SpriteRenderer sr = _runtimeFallbackProjPrefab.AddComponent<SpriteRenderer>();
                 sr.sortingOrder = 16;
+                if (spriteRenderer != null && spriteRenderer.sharedMaterial != null)
+                {
+                    sr.sharedMaterial = spriteRenderer.sharedMaterial;
+                }
                 PetProjectile proj = _runtimeFallbackProjPrefab.AddComponent<PetProjectile>();
                 proj.SetupReferences(sr);
             }

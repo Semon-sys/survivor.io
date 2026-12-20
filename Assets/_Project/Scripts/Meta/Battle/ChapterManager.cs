@@ -7,14 +7,14 @@ using UnityEngine.SceneManagement;
 namespace SurvivorIO.Meta.Battle
 {
     /// <summary>
-    /// Manages chapter selection, 5m/10m/15m survival milestone chests, launching MainGame
-    /// (Chapters, Unlimited Sandbox, Daily Mega Challenge, Ender's Echo), and recording post-run results.
+    /// Manages chapter selection, proportional chapter milestone chests (33%/66%/100% of chapter duration),
+    /// launching MainGame (Chapters, Unlimited Sandbox, Daily Mega Challenge, Ender's Echo), and recording post-run results.
     /// </summary>
     public sealed class ChapterManager : MonoBehaviour, IChapterService
     {
         public const string MainGameSceneName = "MainGame";
         public const float EndersEchoDurationSeconds = 180f; // 3-minute Boss DPS trial
-        private const float FullChapterDurationSeconds = 900f; // 15 minutes
+        private const float DefaultChapterDurationSeconds = 300f; // 5 minutes max
 
         private readonly List<EquipmentItemSO> _normalDropPool = new List<EquipmentItemSO>(16);
         private bool _isRedDotRegistered;
@@ -190,10 +190,25 @@ namespace SurvivorIO.Meta.Battle
             return new ChapterBestRecord { chapterIndex = chapterIndex, bestSurvivalSeconds = 0f, cleared = false };
         }
 
+        public float GetMilestoneThresholdSeconds(int chapterIndex, int milestoneIdx)
+        {
+            ChapterConfigSO chapter = GetChapter(chapterIndex);
+            if (chapter != null)
+            {
+                return chapter.GetMilestoneThresholdSeconds(milestoneIdx);
+            }
+
+            int clampedIdx = Mathf.Clamp(milestoneIdx, 0, 2);
+            return Mathf.Round(DefaultChapterDurationSeconds * ((clampedIdx + 1f) / 3f));
+        }
+
         public bool IsMilestoneUnlocked(int chapterIndex, int milestoneIdx)
         {
             ChapterConfigSO chapter = GetChapter(chapterIndex);
-            if (chapter == null || chapter.milestoneMinutes == null || milestoneIdx < 0 || milestoneIdx >= chapter.milestoneMinutes.Length)
+            int milestoneCount = chapter != null && chapter.milestoneMinutes != null && chapter.milestoneMinutes.Length > 0
+                ? chapter.milestoneMinutes.Length
+                : 3;
+            if (chapter == null || milestoneIdx < 0 || milestoneIdx >= milestoneCount)
             {
                 return false;
             }
@@ -204,7 +219,7 @@ namespace SurvivorIO.Meta.Battle
                 return true;
             }
 
-            float requiredSeconds = chapter.milestoneMinutes[milestoneIdx] * 60f;
+            float requiredSeconds = chapter.GetMilestoneThresholdSeconds(milestoneIdx);
             return record.bestSurvivalSeconds >= requiredSeconds;
         }
 
@@ -236,11 +251,8 @@ namespace SurvivorIO.Meta.Battle
 
             if (!IsMilestoneUnlocked(chapterIndex, milestoneIdx))
             {
-                ChapterConfigSO lockedCh = GetChapter(chapterIndex);
-                float reqMin = lockedCh != null && lockedCh.milestoneMinutes != null && milestoneIdx >= 0 && milestoneIdx < lockedCh.milestoneMinutes.Length
-                    ? lockedCh.milestoneMinutes[milestoneIdx]
-                    : (milestoneIdx + 1) * 5f;
-                MetaEvents.RaiseToastRequested($"Survive {reqMin:0} minutes in Chapter {chapterIndex} to unlock!");
+                float reqSeconds = GetMilestoneThresholdSeconds(chapterIndex, milestoneIdx);
+                MetaEvents.RaiseToastRequested($"Survive {FormatMilestoneDuration(reqSeconds)} in Chapter {chapterIndex} to unlock!");
                 return false;
             }
 
@@ -250,9 +262,7 @@ namespace SurvivorIO.Meta.Battle
                 return false;
             }
 
-            float minutes = chapter.milestoneMinutes != null && milestoneIdx < chapter.milestoneMinutes.Length
-                ? chapter.milestoneMinutes[milestoneIdx]
-                : (milestoneIdx + 1) * 5f;
+            float thresholdSeconds = chapter.GetMilestoneThresholdSeconds(milestoneIdx);
 
             int gems = chapter.milestoneGemRewards != null && milestoneIdx < chapter.milestoneGemRewards.Length
                 ? chapter.milestoneGemRewards[milestoneIdx]
@@ -264,7 +274,7 @@ namespace SurvivorIO.Meta.Battle
 
             rewards = new RewardBundle
             {
-                sourceTitle = $"Chapter {chapterIndex} ({minutes:0}m Chest)"
+                sourceTitle = $"Chapter {chapterIndex} ({FormatMilestoneDuration(thresholdSeconds)} Chest)"
             };
             rewards.AddCurrency(CurrencyType.Gems, gems);
             rewards.AddCurrency(CurrencyType.Gold, gold);
@@ -319,7 +329,8 @@ namespace SurvivorIO.Meta.Battle
                 enemyHpMult: Mathf.Max(0.1f, chapter.difficultyHpMult),
                 enemySpeedMult: Mathf.Max(0.1f, chapter.difficultySpeedMult),
                 rewardMult: Mathf.Max(0.1f, chapter.rewardMultiplier),
-                biomeIndex: Mathf.Clamp(chapter.chapterIndex - 1, 0, 5));
+                biomeIndex: Mathf.Clamp(chapter.chapterIndex - 1, 0, 5),
+                chapterDurationSeconds: chapter.GetEffectiveDurationSeconds());
 
             MetaServices.ActiveRun = payload;
             MetaServices.Missions?.ReportProgress(MissionType.PlayBattle, 1);
@@ -431,7 +442,8 @@ namespace SurvivorIO.Meta.Battle
                 enemyHpMult: 1.35f,
                 enemySpeedMult: 1.10f,
                 rewardMult: 1.50f,
-                biomeIndex: 5);
+                biomeIndex: 5,
+                chapterDurationSeconds: EndersEchoDurationSeconds);
 
             payload.isEndersEcho = true;
             payload.trialMutatorId = 4;
@@ -475,7 +487,8 @@ namespace SurvivorIO.Meta.Battle
             int baseGold = chapter != null && chapter.baseGoldReward > 0 ? chapter.baseGoldReward : 450;
             int baseXp = chapter != null && chapter.baseXpReward > 0 ? chapter.baseXpReward : 80;
 
-            float timeRatio = Mathf.Clamp(safeSeconds / FullChapterDurationSeconds, 0.1f, 1.5f);
+            float chapterDuration = chapter != null ? chapter.GetEffectiveDurationSeconds() : DefaultChapterDurationSeconds;
+            float timeRatio = Mathf.Clamp(safeSeconds / chapterDuration, 0.1f, 1.5f);
             float victoryBonus = victory ? 1.5f : 1.0f;
 
             int goldReward = Mathf.Max(25, Mathf.RoundToInt((baseGold * timeRatio * rewardMult + safeKills * 0.5f * rewardMult) * victoryBonus));
@@ -512,7 +525,7 @@ namespace SurvivorIO.Meta.Battle
             }
 
             // Bonus random equipment drops for meaningful runs or chapter clears.
-            int equipDropCount = victory ? 2 : (safeSeconds >= 180f || safeKills >= 50 ? 1 : 0);
+            int equipDropCount = victory ? 2 : (safeSeconds >= chapterDuration * 0.5f || safeKills >= 50 ? 1 : 0);
             if (equipDropCount > 0)
             {
                 RefreshNormalDropPool();
@@ -641,7 +654,8 @@ namespace SurvivorIO.Meta.Battle
             float enemyHpMult,
             float enemySpeedMult,
             float rewardMult,
-            int biomeIndex)
+            int biomeIndex,
+            float chapterDurationSeconds = DefaultChapterDurationSeconds)
         {
             MetaServices.Stats?.Recalculate();
             PlayerMetaStats statsSnapshot = MetaServices.Stats != null
@@ -660,6 +674,7 @@ namespace SurvivorIO.Meta.Battle
                 launchedFromMeta = true,
                 chapterIndex = chapterIndex,
                 chapterName = chapterName,
+                chapterDurationSeconds = Mathf.Clamp(chapterDurationSeconds > 0f ? chapterDurationSeconds : DefaultChapterDurationSeconds, 120f, 300f),
                 enemyHpMultiplier = enemyHpMult,
                 enemySpeedMultiplier = enemySpeedMult,
                 rewardMultiplier = rewardMult,
@@ -776,6 +791,14 @@ namespace SurvivorIO.Meta.Battle
 
             EquipmentItemSO def = MetaServices.Equipment.GetDefinition(weapon.itemId);
             return def != null && !string.IsNullOrEmpty(def.displayName) ? def.displayName : "Kunai";
+        }
+
+        private static string FormatMilestoneDuration(float totalSeconds)
+        {
+            int clamped = Mathf.Max(0, Mathf.RoundToInt(totalSeconds));
+            int mins = clamped / 60;
+            int secs = clamped - mins * 60;
+            return $"{mins}:{secs:00}";
         }
 
         private static string BuildMilestoneKey(int chapterIndex, int milestoneIdx)

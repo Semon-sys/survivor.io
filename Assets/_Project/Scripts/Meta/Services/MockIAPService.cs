@@ -17,10 +17,12 @@ namespace SurvivorIO.Meta.Services
 
         private void Awake()
         {
-            if (MetaServices.IAP == null)
+            if (MetaServices.IAP is MonoBehaviour existing && existing != null && !ReferenceEquals(existing, this))
             {
-                MetaServices.IAP = this;
+                return;
             }
+
+            MetaServices.IAP = this;
         }
 
         /// <summary>
@@ -28,6 +30,11 @@ namespace SurvivorIO.Meta.Services
         /// </summary>
         public void Initialize()
         {
+            if (MetaServices.IAP is MonoBehaviour existing && existing != null && !ReferenceEquals(existing, this))
+            {
+                return;
+            }
+
             MetaServices.IAP = this;
             isPurchasing = false;
         }
@@ -48,12 +55,17 @@ namespace SurvivorIO.Meta.Services
             }
 
             ISaveService save = MetaServices.Save;
-            if (save == null || !save.IsLoaded)
+            if (save == null || !save.IsLoaded || save.Data == null || save.Data.shop == null)
             {
                 return true;
             }
 
             List<string> purchased = save.Data.shop.purchasedFirstTimeIapIds;
+            if (purchased == null)
+            {
+                return true;
+            }
+
             for (int i = 0; i < purchased.Count; i++)
             {
                 if (string.Equals(purchased[i], productId, StringComparison.Ordinal))
@@ -82,6 +94,11 @@ namespace SurvivorIO.Meta.Services
             {
                 onCancelOrFail?.Invoke("Invalid product ID.");
                 return;
+            }
+
+            if (isPurchasing && (!MetaEvents.HasSimulatedIapListeners || (SurvivorIO.Meta.UI.MetaNavigationController.ActiveInstance != null && !SurvivorIO.Meta.UI.MetaNavigationController.ActiveInstance.IsIapPopupOpen)))
+            {
+                isPurchasing = false;
             }
 
             if (isPurchasing)
@@ -131,12 +148,22 @@ namespace SurvivorIO.Meta.Services
 
             if (MetaEvents.HasSimulatedIapListeners)
             {
-                MetaEvents.RaiseSimulatedIapRequested(
-                    productId,
-                    safeName,
-                    safePrice,
-                    wrappedOnConfirm,
-                    wrappedOnCancel);
+                try
+                {
+                    MetaEvents.RaiseSimulatedIapRequested(
+                        productId,
+                        safeName,
+                        safePrice,
+                        wrappedOnConfirm,
+                        wrappedOnCancel);
+                }
+                catch (Exception ex)
+                {
+                    isPurchasing = false;
+                    resolved = true;
+                    Debug.LogException(ex);
+                    onCancelOrFail?.Invoke("Failed to open purchase confirmation.");
+                }
             }
             else
             {
@@ -150,9 +177,19 @@ namespace SurvivorIO.Meta.Services
         private static void RecordFirstTimePurchase(string productId)
         {
             ISaveService save = MetaServices.Save;
-            if (save == null || !save.IsLoaded || string.IsNullOrEmpty(productId))
+            if (save == null || !save.IsLoaded || save.Data == null || string.IsNullOrEmpty(productId))
             {
                 return;
+            }
+
+            if (save.Data.shop == null)
+            {
+                save.Data.shop = new ShopPitySave();
+            }
+
+            if (save.Data.shop.purchasedFirstTimeIapIds == null)
+            {
+                save.Data.shop.purchasedFirstTimeIapIds = new List<string>();
             }
 
             List<string> purchased = save.Data.shop.purchasedFirstTimeIapIds;

@@ -69,7 +69,7 @@ namespace SurvivorIO.Meta.UI
                 "Free Unlimited Build Tester",
                 "LIVE",
                 "PLAY FREE",
-                new Color(0.20f, 0.34f, 0.44f, 0.96f),
+                MetaUIHelper.ColorCardGlassHighlight,
                 MetaUIHelper.ColorBtnGreen),
             new TrialPreviewSpec(
                 TrialModeKind.DailyMegaChallenge,
@@ -78,7 +78,7 @@ namespace SurvivorIO.Meta.UI
                 "Daily Rotating Trial (0 Energy)",
                 "DAILY",
                 "PLAY DAILY",
-                new Color(0.32f, 0.22f, 0.16f, 0.96f),
+                MetaUIHelper.ColorCardGlassActive,
                 MetaUIHelper.ColorBtnGold),
             new TrialPreviewSpec(
                 TrialModeKind.EndersEcho,
@@ -87,7 +87,7 @@ namespace SurvivorIO.Meta.UI
                 "Boss DPS Trial (0 Energy)",
                 "BOSS RUSH",
                 "CHALLENGE",
-                new Color(0.26f, 0.18f, 0.34f, 0.96f),
+                MetaUIHelper.ColorCardGlassActive,
                 MetaUIHelper.ColorBtnBlue)
         };
 

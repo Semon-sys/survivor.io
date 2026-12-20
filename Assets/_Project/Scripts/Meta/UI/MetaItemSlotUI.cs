@@ -21,7 +21,7 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private GameObject selectedHighlight;
         [SerializeField] private Button button;
 
-        [SerializeField] private Color emptyFrameColor = new Color(0.22f, 0.25f, 0.32f, 0.85f);
+        [SerializeField] private Color emptyFrameColor = new Color(0.14f, 0.16f, 0.20f, 0.88f);
 
         private Action _onClickCallback;
         private string _boundInstanceId;
@@ -84,6 +84,7 @@ namespace SurvivorIO.Meta.UI
         {
             _boundInstanceId = null;
             _onClickCallback = onClick;
+            WireButton();
 
             if (frameImage != null)
             {
@@ -148,6 +149,7 @@ namespace SurvivorIO.Meta.UI
 
             _boundInstanceId = instance.instanceId;
             _onClickCallback = onClick;
+            WireButton();
 
             ApplyRarityFrame(instance.rarity);
 
@@ -197,6 +199,7 @@ namespace SurvivorIO.Meta.UI
         {
             _boundInstanceId = grant.grantedInstanceId;
             _onClickCallback = onClick;
+            WireButton();
 
             ApplyRarityFrame(grant.rarity);
 
@@ -245,6 +248,7 @@ namespace SurvivorIO.Meta.UI
         {
             _boundInstanceId = null;
             _onClickCallback = onClick;
+            WireButton();
 
             if (frameImage != null)
             {
@@ -308,6 +312,7 @@ namespace SurvivorIO.Meta.UI
         {
             _boundInstanceId = instanceId;
             _onClickCallback = onClick;
+            WireButton();
 
             ApplyRarityFrame(rarity);
 

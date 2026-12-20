@@ -623,6 +623,7 @@ namespace SurvivorIO.Meta.Core
         public bool launchedFromMeta;
         public int chapterIndex = 1;
         public string chapterName = "Chapter 1";
+        public float chapterDurationSeconds = 300f;
         public float enemyHpMultiplier = 1f;
         public float enemySpeedMultiplier = 1f;
         public float rewardMultiplier = 1f;

@@ -17,7 +17,18 @@ namespace SurvivorIO.Weapons
         private const int FallbackGoldSentinelLevel = -102;
         private const float FallbackHealPercent = 0.30f;
         private const int FallbackGoldAmount = 100;
-        private const float MinCooldownMultiplier = 0.45f;
+
+        // Global in-run stat modifier caps
+        public const float MaxInRunDamageMultiplier = 3.0f;
+        public const float MinCooldownMultiplier = 0.45f;
+        public const float MaxCooldownMultiplier = 2.0f;
+        public const float MaxAreaMultiplier = 1.85f;
+        public const float MaxMoveSpeedMultiplier = 1.85f;
+        public const float MaxProjectileSpeedMultiplier = 1.75f;
+        public const float MaxDurationMultiplier = 1.75f;
+        public const float MaxXpGainMultiplier = 2.5f;
+        public const float MaxHpPercentBonusCap = 1.5f;
+        public const float MaxMagnetRadiusBonusCap = 6.0f;
 
         [Header("Catalog")]
         [SerializeField] private WeaponDataSO[] allWeapons;
@@ -216,12 +227,27 @@ namespace SurvivorIO.Weapons
         public void ApplyMetaLoadout(WeaponId weaponId, in PlayerStatModifiers metaBaseModifiers)
         {
             metaBaselineModifiers = metaBaseModifiers;
-            if (!isInitialized)
+            startingWeapon = weaponId;
+            if (isInitialized)
             {
-                startingWeapon = weaponId;
-            }
-            else
-            {
+                // If initialized early before meta loadout arrived (only Lv.1 starting weapon equipped),
+                // cleanly swap slot 0 to the requested meta starting weapon so non-Kunai weapons always work.
+                if (activeSlots.Count == 1
+                    && activeSlots[0].level == 1
+                    && !activeSlots[0].isEvolved
+                    && activeSlots[0].data != null
+                    && activeSlots[0].data.id != weaponId)
+                {
+                    WeaponDataSO newStart = FindWeaponData(weaponId);
+                    if (newStart != null)
+                    {
+                        activeSlots[0].controller?.Cleanup();
+                        activeSlots.Clear();
+                        EquipNewWeapon(newStart);
+                        GameEvents.RaiseLoadoutChanged();
+                    }
+                }
+
                 RecomputeAndPushModifiers();
             }
         }
@@ -271,7 +297,20 @@ namespace SurvivorIO.Weapons
             int count = activeSlots.Count;
             for (int i = 0; i < count; i++)
             {
-                activeSlots[i].controller?.TickWeapon(dt);
+                IWeaponController ctrl = activeSlots[i].controller;
+                if (ctrl == null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    ctrl.TickWeapon(dt);
+                }
+                catch (System.Exception ex)
+                {
+                    Debug.LogException(ex, this);
+                }
             }
         }
 
@@ -404,7 +443,11 @@ namespace SurvivorIO.Weapons
                         int existing = FindActiveWeaponIndex(data.id);
                         if (existing >= 0)
                         {
-                            UpgradeWeaponSlot(existing, Mathf.Min(activeSlots[existing].level + 1, MaxNormalLevel), false);
+                            ActiveWeaponSlot slot = activeSlots[existing];
+                            if (!slot.isEvolved && slot.level < MaxNormalLevel)
+                            {
+                                UpgradeWeaponSlot(existing, Mathf.Min(slot.level + 1, MaxNormalLevel), false);
+                            }
                         }
                         else if (activeSlots.Count < MaxActiveWeaponSlots)
                         {
@@ -419,10 +462,14 @@ namespace SurvivorIO.Weapons
                     int idx = FindActiveWeaponIndex(option.weaponId);
                     if (idx >= 0)
                     {
-                        int targetLvl = option.targetLevel > 0
-                            ? Mathf.Clamp(option.targetLevel, 1, MaxNormalLevel)
-                            : Mathf.Min(activeSlots[idx].level + 1, MaxNormalLevel);
-                        UpgradeWeaponSlot(idx, targetLvl, false);
+                        ActiveWeaponSlot slot = activeSlots[idx];
+                        if (!slot.isEvolved && slot.level < MaxNormalLevel)
+                        {
+                            int nextLvl = option.targetLevel > slot.level
+                                ? option.targetLevel
+                                : slot.level + 1;
+                            UpgradeWeaponSlot(idx, Mathf.Clamp(nextLvl, 1, MaxNormalLevel), false);
+                        }
                     }
                     else
                     {
@@ -440,10 +487,14 @@ namespace SurvivorIO.Weapons
                     int idx = FindActiveWeaponIndex(option.weaponId);
                     if (idx >= 0)
                     {
-                        UpgradeWeaponSlot(idx, EvoLevel, true);
-                        GameEvents.RaiseCombatSfxRequested(CombatSfxId.EvoUnlock);
-                        GameEvents.RaiseScreenFlashRequested(new Color(1f, 0.85f, 0.25f, 0.35f), 0.25f);
-                        GameEvents.RaiseHitstopRequested(0.045f);
+                        ActiveWeaponSlot slot = activeSlots[idx];
+                        if (!slot.isEvolved && slot.level >= MaxNormalLevel)
+                        {
+                            UpgradeWeaponSlot(idx, EvoLevel, true);
+                            GameEvents.RaiseCombatSfxRequested(CombatSfxId.EvoUnlock);
+                            GameEvents.RaiseScreenFlashRequested(new Color(1f, 0.85f, 0.25f, 0.35f), 0.25f);
+                            GameEvents.RaiseHitstopRequested(0.045f);
+                        }
                     }
                     break;
                 }
@@ -457,8 +508,11 @@ namespace SurvivorIO.Weapons
                         if (existing >= 0)
                         {
                             PassiveSlot slot = passiveSlots[existing];
-                            slot.level = Mathf.Min(slot.level + 1, MaxNormalLevel);
-                            passiveSlots[existing] = slot;
+                            if (slot.level < MaxNormalLevel)
+                            {
+                                slot.level = Mathf.Clamp(slot.level + 1, 1, MaxNormalLevel);
+                                passiveSlots[existing] = slot;
+                            }
                         }
                         else if (passiveSlots.Count < MaxPassiveSupplySlots)
                         {
@@ -478,10 +532,14 @@ namespace SurvivorIO.Weapons
                     if (idx >= 0)
                     {
                         PassiveSlot slot = passiveSlots[idx];
-                        slot.level = option.targetLevel > 0
-                            ? Mathf.Clamp(option.targetLevel, 1, MaxNormalLevel)
-                            : Mathf.Min(slot.level + 1, MaxNormalLevel);
-                        passiveSlots[idx] = slot;
+                        if (slot.level < MaxNormalLevel)
+                        {
+                            int nextLvl = option.targetLevel > slot.level
+                                ? option.targetLevel
+                                : slot.level + 1;
+                            slot.level = Mathf.Clamp(nextLvl, 1, MaxNormalLevel);
+                            passiveSlots[idx] = slot;
+                        }
                     }
                     else
                     {
@@ -572,7 +630,7 @@ namespace SurvivorIO.Weapons
                 if (ownedIdx >= 0)
                 {
                     ActiveWeaponSlot slot = activeSlots[ownedIdx];
-                    if (slot.isEvolved)
+                    if (slot.isEvolved || slot.level >= EvoLevel)
                     {
                         continue;
                     }
@@ -761,18 +819,32 @@ namespace SurvivorIO.Weapons
 
         private void UpgradeWeaponSlot(int slotIndex, int targetLevel, bool isEvolved)
         {
+            if (slotIndex < 0 || slotIndex >= activeSlots.Count)
+            {
+                return;
+            }
+
             ActiveWeaponSlot slot = activeSlots[slotIndex];
-            slot.level = targetLevel;
+            // Once Evolved, a weapon is permanently capped at Evo (Level 6) and can never level up or downgrade again.
+            if (slot.isEvolved || slot.level >= EvoLevel)
+            {
+                return;
+            }
+
+            int clampedLevel = isEvolved ? EvoLevel : Mathf.Clamp(targetLevel, 1, MaxNormalLevel);
+            slot.level = clampedLevel;
             slot.isEvolved = isEvolved;
             activeSlots[slotIndex] = slot;
-            slot.controller?.SetLevel(targetLevel, isEvolved);
+            slot.controller?.SetLevel(clampedLevel, isEvolved);
         }
 
         private void RecomputeAndPushModifiers()
         {
             PlayerStatModifiers mods = metaBaselineModifiers;
+            float metaDamageMult = mods.damageMultiplier > 0f ? mods.damageMultiplier : 1f;
+            float inRunDamageMult = 1f;
+
             if (mods.moveSpeedMultiplier <= 0f) mods.moveSpeedMultiplier = 1f;
-            if (mods.damageMultiplier <= 0f) mods.damageMultiplier = 1f;
             if (mods.cooldownMultiplier <= 0f) mods.cooldownMultiplier = 1f;
             if (mods.areaMultiplier <= 0f) mods.areaMultiplier = 1f;
             if (mods.durationMultiplier <= 0f) mods.durationMultiplier = 1f;
@@ -787,7 +859,8 @@ namespace SurvivorIO.Weapons
                     continue;
                 }
 
-                PassiveLevelStats stats = slot.data.GetStats(slot.level);
+                int clampedLevel = Mathf.Clamp(slot.level, 1, MaxNormalLevel);
+                PassiveLevelStats stats = slot.data.GetStats(clampedLevel);
                 switch (slot.data.id)
                 {
                     case PassiveId.Scroll:
@@ -827,15 +900,33 @@ namespace SurvivorIO.Weapons
                 }
             }
 
-            mods.cooldownMultiplier = Mathf.Max(MinCooldownMultiplier, mods.cooldownMultiplier);
-            mods.xpGainMultiplier = Mathf.Max(0.1f, mods.xpGainMultiplier);
-            mods.durationMultiplier = Mathf.Max(0.25f, mods.durationMultiplier);
-            mods.areaMultiplier = Mathf.Max(0.25f, mods.areaMultiplier);
-            mods.damageMultiplier = Mathf.Max(0.1f, mods.damageMultiplier);
-            mods.moveSpeedMultiplier = Mathf.Max(0.25f, mods.moveSpeedMultiplier);
-            mods.projectileSpeedMultiplier = Mathf.Max(0.25f, mods.projectileSpeedMultiplier);
-            mods.maxHpPercentBonus = Mathf.Max(0f, mods.maxHpPercentBonus);
-            mods.magnetRadiusBonus = Mathf.Max(0f, mods.magnetRadiusBonus);
+            // Enforce ironclad global stat modifier caps
+            inRunDamageMult = Mathf.Clamp(inRunDamageMult, 0.1f, MaxInRunDamageMultiplier);
+            mods.damageMultiplier = Mathf.Max(0.1f, metaDamageMult * inRunDamageMult);
+            mods.cooldownMultiplier = Mathf.Clamp(mods.cooldownMultiplier, MinCooldownMultiplier, MaxCooldownMultiplier);
+            mods.areaMultiplier = Mathf.Clamp(mods.areaMultiplier, 0.25f, MaxAreaMultiplier);
+            mods.moveSpeedMultiplier = Mathf.Clamp(mods.moveSpeedMultiplier, 0.25f, MaxMoveSpeedMultiplier);
+            mods.projectileSpeedMultiplier = Mathf.Clamp(mods.projectileSpeedMultiplier, 0.25f, MaxProjectileSpeedMultiplier);
+            mods.durationMultiplier = Mathf.Clamp(mods.durationMultiplier, 0.25f, MaxDurationMultiplier);
+            mods.xpGainMultiplier = Mathf.Clamp(mods.xpGainMultiplier, 0.1f, MaxXpGainMultiplier);
+            mods.maxHpPercentBonus = Mathf.Clamp(mods.maxHpPercentBonus, -0.6f, MaxHpPercentBonusCap);
+            mods.magnetRadiusBonus = Mathf.Clamp(mods.magnetRadiusBonus, 0f, MaxMagnetRadiusBonusCap);
+
+            // Cap per-weapon tech bonuses so stacked meta tech cannot break per-weapon caps
+            WeaponTechBonuses tech = mods.techBonuses;
+            tech.extraKunaiPierce = Mathf.Clamp(tech.extraKunaiPierce, 0, 3);
+            tech.kunaiSpeedBonus = Mathf.Clamp(tech.kunaiSpeedBonus, 0f, 0.40f);
+            tech.extraLightningBolts = Mathf.Clamp(tech.extraLightningBolts, 0, 2);
+            tech.lightningAreaBonus = Mathf.Clamp(tech.lightningAreaBonus, 0f, 0.45f);
+            tech.soccerDamageBonus = Mathf.Clamp(tech.soccerDamageBonus, 0f, 0.60f);
+            tech.soccerDurationBonus = Mathf.Clamp(tech.soccerDurationBonus, 0f, 1.25f);
+            tech.guardianSpinBonus = Mathf.Clamp(tech.guardianSpinBonus, 0f, 0.50f);
+            tech.guardianKnockbackBonus = Mathf.Clamp(tech.guardianKnockbackBonus, 0f, 0.60f);
+            tech.forcefieldRadiusBonus = Mathf.Clamp(tech.forcefieldRadiusBonus, 0f, 0.40f);
+            tech.forcefieldExtraSlow = Mathf.Clamp(tech.forcefieldExtraSlow, 0f, 0.25f);
+            tech.fireAndBrickDamageBonus = Mathf.Clamp(tech.fireAndBrickDamageBonus, 0f, 0.60f);
+            tech.fireAndBrickAreaBonus = Mathf.Clamp(tech.fireAndBrickAreaBonus, 0f, 0.40f);
+            mods.techBonuses = tech;
 
             player?.ApplyStatModifiers(in mods);
         }

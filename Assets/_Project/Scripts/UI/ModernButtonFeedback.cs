@@ -38,6 +38,9 @@ namespace SurvivorIO.UI
 
         private Transform _cachedTransform;
         private Button _button;
+        private Graphic _raycastGraphic;
+        private Vector4 _originalRaycastPadding;
+        private bool _hasExpandedPadding;
         private Vector3 _baseScale = Vector3.one;
         private bool _hasBaseScale;
         private bool _isRegistered;
@@ -64,12 +67,14 @@ namespace SurvivorIO.UI
         {
             _cachedTransform = transform;
             TryGetComponent(out _button);
+            ResolveRaycastGraphic();
             CaptureBaseScale();
         }
 
         private void OnDisable()
         {
             UnregisterActive();
+            RestoreRaycastPadding();
             _isPointerDown = false;
             _phase = AnimPhase.Idle;
             _elapsed = 0f;
@@ -83,6 +88,7 @@ namespace SurvivorIO.UI
 
         private void OnDestroy()
         {
+            RestoreRaycastPadding();
             UnregisterActive();
         }
 
@@ -123,6 +129,7 @@ namespace SurvivorIO.UI
             }
 
             _isPointerDown = true;
+            ExpandRaycastPaddingForPress();
             _startScale = _currentScale;
             _elapsed = 0f;
             _phase = AnimPhase.Pressing;
@@ -137,6 +144,7 @@ namespace SurvivorIO.UI
             }
 
             _isPointerDown = false;
+            RestoreRaycastPadding();
             _startScale = _currentScale;
             _elapsed = 0f;
             _phase = AnimPhase.Releasing;
@@ -151,10 +159,61 @@ namespace SurvivorIO.UI
             }
 
             _isPointerDown = false;
+            RestoreRaycastPadding();
             _startScale = _currentScale;
             _elapsed = 0f;
             _phase = AnimPhase.Canceling;
             RegisterActive();
+        }
+
+        private void ResolveRaycastGraphic()
+        {
+            if (_button != null && _button.targetGraphic != null)
+            {
+                _raycastGraphic = _button.targetGraphic;
+                return;
+            }
+
+            if (_raycastGraphic == null)
+            {
+                TryGetComponent(out _raycastGraphic);
+            }
+        }
+
+        /// <summary>
+        /// Temporarily expands raycastPadding while the button is scaled down on press so
+        /// edge-pivoted buttons (e.g. Shop bundle ActionButtons with pivot x=1) never shrink
+        /// away from the pointer and swallow OnPointerClick.
+        /// </summary>
+        private void ExpandRaycastPaddingForPress()
+        {
+            ResolveRaycastGraphic();
+            if (_raycastGraphic == null || _hasExpandedPadding)
+            {
+                return;
+            }
+
+            _originalRaycastPadding = _raycastGraphic.raycastPadding;
+            _raycastGraphic.raycastPadding = new Vector4(
+                _originalRaycastPadding.x - 20f,
+                _originalRaycastPadding.y - 12f,
+                _originalRaycastPadding.z - 20f,
+                _originalRaycastPadding.w - 12f);
+            _hasExpandedPadding = true;
+        }
+
+        private void RestoreRaycastPadding()
+        {
+            if (!_hasExpandedPadding)
+            {
+                return;
+            }
+
+            _hasExpandedPadding = false;
+            if (_raycastGraphic != null)
+            {
+                _raycastGraphic.raycastPadding = _originalRaycastPadding;
+            }
         }
 
         private bool IsButtonInteractable()

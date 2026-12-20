@@ -13,9 +13,10 @@ MonoBehaviour:
   m_Name: Chapter_06
   m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.ChapterConfigSO
   chapterIndex: 6
-  chapterName: Neon Citadel
-  subtitle: "The epicenter of the swarm \u2014 only legends survive."
+  chapterName: Obsidian Citadel
+  subtitle: "5-min gauntlet: the swarm epicenter \u2014 only legends survive."
   energyCost: 5
+  durationSeconds: 300
   difficultyHpMult: 3
   difficultySpeedMult: 1.25
   rewardMultiplier: 2.8
@@ -24,8 +25,8 @@ MonoBehaviour:
   patrolGoldPerHour: 600
   patrolXpPerHour: 96
   milestoneMinutes:
+  - 1.67
+  - 3.33
   - 5
-  - 10
-  - 15
   milestoneGemRewards: 960000002c01000058020000i
   milestoneGoldRewards: 78050000f00a0000e0150000i

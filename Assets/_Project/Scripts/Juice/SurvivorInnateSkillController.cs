@@ -230,7 +230,8 @@ namespace SurvivorIO.Juice
                 * MoonshadeDamageMultiplier
                 * Mathf.Max(0.25f, mods.damageMultiplier);
 
-            float areaScale = Mathf.Max(0.75f, mods.areaMultiplier);
+            float areaScale = Mathf.Clamp(mods.areaMultiplier > 0f ? mods.areaMultiplier : 1f, 0.75f, 1.85f);
+            float projSpeedMult = Mathf.Clamp(mods.projectileSpeedMultiplier > 0f ? mods.projectileSpeedMultiplier : 1f, 0.75f, 1.75f);
             GameObject prefab = GetOrCreateWavePrefab();
             GameObject go = world.SpawnPooled(prefab, new Vector3(origin.x, origin.y, 0f), Quaternion.identity);
             if (go != null && go.TryGetComponent<PetProjectile>(out PetProjectile proj))
@@ -242,12 +243,12 @@ namespace SurvivorIO.Juice
                     world,
                     origin + aimDir * 0.45f,
                     aimDir,
-                    speed: 14.5f * Mathf.Max(0.75f, mods.projectileSpeedMultiplier),
+                    speed: Mathf.Clamp(14.5f * projSpeedMult, 8f, 22f),
                     damage: dmg,
                     knockbackForce: 5.5f,
                     pierceCount: 12,
-                    hitRadius: 1.45f * areaScale,
-                    visualScale: 1.55f * areaScale,
+                    hitRadius: Mathf.Clamp(1.45f * areaScale, 0.9f, 2.6f),
+                    visualScale: Mathf.Clamp(1.55f * areaScale, 1.0f, 2.8f),
                     lifetime: 1.55f,
                     sprite: slashSprite,
                     tint: violetTint,
@@ -291,9 +292,9 @@ namespace SurvivorIO.Juice
             }
 
             PlayerStatModifiers mods = player.StatModifiers;
-            float areaMult = Mathf.Max(0.75f, mods.areaMultiplier);
-            float radius = TaiChiOrbitRadius * areaMult;
-            float orbVisualScale = TaiChiBaseOrbVisualScale * areaMult;
+            float areaMult = Mathf.Clamp(mods.areaMultiplier > 0f ? mods.areaMultiplier : 1f, 0.75f, 1.85f);
+            float radius = Mathf.Clamp(TaiChiOrbitRadius * areaMult, 1.5f, 3.8f);
+            float orbVisualScale = Mathf.Clamp(TaiChiBaseOrbVisualScale * areaMult, 0.5f, 1.35f);
             Vector2 center = player.Position;
 
             float radYang = _orbitAngleDeg * Mathf.Deg2Rad;
@@ -460,6 +461,11 @@ namespace SurvivorIO.Juice
             sr.sprite = sprite;
             sr.color = tint;
             sr.sortingOrder = 17;
+            SpriteRenderer hostSr = GetComponentInChildren<SpriteRenderer>();
+            if (hostSr != null && hostSr.sharedMaterial != null)
+            {
+                sr.sharedMaterial = hostSr.sharedMaterial;
+            }
             return orbGo.transform;
         }
 

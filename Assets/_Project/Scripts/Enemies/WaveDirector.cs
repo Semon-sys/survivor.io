@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using SurvivorIO.Core;
 using SurvivorIO.Pooling;
 using SurvivorIO.World;
@@ -8,8 +9,13 @@ namespace SurvivorIO.Enemies
     public class WaveDirector : MonoBehaviour
     {
         private const string BossApproachingText = "BOSS APPROACHING!";
+        private const string FinalBossApproachingText = "FINAL BOSS APPROACHING!";
         private const int ChapterLevelScalingCap = 30;
         private const float OffscreenRecycleInterval = 0.5f;
+        private const float MinChapterDurationSeconds = 120f;
+        private const float MaxChapterDurationSeconds = 300f;
+        private const int MinActiveBeforeRangedAllowed = 8;
+        private const float RangedWeightReductionFactor = 0.40f;
 
         private static readonly Color[] BiomeTints =
         {
@@ -47,8 +53,26 @@ namespace SurvivorIO.Enemies
         [Header("Distinct Chapter Boss Rotation (Optional)")]
         [SerializeField] private EnemyDataSO[] bossRotation;
 
+        [Header("Chapter Duration, Difficulty & Formation Pacing")]
+        [SerializeField] private float defaultChapterDurationSeconds = 300f;
+        [SerializeField, Range(0.05f, 0.35f)] private float maxRangedEnemyRatio = 0.15f;
+        [SerializeField] private float baselineHpStartMultiplier = 1.65f;
+        [SerializeField] private float baselineHpEndMultiplier = 4.20f;
+        [SerializeField] private float baselineDamageMultiplier = 1.45f;
+
+        private readonly List<EnemyDataSO> cachedTanks = new List<EnemyDataSO>(8);
+        private readonly List<EnemyDataSO> cachedFastPushers = new List<EnemyDataSO>(12);
+        private readonly List<EnemyDataSO> cachedMeleePool = new List<EnemyDataSO>(16);
+        private readonly bool[] minuteEventTriggered = new bool[6];
+
         private bool[] surgeTriggered;
         private bool[] bossTriggered;
+
+        private float effectiveChapterDuration = 300f;
+        private bool hasExplicitChapterDuration;
+        private bool finalBossTriggered;
+        private int spawnedBossCounter;
+        private int formationCycleCounter;
 
         private float elapsedTime;
         private float spawnTimer;
@@ -83,15 +107,32 @@ namespace SurvivorIO.Enemies
         private float unlimitedBossTimer = 90f;
 
         public float ElapsedTime => elapsedTime;
-        public float TotalDuration => isEndersEchoMode
-            ? endersEchoDuration
-            : (waveConfig != null && waveConfig.totalDurationSeconds > 0f ? waveConfig.totalDurationSeconds : 900f);
+        public float TotalDuration
+        {
+            get
+            {
+                if (isEndersEchoMode)
+                {
+                    return endersEchoDuration;
+                }
+
+                if (hasExplicitChapterDuration)
+                {
+                    return effectiveChapterDuration;
+                }
+
+                float cfgDuration = waveConfig != null && waveConfig.totalDurationSeconds > 0f
+                    ? waveConfig.totalDurationSeconds
+                    : defaultChapterDurationSeconds;
+                return Mathf.Clamp(cfgDuration, MinChapterDurationSeconds, MaxChapterDurationSeconds);
+            }
+        }
         public bool IsBossActive => activeBossCount > 0;
         public bool IsUnlimitedMode => isUnlimitedMode;
         public bool IsEndersEchoMode => isEndersEchoMode;
         public int ActiveTrialMutatorId => activeTrialMutatorId;
-        public float EffectivePowerHpScale => chapterHpMultiplier * metaPowerHpMultiplier * trialHpMultiplier * ComputeLiveLevelHpMultiplier();
-        public float EffectivePowerDamageScale => metaPowerDamageMultiplier * trialDamageMultiplier * ComputeLiveLevelDamageMultiplier();
+        public float EffectivePowerHpScale => ComputeDifficultyHpMultiplier(TotalDuration) * chapterHpMultiplier * metaPowerHpMultiplier * trialHpMultiplier * ComputeLiveLevelHpMultiplier();
+        public float EffectivePowerDamageScale => baselineDamageMultiplier * metaPowerDamageMultiplier * trialDamageMultiplier * ComputeLiveLevelDamageMultiplier();
 
         private void Awake()
         {
@@ -152,6 +193,22 @@ namespace SurvivorIO.Enemies
             arenaWallBottom = bottom;
             arenaWallLeft = left;
             arenaWallRight = right;
+        }
+
+        /// <summary>
+        /// Sets the active chapter duration (clamped 120s..300s = 2 min to 5 min max).
+        /// Guarantees minute-mark Swarm/Boss pacing and a Final Boss climax at the end of the stage.
+        /// </summary>
+        public void SetChapterDuration(float durationSeconds)
+        {
+            float resolved = durationSeconds > 0f ? durationSeconds : defaultChapterDurationSeconds;
+            effectiveChapterDuration = Mathf.Clamp(resolved, MinChapterDurationSeconds, MaxChapterDurationSeconds);
+            hasExplicitChapterDuration = true;
+
+            if (isInitialized && !isEndersEchoMode && !isUnlimitedMode)
+            {
+                GameEvents.RaiseWaveTimeUpdated(elapsedTime, TotalDuration);
+            }
         }
 
         /// <summary>
@@ -405,7 +462,17 @@ namespace SurvivorIO.Enemies
             lastReportedSecond = 0;
             activeBossCount = 0;
             activeBossIsFinal = false;
+            finalBossTriggered = false;
+            spawnedBossCounter = 0;
+            formationCycleCounter = 0;
             victoryTriggered = false;
+
+            for (int i = 0; i < minuteEventTriggered.Length; i++)
+            {
+                minuteEventTriggered[i] = false;
+            }
+
+            BuildFormationRosters();
 
             GameEvents.RaiseWaveTimeUpdated(0f, TotalDuration);
         }
@@ -477,10 +544,11 @@ namespace SurvivorIO.Enemies
                 return;
             }
 
-            // Compute current stage
-            int stageIndex = FindActiveStageIndex(elapsedTime);
+            // Compute current stage (mapped proportionally across chapter duration so 2m..5m runs see all enemy tiers)
+            int stageIndex = FindActiveStageIndex(elapsedTime, totalDuration);
             float stageHpMult = 1f;
             float stageSpeedMult = 1f;
+            float runDifficultyHp = ComputeDifficultyHpMultiplier(totalDuration);
 
             if (stageIndex >= 0)
             {
@@ -488,20 +556,28 @@ namespace SurvivorIO.Enemies
                 stageHpMult = stage.hpMultiplier > 0f ? stage.hpMultiplier : 1f;
                 stageSpeedMult = stage.speedMultiplier > 0f ? stage.speedMultiplier : 1f;
 
-                TickStageSpawning(in stage, dt, currentPlayerPos);
+                float effectiveStageHp = Mathf.Max(runDifficultyHp, stageHpMult * 1.25f);
+                float effectiveStageSpeed = Mathf.Max(1.04f, stageSpeedMult * 1.04f);
+                TickStageSpawning(in stage, effectiveStageHp, effectiveStageSpeed, dt, currentPlayerPos);
             }
 
-            // Process timed horde surges
-            TickSurgeEvents(stageHpMult, stageSpeedMult, currentPlayerPos);
+            float eventHpMult = Mathf.Max(runDifficultyHp, stageHpMult * 1.25f);
+            float eventSpeedMult = Mathf.Max(1.04f, stageSpeedMult * 1.04f);
 
-            // Process timed boss events
-            TickBossEvents(stageHpMult, stageSpeedMult, player);
+            // Process timed horde surges (skipping any past effectiveDuration)
+            TickSurgeEvents(totalDuration, eventHpMult, eventSpeedMult, currentPlayerPos);
+
+            // Process timed boss events (skipping any past effectiveDuration)
+            TickBossEvents(totalDuration, eventHpMult, eventSpeedMult, player);
+
+            // Guarantee a major Swarm Formation or Boss event every 60s and Final Boss at effectiveDuration
+            TickMinuteEvents(totalDuration, eventHpMult, eventSpeedMult, player);
 
             // Process periodic world supply crates
             TickSupplyCrateSpawning(dt, currentPlayerPos);
 
-            // Check time-based victory when no final boss is alive/pending
-            if (elapsedTime >= totalDuration && activeBossCount <= 0 && !hasAnyFinalBossConfigured)
+            // Check time-based victory only if Final Boss already resolved or could not be spawned
+            if (elapsedTime >= totalDuration && finalBossTriggered && activeBossCount <= 0 && !victoryTriggered && !hasAnyFinalBossConfigured)
             {
                 victoryTriggered = true;
                 GameEvents.RaiseVictoryAchieved();
@@ -620,15 +696,25 @@ namespace SurvivorIO.Enemies
 
                         // Gradually unlock deeper roster indices over time, or expose all quickly (every 10s +2 types)
                         int unlockedCount = Mathf.Clamp(4 + Mathf.FloorToInt(elapsedTime / 8f), 1, pool.Length);
+                        int activeTotal = poolManager.ActiveEnemyCount;
+                        int activeRanged = CountActiveRangedEnemies();
                         for (int i = 0; i < batch; i++)
                         {
                             EnemyDataSO chosen = pool[UnityEngine.Random.Range(0, unlockedCount)];
+                            chosen = ResolveWithRangedCap(chosen, pool, ref activeTotal, ref activeRanged);
                             if (chosen == null)
                             {
                                 continue;
                             }
                             Vector2 pos = GetOffscreenRingPosition(center, halfW, halfH, padding);
-                            SpawnEnemy(chosen, pos, ramp, speedRamp);
+                            if (SpawnEnemy(chosen, pos, ramp, speedRamp) != null)
+                            {
+                                activeTotal++;
+                                if (IsRangedOrMage(chosen))
+                                {
+                                    activeRanged++;
+                                }
+                            }
                         }
                     }
                 }
@@ -665,7 +751,285 @@ namespace SurvivorIO.Enemies
             }
         }
 
-        private int FindActiveStageIndex(float timeSec)
+        private float ComputeDifficultyHpMultiplier(float totalDuration)
+        {
+            if (isUnlimitedMode)
+            {
+                return 1f;
+            }
+
+            float safeDuration = Mathf.Max(MinChapterDurationSeconds, totalDuration);
+            float timeProgress = Mathf.Clamp01(elapsedTime / safeDuration);
+            float steepProgress = Mathf.Pow(timeProgress, 1.25f);
+            return Mathf.Lerp(baselineHpStartMultiplier, baselineHpEndMultiplier, steepProgress);
+        }
+
+        private float ComputeDifficultyDamageMultiplier()
+        {
+            if (isUnlimitedMode)
+            {
+                return 1f;
+            }
+
+            float safeDuration = Mathf.Max(MinChapterDurationSeconds, TotalDuration);
+            float timeProgress = Mathf.Clamp01(elapsedTime / safeDuration);
+            return baselineDamageMultiplier * (1f + 0.15f * timeProgress);
+        }
+
+        private void BuildFormationRosters()
+        {
+            cachedTanks.Clear();
+            cachedFastPushers.Clear();
+            cachedMeleePool.Clear();
+
+            if (waveConfig != null)
+            {
+                if (waveConfig.stages != null)
+                {
+                    for (int s = 0; s < waveConfig.stages.Length; s++)
+                    {
+                        EnemyDataSO[] pool = waveConfig.stages[s].spawnPool;
+                        if (pool == null)
+                        {
+                            continue;
+                        }
+
+                        for (int i = 0; i < pool.Length; i++)
+                        {
+                            RegisterEnemyIntoFormationRosters(pool[i]);
+                        }
+                    }
+                }
+
+                if (waveConfig.surges != null)
+                {
+                    for (int i = 0; i < waveConfig.surges.Length; i++)
+                    {
+                        RegisterEnemyIntoFormationRosters(waveConfig.surges[i].enemyData);
+                    }
+                }
+            }
+
+            if (unlimitedRoster != null)
+            {
+                for (int i = 0; i < unlimitedRoster.Length; i++)
+                {
+                    RegisterEnemyIntoFormationRosters(unlimitedRoster[i]);
+                }
+            }
+        }
+
+        private void RegisterEnemyIntoFormationRosters(EnemyDataSO enemy)
+        {
+            if (enemy == null || enemy.prefab == null || enemy.isBoss || enemy.enemyClass == EnemyClass.Boss)
+            {
+                return;
+            }
+
+            if (!IsRangedOrMage(enemy) && !cachedMeleePool.Contains(enemy))
+            {
+                cachedMeleePool.Add(enemy);
+            }
+
+            if (enemy.enemyClass == EnemyClass.Tank)
+            {
+                if (!cachedTanks.Contains(enemy))
+                {
+                    cachedTanks.Add(enemy);
+                }
+                return;
+            }
+
+            if ((enemy.enemyClass == EnemyClass.Swarm || enemy.enemyClass == EnemyClass.Warrior)
+                && enemy.moveSpeed >= 2.2f
+                && !cachedFastPushers.Contains(enemy))
+            {
+                cachedFastPushers.Add(enemy);
+            }
+        }
+
+        private static bool IsRangedOrMage(EnemyDataSO enemy)
+        {
+            if (enemy == null || enemy.isBoss || enemy.enemyClass == EnemyClass.Boss)
+            {
+                return false;
+            }
+
+            return enemy.enemyClass == EnemyClass.Ranged
+                || enemy.enemyClass == EnemyClass.Mage
+                || enemy.attackKind == EnemyAttackKind.RangedShot
+                || enemy.attackKind == EnemyAttackKind.ArcaneSpread
+                || enemy.attackKind == EnemyAttackKind.PoisonSpore;
+        }
+
+        private int CountActiveRangedEnemies()
+        {
+            if (poolManager == null)
+            {
+                return 0;
+            }
+
+            int rangedCount = 0;
+            IReadOnlyList<EnemyController> enemies = poolManager.ActiveEnemies;
+            int count = enemies.Count;
+            for (int i = 0; i < count; i++)
+            {
+                EnemyController ec = enemies[i];
+                if (ec != null && ec.IsAlive && !ec.IsBoss && IsRangedOrMage(ec.Data))
+                {
+                    rangedCount++;
+                }
+            }
+
+            return rangedCount;
+        }
+
+        private bool IsRangedCapExceeded(int activeTotal, int activeRanged)
+        {
+            if (activeTotal < MinActiveBeforeRangedAllowed)
+            {
+                return true;
+            }
+
+            int maxAllowed = Mathf.Max(1, Mathf.FloorToInt(activeTotal * maxRangedEnemyRatio));
+            return activeRanged >= maxAllowed;
+        }
+
+        private EnemyDataSO ResolveWithRangedCap(EnemyDataSO candidate, EnemyDataSO[] stagePool, ref int activeTotal, ref int activeRanged)
+        {
+            if (candidate == null)
+            {
+                return null;
+            }
+
+            if (!IsRangedOrMage(candidate))
+            {
+                return candidate;
+            }
+
+            if (!IsRangedCapExceeded(activeTotal, activeRanged))
+            {
+                return candidate;
+            }
+
+            // Substitute a melee Warrior/Swarm/Tank from current stage pool first, then cached melee pool
+            if (stagePool != null && stagePool.Length > 0)
+            {
+                int start = UnityEngine.Random.Range(0, stagePool.Length);
+                for (int i = 0; i < stagePool.Length; i++)
+                {
+                    EnemyDataSO alt = stagePool[(start + i) % stagePool.Length];
+                    if (alt != null && !IsRangedOrMage(alt))
+                    {
+                        return alt;
+                    }
+                }
+            }
+
+            if (cachedMeleePool.Count > 0)
+            {
+                return cachedMeleePool[UnityEngine.Random.Range(0, cachedMeleePool.Count)];
+            }
+
+            return candidate;
+        }
+
+        /// <summary>
+        /// Spawns a tactical Tank Vanguard Phalanx Wedge: slow Tanks form the front line facing the player
+        /// while fast Runners / Swarm Flies / Goblins spawn directly behind them to shove the Tank wall forward!
+        /// </summary>
+        public int SpawnTankVanguardFormation(
+            Vector2 playerPos,
+            float approachAngleRad,
+            int tankCount,
+            int pushersPerTank,
+            float hpMult,
+            float speedMult)
+        {
+            if (poolManager == null || cachedTanks.Count == 0 || cachedFastPushers.Count == 0)
+            {
+                return 0;
+            }
+
+            int safeTanks = Mathf.Clamp(tankCount, 1, 6);
+            int safePushersPerTank = Mathf.Clamp(pushersPerTank, 1, 4);
+
+            GetViewportBounds(playerPos, out Vector2 center, out float halfW, out float halfH);
+            float padding = waveConfig != null && waveConfig.spawnRingPadding > 0f ? waveConfig.spawnRingPadding : 2.0f;
+
+            Vector2 outwardDir = new Vector2(Mathf.Cos(approachAngleRad), Mathf.Sin(approachAngleRad));
+            Vector2 inwardDir = -outwardDir; // Points directly toward the player
+            Vector2 lateralDir = new Vector2(-inwardDir.y, inwardDir.x);
+
+            // Place formation anchor cleanly just outside the viewport edge along outwardDir
+            float absX = Mathf.Abs(outwardDir.x);
+            float absY = Mathf.Abs(outwardDir.y);
+            float edgeDistX = absX > 0.001f ? (halfW + padding) / absX : 999f;
+            float edgeDistY = absY > 0.001f ? (halfH + padding) / absY : 999f;
+            float anchorDist = Mathf.Min(edgeDistX, edgeDistY) + 0.6f;
+            Vector2 frontAnchor = center + outwardDir * anchorDist;
+
+            int spawned = 0;
+            const float tankLateralSpacing = 1.12f;
+            float halfSpan = (safeTanks - 1) * 0.5f;
+
+            for (int t = 0; t < safeTanks; t++)
+            {
+                float lateralOffset = (t - halfSpan) * tankLateralSpacing;
+                // Wedge spearhead: center Tanks slightly forward toward the player
+                float wedgeLead = (1f - Mathf.Abs(t - halfSpan) / Mathf.Max(1f, halfSpan + 0.5f)) * 0.42f;
+                Vector2 tankPos = frontAnchor + lateralDir * lateralOffset + inwardDir * wedgeLead;
+
+                EnemyDataSO tankData = cachedTanks[UnityEngine.Random.Range(0, cachedTanks.Count)];
+                if (SpawnEnemy(tankData, tankPos, hpMult, speedMult) != null)
+                {
+                    spawned++;
+                }
+
+                // Spawn Fast Pushers directly behind each Tank along -inwardDir (outwardDir) so they immediately shove it!
+                for (int p = 0; p < safePushersPerTank; p++)
+                {
+                    float rearDist = 0.92f + (p / 2) * 0.48f + UnityEngine.Random.Range(0f, 0.14f);
+                    float pusherLateral = safePushersPerTank == 1
+                        ? 0f
+                        : (((p & 1) == 0 ? -1f : 1f) * (0.28f + (p / 2) * 0.12f));
+                    Vector2 pusherPos = tankPos + outwardDir * rearDist + lateralDir * pusherLateral;
+
+                    EnemyDataSO pusherData = PickFastPusherForFormation();
+                    if (pusherData != null && SpawnEnemy(pusherData, pusherPos, hpMult, speedMult) != null)
+                    {
+                        spawned++;
+                    }
+                }
+            }
+
+            return spawned;
+        }
+
+        private EnemyDataSO PickFastPusherForFormation()
+        {
+            int count = cachedFastPushers.Count;
+            if (count == 0)
+            {
+                return null;
+            }
+
+            // Favor faster pushers (FastRunner, SwarmFly, GoblinRaider) with 2-sample max-speed bias (zero GC)
+            EnemyDataSO a = cachedFastPushers[UnityEngine.Random.Range(0, count)];
+            EnemyDataSO b = cachedFastPushers[UnityEngine.Random.Range(0, count)];
+            if (a == null)
+            {
+                return b;
+            }
+            if (b == null)
+            {
+                return a;
+            }
+
+            return b.moveSpeed > a.moveSpeed ? b : a;
+        }
+
+        private int FindActiveStageIndex(float timeSec, float totalDuration)
         {
             WaveStageEntry[] stages = waveConfig.stages;
             if (stages == null || stages.Length == 0)
@@ -673,9 +1037,19 @@ namespace SurvivorIO.Enemies
                 return -1;
             }
 
+            float configSpan = stages[stages.Length - 1].endTimeSeconds;
+            if (configSpan <= 0f)
+            {
+                configSpan = waveConfig.totalDurationSeconds > 0f ? waveConfig.totalDurationSeconds : totalDuration;
+            }
+
+            float mappedTime = totalDuration > 0f
+                ? Mathf.Clamp01(timeSec / totalDuration) * configSpan
+                : timeSec;
+
             for (int i = 0; i < stages.Length; i++)
             {
-                if (timeSec >= stages[i].startTimeSeconds && timeSec < stages[i].endTimeSeconds)
+                if (mappedTime >= stages[i].startTimeSeconds && mappedTime < stages[i].endTimeSeconds)
                 {
                     return i;
                 }
@@ -684,7 +1058,7 @@ namespace SurvivorIO.Enemies
             return stages.Length - 1;
         }
 
-        private void TickStageSpawning(in WaveStageEntry stage, float dt, Vector2 playerPos)
+        private void TickStageSpawning(in WaveStageEntry stage, float effectiveHpMult, float effectiveSpeedMult, float dt, Vector2 playerPos)
         {
             spawnTimer -= dt;
             if (spawnTimer > 0f)
@@ -692,38 +1066,86 @@ namespace SurvivorIO.Enemies
                 return;
             }
 
-            spawnTimer = Mathf.Max(0.05f, stage.spawnInterval);
+            spawnTimer = Mathf.Max(0.18f, stage.spawnInterval * 0.80f);
 
             if (stage.spawnPool == null || stage.spawnPool.Length == 0)
             {
                 return;
             }
 
-            int cap = stage.maxAliveCap > 0 ? stage.maxAliveCap : 300;
+            int cap = Mathf.Max(stage.maxAliveCap > 0 ? stage.maxAliveCap : 300, 120);
             int availableSlots = cap - poolManager.ActiveEnemyCount;
             if (availableSlots <= 0)
             {
                 return;
             }
 
-            int toSpawn = Mathf.Min(Mathf.Max(1, stage.spawnBatchCount), availableSlots);
+            int boostedBatch = Mathf.Max(2, Mathf.CeilToInt(stage.spawnBatchCount * 1.40f)) + (elapsedTime >= 60f ? 1 : 0);
+            int toSpawn = Mathf.Min(boostedBatch, availableSlots);
+            formationCycleCounter++;
+
+            // Frequently deploy Tank Vanguard Phalanx formations so slow Tanks get shoved forward by fast pushers!
+            bool shouldSpawnFormation = elapsedTime >= 6f
+                && (formationCycleCounter % 2 == 0)
+                && availableSlots >= 4
+                && cachedTanks.Count > 0
+                && cachedFastPushers.Count > 0;
+
+            if (shouldSpawnFormation)
+            {
+                int desiredTanks = elapsedTime >= 180f ? 4 : (elapsedTime >= 60f ? 3 : 2);
+                int pushersPerTank = elapsedTime >= 90f ? 3 : 2;
+                int maxUnitsForFormation = Mathf.Max(4, Mathf.Min(availableSlots, desiredTanks * (1 + pushersPerTank)));
+                int actualTanks = Mathf.Clamp(maxUnitsForFormation / (1 + pushersPerTank), 1, desiredTanks);
+
+                // Bias approach ahead of player movement heading 60% of the time for engaging dodge pressure
+                float angle;
+                if (UnityEngine.Random.value < 0.60f && smoothedMoveDir.sqrMagnitude > 0.01f)
+                {
+                    float baseAng = Mathf.Atan2(smoothedMoveDir.y, smoothedMoveDir.x);
+                    angle = baseAng + UnityEngine.Random.Range(-0.95f, 0.95f);
+                }
+                else
+                {
+                    angle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                }
+
+                int formed = SpawnTankVanguardFormation(playerPos, angle, actualTanks, pushersPerTank, effectiveHpMult, effectiveSpeedMult);
+                toSpawn = Mathf.Max(0, toSpawn - formed);
+                if (toSpawn <= 0)
+                {
+                    return;
+                }
+            }
+
             GetViewportBounds(playerPos, out Vector2 center, out float halfW, out float halfH);
             float padding = waveConfig.spawnRingPadding > 0f ? waveConfig.spawnRingPadding : 2.0f;
+
+            int activeTotal = poolManager.ActiveEnemyCount;
+            int activeRanged = CountActiveRangedEnemies();
 
             for (int i = 0; i < toSpawn; i++)
             {
                 EnemyDataSO chosen = PickWeightedEnemy(stage.spawnPool, stage.spawnWeights);
+                chosen = ResolveWithRangedCap(chosen, stage.spawnPool, ref activeTotal, ref activeRanged);
                 if (chosen == null)
                 {
                     continue;
                 }
 
                 Vector2 spawnPos = GetOffscreenRingPosition(center, halfW, halfH, padding);
-                SpawnEnemy(chosen, spawnPos, stage.hpMultiplier, stage.speedMultiplier);
+                if (SpawnEnemy(chosen, spawnPos, effectiveHpMult, effectiveSpeedMult) != null)
+                {
+                    activeTotal++;
+                    if (IsRangedOrMage(chosen))
+                    {
+                        activeRanged++;
+                    }
+                }
             }
         }
 
-        private void TickSurgeEvents(float hpMult, float speedMult, Vector2 playerPos)
+        private void TickSurgeEvents(float totalDuration, float hpMult, float speedMult, Vector2 playerPos)
         {
             SurgeEventEntry[] surges = waveConfig.surges;
             if (surges == null || surgeTriggered == null)
@@ -739,12 +1161,27 @@ namespace SurvivorIO.Enemies
                 }
 
                 SurgeEventEntry surge = surges[i];
+                // Skip surges past effectiveDuration (and keep final 5s clear for the Final Boss climax)
+                if (surge.triggerTimeSeconds > totalDuration - 5f)
+                {
+                    surgeTriggered[i] = true;
+                    continue;
+                }
+
                 if (elapsedTime < surge.triggerTimeSeconds)
                 {
                     continue;
                 }
 
                 surgeTriggered[i] = true;
+
+                // Mark matching 60s minute slot so minute director does not double-fire on top of this surge
+                int nearestMin = Mathf.RoundToInt(surge.triggerTimeSeconds / 60f);
+                if (nearestMin >= 1 && nearestMin < minuteEventTriggered.Length
+                    && Mathf.Abs(surge.triggerTimeSeconds - nearestMin * 60f) <= 5f)
+                {
+                    minuteEventTriggered[nearestMin] = true;
+                }
 
                 if (!string.IsNullOrEmpty(surge.announcement))
                 {
@@ -759,6 +1196,9 @@ namespace SurvivorIO.Enemies
                 GetViewportBounds(playerPos, out Vector2 center, out float halfW, out float halfH);
                 float padding = waveConfig.spawnRingPadding > 0f ? waveConfig.spawnRingPadding : 2.0f;
 
+                int activeTotal = poolManager.ActiveEnemyCount;
+                int activeRanged = CountActiveRangedEnemies();
+
                 if (surge.isCircleFormation)
                 {
                     float ringRadius = Mathf.Sqrt(halfW * halfW + halfH * halfH) + padding;
@@ -767,25 +1207,59 @@ namespace SurvivorIO.Enemies
 
                     for (int k = 0; k < surge.count; k++)
                     {
+                        EnemyDataSO unit = ResolveWithRangedCap(surge.enemyData, null, ref activeTotal, ref activeRanged);
+                        if (unit == null)
+                        {
+                            continue;
+                        }
+
                         float angle = baseAngle + k * angleStep;
                         Vector2 pos = new Vector2(
                             center.x + Mathf.Cos(angle) * ringRadius,
                             center.y + Mathf.Sin(angle) * ringRadius);
-                        SpawnEnemy(surge.enemyData, pos, hpMult, speedMult);
+                        if (SpawnEnemy(unit, pos, hpMult, speedMult) != null)
+                        {
+                            activeTotal++;
+                            if (IsRangedOrMage(unit))
+                            {
+                                activeRanged++;
+                            }
+                        }
                     }
                 }
                 else
                 {
                     for (int k = 0; k < surge.count; k++)
                     {
+                        EnemyDataSO unit = ResolveWithRangedCap(surge.enemyData, null, ref activeTotal, ref activeRanged);
+                        if (unit == null)
+                        {
+                            continue;
+                        }
+
                         Vector2 pos = GetOffscreenRingPosition(center, halfW, halfH, padding);
-                        SpawnEnemy(surge.enemyData, pos, hpMult, speedMult);
+                        if (SpawnEnemy(unit, pos, hpMult, speedMult) != null)
+                        {
+                            activeTotal++;
+                            if (IsRangedOrMage(unit))
+                            {
+                                activeRanged++;
+                            }
+                        }
                     }
+                }
+
+                // Reinforce timed surges with 2 converging Tank Vanguard Phalanxes for tactical formation pressure
+                if (cachedTanks.Count > 0 && cachedFastPushers.Count > 0)
+                {
+                    float baseAngle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                    SpawnTankVanguardFormation(playerPos, baseAngle, 3, 2, hpMult, speedMult);
+                    SpawnTankVanguardFormation(playerPos, baseAngle + Mathf.PI, 3, 2, hpMult, speedMult);
                 }
             }
         }
 
-        private void TickBossEvents(float hpMult, float speedMult, IPlayerContext player)
+        private void TickBossEvents(float totalDuration, float hpMult, float speedMult, IPlayerContext player)
         {
             BossEventEntry[] bosses = waveConfig.bosses;
             if (bosses == null || bossTriggered == null)
@@ -801,22 +1275,194 @@ namespace SurvivorIO.Enemies
                 }
 
                 BossEventEntry bossEvent = bosses[i];
+                // Skip any configured boss events past effectiveDuration
+                if (bossEvent.triggerTimeSeconds > totalDuration + 0.5f)
+                {
+                    bossTriggered[i] = true;
+                    continue;
+                }
+
                 if (elapsedTime < bossEvent.triggerTimeSeconds)
                 {
                     continue;
                 }
 
                 bossTriggered[i] = true;
-                SpawnBossEvent(in bossEvent, i, hpMult, speedMult, player);
+
+                int nearestMin = Mathf.RoundToInt(bossEvent.triggerTimeSeconds / 60f);
+                if (nearestMin >= 1 && nearestMin < minuteEventTriggered.Length
+                    && Mathf.Abs(bossEvent.triggerTimeSeconds - nearestMin * 60f) <= 5f)
+                {
+                    minuteEventTriggered[nearestMin] = true;
+                }
+
+                bool isStageEndBoss = bossEvent.isFinalBoss
+                    || Mathf.Abs(bossEvent.triggerTimeSeconds - totalDuration) <= 2f;
+                if (isStageEndBoss)
+                {
+                    if (finalBossTriggered)
+                    {
+                        continue;
+                    }
+                    finalBossTriggered = true;
+                    if (!bossEvent.isFinalBoss)
+                    {
+                        bossEvent = BuildFinalBossEntry();
+                    }
+                }
+
+                SpawnBossEvent(in bossEvent, spawnedBossCounter, hpMult, speedMult, player, isFinalOverride: isStageEndBoss);
             }
         }
 
-        private void SpawnBossEvent(in BossEventEntry bossEvent, int bossIndex, float hpMult, float speedMult, IPlayerContext player)
+        private void TickMinuteEvents(float totalDuration, float hpMult, float speedMult, IPlayerContext player)
         {
-            EnemyDataSO chosenBossData = ResolveBossData(bossEvent.bossData, bossIndex);
+            // 1. Trigger Final Boss cleanly right at effectiveDuration (2:00 / 3:00 / 5:00)
+            if (!finalBossTriggered && elapsedTime >= totalDuration)
+            {
+                finalBossTriggered = true;
+                int finalMinute = Mathf.Clamp(Mathf.RoundToInt(totalDuration / 60f), 1, minuteEventTriggered.Length - 1);
+                minuteEventTriggered[finalMinute] = true;
+
+                BossEventEntry finalBossEntry = BuildFinalBossEntry();
+                bool spawned = SpawnBossEvent(in finalBossEntry, spawnedBossCounter, hpMult, speedMult, player, isFinalOverride: true);
+                if (!spawned && activeBossCount <= 0 && !victoryTriggered)
+                {
+                    victoryTriggered = true;
+                    GameEvents.RaiseVictoryAchieved();
+                }
+                return;
+            }
+
+            // 2. Guarantee a major Swarm Formation (odd min: 1:00, 3:00) OR Mid-Boss (even min: 2:00, 4:00) at every 60s mark
+            for (int minute = 1; minute < minuteEventTriggered.Length; minute++)
+            {
+                float markTime = minute * 60f;
+                if (markTime >= totalDuration - 5f)
+                {
+                    break;
+                }
+
+                if (minuteEventTriggered[minute] || elapsedTime < markTime)
+                {
+                    continue;
+                }
+
+                minuteEventTriggered[minute] = true;
+
+                bool spawnMidBoss = (minute % 2 == 0) && activeBossCount <= 0;
+                if (spawnMidBoss)
+                {
+                    BossEventEntry midBossEntry = new BossEventEntry
+                    {
+                        triggerTimeSeconds = markTime,
+                        bossData = ResolveBossData(null, spawnedBossCounter),
+                        arenaHalfWidth = 10f,
+                        arenaHalfHeight = 14f,
+                        isFinalBoss = false
+                    };
+
+                    if (SpawnBossEvent(in midBossEntry, spawnedBossCounter, hpMult, speedMult, player, isFinalOverride: false))
+                    {
+                        continue;
+                    }
+                }
+
+                SpawnMinuteSwarmFormationEvent(minute, hpMult, speedMult, player.Position);
+            }
+        }
+
+        private void SpawnMinuteSwarmFormationEvent(int minute, float hpMult, float speedMult, Vector2 playerPos)
+        {
+            int wedgeCount = minute >= 3 ? 3 : 2;
+            int tanksPerWedge = minute >= 3 ? 4 : 3;
+            int pushersPerTank = minute >= 3 ? 3 : 2;
+            float baseAngle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            float angleStep = (Mathf.PI * 2f) / wedgeCount;
+
+            int spawned = 0;
+            for (int w = 0; w < wedgeCount; w++)
+            {
+                spawned += SpawnTankVanguardFormation(
+                    playerPos,
+                    baseAngle + w * angleStep,
+                    tanksPerWedge,
+                    pushersPerTank,
+                    hpMult,
+                    speedMult);
+            }
+
+            // Fallback ring if no Tank/Pusher assets were found
+            if (spawned == 0 && cachedMeleePool.Count > 0)
+            {
+                GetViewportBounds(playerPos, out Vector2 center, out float halfW, out float halfH);
+                float ringRadius = Mathf.Sqrt(halfW * halfW + halfH * halfH) + 2.0f;
+                const int ringCount = 24;
+                float step = (Mathf.PI * 2f) / ringCount;
+                for (int k = 0; k < ringCount; k++)
+                {
+                    EnemyDataSO melee = cachedMeleePool[k % cachedMeleePool.Count];
+                    Vector2 pos = new Vector2(center.x + Mathf.Cos(k * step) * ringRadius, center.y + Mathf.Sin(k * step) * ringRadius);
+                    SpawnEnemy(melee, pos, hpMult, speedMult);
+                }
+            }
+
+            string announcement = minute >= 3
+                ? $"MINUTE {minute}: IRONCLAD PHALANX SURGE!"
+                : $"MINUTE {minute}: TANK VANGUARD SWARM!";
+            GameEvents.RaiseWaveAnnouncement(announcement);
+            GameEvents.RaiseCombatSfxRequested(CombatSfxId.BossAlert);
+        }
+
+        private BossEventEntry BuildFinalBossEntry()
+        {
+            EnemyDataSO finalBossData = null;
+            float halfW = 11f;
+            float halfH = 15f;
+
+            if (waveConfig != null && waveConfig.bosses != null && waveConfig.bosses.Length > 0)
+            {
+                for (int i = waveConfig.bosses.Length - 1; i >= 0; i--)
+                {
+                    if (waveConfig.bosses[i].isFinalBoss && waveConfig.bosses[i].bossData != null)
+                    {
+                        finalBossData = waveConfig.bosses[i].bossData;
+                        if (waveConfig.bosses[i].arenaHalfWidth > 0f) halfW = waveConfig.bosses[i].arenaHalfWidth;
+                        if (waveConfig.bosses[i].arenaHalfHeight > 0f) halfH = waveConfig.bosses[i].arenaHalfHeight;
+                        break;
+                    }
+                }
+
+                if (finalBossData == null)
+                {
+                    finalBossData = waveConfig.bosses[waveConfig.bosses.Length - 1].bossData;
+                }
+            }
+
+            if (finalBossData == null)
+            {
+                finalBossData = ResolveBossData(null, spawnedBossCounter);
+            }
+
+            return new BossEventEntry
+            {
+                triggerTimeSeconds = TotalDuration,
+                bossData = finalBossData,
+                arenaHalfWidth = halfW,
+                arenaHalfHeight = halfH,
+                isFinalBoss = true
+            };
+        }
+
+        private bool SpawnBossEvent(in BossEventEntry bossEvent, int bossIndex, float hpMult, float speedMult, IPlayerContext player, bool isFinalOverride = false)
+        {
+            bool isFinal = isFinalOverride || bossEvent.isFinalBoss;
+            EnemyDataSO chosenBossData = isFinal && bossEvent.bossData != null
+                ? bossEvent.bossData
+                : ResolveBossData(bossEvent.bossData, bossIndex);
             if (chosenBossData == null)
             {
-                return;
+                return false;
             }
 
             Vector2 arenaCenter = player.Position;
@@ -828,18 +1474,19 @@ namespace SurvivorIO.Enemies
             Vector2 bossSpawnPos = new Vector2(arenaCenter.x, arenaCenter.y + spawnOffsetY);
 
             // P0-3: Spawn boss BEFORE locking arena or incrementing activeBossCount; abort safely if spawn returns null
-            float bossHpMult = bossEvent.isFinalBoss ? hpMult * 1.85f : hpMult;
+            float bossHpMult = isFinal ? hpMult * 1.85f : hpMult;
             EnemyController boss = SpawnEnemy(chosenBossData, bossSpawnPos, bossHpMult, speedMult, forceBossEvent: true);
             if (boss == null)
             {
-                return;
+                return false;
             }
 
+            spawnedBossCounter++;
             player.SetBossArenaBounds(true, arenaCenter, arenaHalfExtents);
             ActivateArenaVisuals(arenaCenter, arenaHalfExtents);
 
             activeBossCount++;
-            if (bossEvent.isFinalBoss)
+            if (isFinal)
             {
                 activeBossIsFinal = true;
             }
@@ -847,7 +1494,10 @@ namespace SurvivorIO.Enemies
             string safeBossName = GetSafeDisplayName(chosenBossData, "Boss");
             GameEvents.RaiseCombatSfxRequested(CombatSfxId.BossAlert);
             GameEvents.RaiseCameraShakeRequested(0.35f, 0.35f);
-            GameEvents.RaiseWaveAnnouncement(doubleBossMutator ? "DOUBLE BOSS APPROACHING!" : BossApproachingText);
+            string banner = doubleBossMutator
+                ? (isFinal ? "DOUBLE FINAL BOSS APPROACHING!" : "DOUBLE BOSS APPROACHING!")
+                : (isFinal ? FinalBossApproachingText : BossApproachingText);
+            GameEvents.RaiseWaveAnnouncement(banner);
             GameEvents.RaiseBossSpawned(safeBossName, boss.MaxHp, boss.MaxHp);
 
             // Double Boss trial mutator spawns a second distinct/companion boss inside the same arena
@@ -863,6 +1513,8 @@ namespace SurvivorIO.Enemies
                     GameEvents.RaiseBossSpawned(secondBossName, secondBoss.MaxHp, secondBoss.MaxHp);
                 }
             }
+
+            return true;
         }
 
         private EnemyDataSO ResolveBossData(EnemyDataSO fallback, int bossIndex)
@@ -1005,7 +1657,7 @@ namespace SurvivorIO.Enemies
             {
                 float finalHpMult = (hpMult > 0f ? hpMult : 1f) * chapterHpMultiplier * metaPowerHpMultiplier * trialHpMultiplier * ComputeLiveLevelHpMultiplier();
                 float finalSpeedMult = (speedMult > 0f ? speedMult : 1f) * chapterSpeedMultiplier * trialSpeedMultiplier;
-                float finalDmgMult = metaPowerDamageMultiplier * trialDamageMultiplier * ComputeLiveLevelDamageMultiplier();
+                float finalDmgMult = ComputeDifficultyDamageMultiplier() * metaPowerDamageMultiplier * trialDamageMultiplier * ComputeLiveLevelDamageMultiplier();
                 controller.Configure(enemyData, finalHpMult, finalSpeedMult, poolManager, finalDmgMult, forceBossEvent);
                 return controller;
             }
@@ -1069,7 +1721,8 @@ namespace SurvivorIO.Enemies
             {
                 if (pool[i] != null && weights[i] > 0f)
                 {
-                    totalWeight += weights[i];
+                    float w = IsRangedOrMage(pool[i]) ? weights[i] * RangedWeightReductionFactor : weights[i];
+                    totalWeight += w;
                 }
             }
 
@@ -1087,7 +1740,8 @@ namespace SurvivorIO.Enemies
                     continue;
                 }
 
-                cumulative += weights[i];
+                float w = IsRangedOrMage(pool[i]) ? weights[i] * RangedWeightReductionFactor : weights[i];
+                cumulative += w;
                 if (roll <= cumulative)
                 {
                     return pool[i];

@@ -13,18 +13,29 @@ namespace SurvivorIO.Meta.UI
     /// </summary>
     public static class MetaUIHelper
     {
-        // Semantic button-state colors — Midnight-Glass & Warm-Gold modern palette
-        public static readonly Color ColorBtnGreen = new Color(0.133f, 0.773f, 0.369f, 1f);    // #22C55E Emerald ready/claim
-        public static readonly Color ColorBtnGold = new Color(0.961f, 0.620f, 0.043f, 1f);     // #F59E0B Warm Gold primary CTA
-        public static readonly Color ColorBtnGoldBright = new Color(0.984f, 0.749f, 0.141f, 1f); // #FBBF24 Warm Gold highlight
-        public static readonly Color ColorBtnBlue = new Color(0.231f, 0.510f, 0.965f, 1f);     // #3B82F6 Indigo-Sky action
-        public static readonly Color ColorBtnSky = new Color(0.220f, 0.741f, 0.973f, 1f);      // #38BDF8 Sky accent
-        public static readonly Color ColorBtnRed = new Color(0.937f, 0.267f, 0.267f, 1f);      // #EF4444 Soft Rose destructive
-        public static readonly Color ColorBtnDisabled = new Color(0.200f, 0.255f, 0.333f, 1f); // #334155 Muted Slate disabled
+        // Semantic button-state colors — Modern Monochrome Frosted-Glass palette (all white labels remain razor-sharp)
+        public static readonly Color ColorBtnGreen = new Color(0.30f, 0.34f, 0.40f, 0.98f);      // Crisp Silver-Steel Glass (ready / confirm / claim)
+        public static readonly Color ColorBtnGold = new Color(0.38f, 0.41f, 0.47f, 0.98f);       // Bright Frosted Titanium (primary CTA)
+        public static readonly Color ColorBtnGoldBright = new Color(0.45f, 0.48f, 0.54f, 0.98f); // Luminous Pearl-Slate (primary highlight CTA)
+        public static readonly Color ColorBtnBlue = new Color(0.20f, 0.22f, 0.27f, 0.98f);       // Frosted Charcoal Glass (secondary action)
+        public static readonly Color ColorBtnSky = new Color(0.34f, 0.38f, 0.44f, 0.98f);        // Cool Frost Silver-Slate (info / soft action)
+        public static readonly Color ColorBtnRed = new Color(0.28f, 0.19f, 0.21f, 0.98f);        // Smoked Obsidian-Crimson (destructive / cancel)
+        public static readonly Color ColorBtnDisabled = new Color(0.11f, 0.12f, 0.15f, 0.88f);   // Dark Matte Charcoal (disabled / locked)
+
+        // Monochrome Frosted-Glass surface & typography tokens
+        public static readonly Color ColorCardGlass = new Color(0.10f, 0.11f, 0.14f, 0.94f);
+        public static readonly Color ColorCardGlassActive = new Color(0.15f, 0.17f, 0.21f, 0.96f);
+        public static readonly Color ColorCardGlassHighlight = new Color(0.19f, 0.21f, 0.26f, 0.98f);
+        public static readonly Color ColorCardGlassDim = new Color(0.08f, 0.09f, 0.11f, 0.86f);
+        public static readonly Color ColorModalGlass = new Color(0.09f, 0.10f, 0.13f, 0.96f);
+        public static readonly Color ColorScrimGlass = new Color(0.03f, 0.035f, 0.045f, 0.84f);
+        public static readonly Color ColorTextPrimary = new Color(0.95f, 0.96f, 0.98f, 1f);
+        public static readonly Color ColorTextSecondary = new Color(0.76f, 0.79f, 0.84f, 1f);
+        public static readonly Color ColorTextMuted = new Color(0.52f, 0.55f, 0.61f, 1f);
 
         // Clean active/inactive tab tints when swapping tab sprites
         public static readonly Color ColorTabSpriteActive = Color.white;
-        public static readonly Color ColorTabSpriteInactive = new Color(0.74f, 0.80f, 0.90f, 0.92f);
+        public static readonly Color ColorTabSpriteInactive = new Color(0.68f, 0.70f, 0.75f, 0.88f);
 
         public static void ApplyButtonColor(Button button, Color color)
         {
@@ -206,18 +217,18 @@ namespace SurvivorIO.Meta.UI
         {
             switch (type)
             {
-                case CurrencyType.Gold: return new Color(0.95f, 0.76f, 0.20f, 1f);
-                case CurrencyType.Gems: return new Color(0.26f, 0.80f, 0.96f, 1f);
-                case CurrencyType.Energy: return new Color(0.98f, 0.56f, 0.16f, 1f);
-                case CurrencyType.ArmyKey: return new Color(0.32f, 0.78f, 0.42f, 1f);
-                case CurrencyType.EDFKey: return new Color(0.28f, 0.62f, 0.98f, 1f);
-                case CurrencyType.SGradeKey: return new Color(0.96f, 0.34f, 0.72f, 1f);
-                case CurrencyType.PetKey: return new Color(0.30f, 0.86f, 0.56f, 1f);
-                case CurrencyType.TechKey: return new Color(0.26f, 0.72f, 0.98f, 1f);
-                case CurrencyType.SurvivorTicket: return new Color(0.98f, 0.68f, 0.22f, 1f);
-                case CurrencyType.PetCookie: return new Color(0.86f, 0.60f, 0.32f, 1f);
-                case CurrencyType.EnergyEssence: return new Color(0.58f, 0.44f, 0.98f, 1f);
-                default: return new Color(0.70f, 0.75f, 0.85f, 1f);
+                case CurrencyType.Gold: return new Color(0.32f, 0.34f, 0.39f, 0.96f);
+                case CurrencyType.Gems: return new Color(0.36f, 0.39f, 0.45f, 0.96f);
+                case CurrencyType.Energy: return new Color(0.30f, 0.33f, 0.38f, 0.96f);
+                case CurrencyType.ArmyKey: return new Color(0.24f, 0.27f, 0.32f, 0.96f);
+                case CurrencyType.EDFKey: return new Color(0.28f, 0.31f, 0.37f, 0.96f);
+                case CurrencyType.SGradeKey: return new Color(0.42f, 0.45f, 0.51f, 0.98f);
+                case CurrencyType.PetKey: return new Color(0.26f, 0.29f, 0.35f, 0.96f);
+                case CurrencyType.TechKey: return new Color(0.28f, 0.31f, 0.37f, 0.96f);
+                case CurrencyType.SurvivorTicket: return new Color(0.38f, 0.41f, 0.47f, 0.96f);
+                case CurrencyType.PetCookie: return new Color(0.25f, 0.27f, 0.32f, 0.96f);
+                case CurrencyType.EnergyEssence: return new Color(0.30f, 0.32f, 0.38f, 0.96f);
+                default: return new Color(0.24f, 0.26f, 0.31f, 0.95f);
             }
         }
 

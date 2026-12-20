@@ -8,10 +8,21 @@ namespace SurvivorIO.Enemies
     [RequireComponent(typeof(CircleCollider2D))]
     public class EnemyController : MonoBehaviour, IDamageable, IPoolable
     {
-        private static readonly Collider2D[] separationBuffer = new Collider2D[10];
+        private static readonly Collider2D[] separationBuffer = new Collider2D[16];
         private static ContactFilter2D enemyContactFilter;
         private static bool contactFilterInitialized;
         private static int nextSeparationPhase;
+
+        private const float TankBaseSpeedScale = 0.78f;
+        private const float TankMinKnockbackResistance = 0.72f;
+        private const float RearPushDetectRadius = 1.6f;
+        private const float RearPushDetectRadiusSqr = RearPushDetectRadius * RearPushDetectRadius;
+        private const float RearPushMinDot = 0.35f;
+        private const float TankMaxPushSpeedMultiplier = 3.2f;
+        private const float TankMaxPushSpeedFloor = 4.2f;
+        private const float RearPushHoldDuration = 0.24f;
+        private const float RearPushDecayRate = 10.5f;
+        private const float RearPushPressureDecayRate = 6.0f;
 
         private static readonly Color HitFlashColor = Color.white;
         private static readonly Color SlowTintColor = new Color(0.55f, 0.85f, 1f, 1f);
@@ -38,6 +49,7 @@ namespace SurvivorIO.Enemies
         private float maxHp;
         private float currentHp;
         private float baseMoveSpeed;
+        private float effectiveKnockbackResistance;
         private float damageScale = 1f;
         private Color baseTint = Color.white;
 
@@ -49,6 +61,9 @@ namespace SurvivorIO.Enemies
         private float contactDamageCooldown;
         private Vector2 knockbackVelocity;
         private Vector2 cachedSeparation;
+        private Vector2 rearPushVelocity;
+        private float rearPushTimer;
+        private float rearPushPressure;
 
         // Class-specific AI state (zero GC)
         private float attackCooldownTimer;
@@ -68,6 +83,8 @@ namespace SurvivorIO.Enemies
 
         public bool IsAlive => isAlive;
         public bool IsBoss => isForcedBoss || (data != null && data.isBoss);
+        public bool IsTankClass => data != null && data.enemyClass == EnemyClass.Tank && !IsBoss;
+        public float BaseMoveSpeed => baseMoveSpeed;
         public float CurrentHp => currentHp;
         public float MaxHp => maxHp;
         public EnemyDataSO Data => data;
@@ -150,7 +167,11 @@ namespace SurvivorIO.Enemies
 
             maxHp = Mathf.Max(1f, data.maxHp * safeHpMult);
             currentHp = maxHp;
-            baseMoveSpeed = data.moveSpeed * safeSpeedMult;
+            bool isHeavyTank = data.enemyClass == EnemyClass.Tank && !IsBoss;
+            baseMoveSpeed = data.moveSpeed * safeSpeedMult * (isHeavyTank ? TankBaseSpeedScale : 1f);
+            effectiveKnockbackResistance = isHeavyTank
+                ? Mathf.Max(Mathf.Clamp01(data.knockbackResistance), TankMinKnockbackResistance)
+                : Mathf.Clamp01(data.knockbackResistance);
             baseTint = data.tint;
             isAlive = true;
 
@@ -202,6 +223,9 @@ namespace SurvivorIO.Enemies
             contactDamageCooldown = 0f;
             knockbackVelocity = Vector2.zero;
             cachedSeparation = Vector2.zero;
+            rearPushVelocity = Vector2.zero;
+            rearPushTimer = 0f;
+            rearPushPressure = 0f;
 
             separationPhase = (nextSeparationPhase++) & 3;
             fixedStepCounter = separationPhase;
@@ -235,6 +259,9 @@ namespace SurvivorIO.Enemies
             contactDamageCooldown = 0f;
             knockbackVelocity = Vector2.zero;
             cachedSeparation = Vector2.zero;
+            rearPushVelocity = Vector2.zero;
+            rearPushTimer = 0f;
+            rearPushPressure = 0f;
         }
 
         public void RelocateTo(Vector2 newWorldPos)
@@ -251,6 +278,9 @@ namespace SurvivorIO.Enemies
             }
             knockbackVelocity = Vector2.zero;
             cachedSeparation = Vector2.zero;
+            rearPushVelocity = Vector2.zero;
+            rearPushTimer = 0f;
+            rearPushPressure = 0f;
         }
 
         public void OnReturnToPool()
@@ -282,6 +312,9 @@ namespace SurvivorIO.Enemies
             isShowingSlowTint = false;
             knockbackVelocity = Vector2.zero;
             cachedSeparation = Vector2.zero;
+            rearPushVelocity = Vector2.zero;
+            rearPushTimer = 0f;
+            rearPushPressure = 0f;
         }
 
         private void Update()
@@ -324,11 +357,30 @@ namespace SurvivorIO.Enemies
                 ? toPlayer / Mathf.Sqrt(sqrDistToPlayer)
                 : Vector2.zero;
 
-            // Amortized soft neighbor separation: 1 in 4 physics frames per enemy
+            // Amortized soft neighbor separation & Tank rear-push steering: 1 in 4 physics frames per enemy
             fixedStepCounter++;
             if ((fixedStepCounter & 3) == 0)
             {
-                ComputeNeighborSeparation(pos);
+                ComputeNeighborSeparation(pos, chaseDir);
+            }
+
+            // Decay accumulated rear-push pressure & velocity when fast pushers are no longer behind this Tank
+            if (rearPushPressure > 0f)
+            {
+                rearPushPressure = Mathf.Max(0f, rearPushPressure - dt * RearPushPressureDecayRate);
+            }
+
+            if (rearPushTimer > 0f)
+            {
+                rearPushTimer -= dt;
+            }
+            else if (rearPushVelocity.sqrMagnitude > 0.001f)
+            {
+                rearPushVelocity = Vector2.MoveTowards(rearPushVelocity, Vector2.zero, RearPushDecayRate * dt);
+            }
+            else
+            {
+                rearPushVelocity = Vector2.zero;
             }
 
             // Update slow debuff
@@ -360,7 +412,16 @@ namespace SurvivorIO.Enemies
             float effectiveSpeed = baseMoveSpeed * slowMultiplier;
             float sepScale = IsBoss ? 0.3f : separationStrength;
             Vector2 desiredVelocity = ComputeClassMovementVelocity(pos, chaseDir, sqrDistToPlayer, effectiveSpeed, dt);
-            Vector2 moveVelocity = desiredVelocity + cachedSeparation * sepScale + knockbackVelocity;
+            Vector2 steeringVelocity = desiredVelocity + rearPushVelocity + cachedSeparation * sepScale;
+            if (IsTankClass && rearPushVelocity.sqrMagnitude > 0.001f)
+            {
+                float maxPushedSpeed = Mathf.Max(baseMoveSpeed * TankMaxPushSpeedMultiplier, TankMaxPushSpeedFloor);
+                if (steeringVelocity.sqrMagnitude > maxPushedSpeed * maxPushedSpeed)
+                {
+                    steeringVelocity = steeringVelocity.normalized * maxPushedSpeed;
+                }
+            }
+            Vector2 moveVelocity = steeringVelocity + knockbackVelocity;
 
             TickClassSpecialAttack(pos, player.Position, chaseDir, sqrDistToPlayer, dt);
 
@@ -597,15 +658,53 @@ namespace SurvivorIO.Enemies
             }
         }
 
-        private void ComputeNeighborSeparation(Vector2 pos)
+        /// <summary>
+        /// Called by faster Swarm/Warrior enemies positioned behind a slow Tank to physically shove
+        /// the Tank rapidly toward the player (up to ~3.2x Tank base speed / ~4.2 u/s). Zero-GC.
+        /// </summary>
+        public void ApplyRearPushBoost(Vector2 pushDir, float boostSpeed)
+        {
+            if (!isAlive || !IsTankClass || boostSpeed <= 0f || pushDir.sqrMagnitude <= 0.0001f)
+            {
+                return;
+            }
+
+            Vector2 normDir = pushDir.normalized;
+            rearPushPressure = Mathf.Min(rearPushPressure + 1f, 3.5f);
+            float crowdBonus = 1f + Mathf.Clamp01((rearPushPressure - 1f) / 2.5f) * 0.35f;
+
+            float maxPushedSpeed = Mathf.Max(baseMoveSpeed * TankMaxPushSpeedMultiplier, TankMaxPushSpeedFloor);
+            float targetSpeed = Mathf.Min(boostSpeed * crowdBonus, maxPushedSpeed);
+            float ownSpeed = baseMoveSpeed * slowMultiplier;
+            float extraSpeed = Mathf.Max(0f, targetSpeed - ownSpeed);
+
+            Vector2 desiredExtraVel = normDir * extraSpeed;
+            if (desiredExtraVel.sqrMagnitude >= rearPushVelocity.sqrMagnitude)
+            {
+                rearPushVelocity = Vector2.Lerp(rearPushVelocity, desiredExtraVel, 0.65f);
+            }
+            else
+            {
+                rearPushVelocity = Vector2.Lerp(rearPushVelocity, normDir * rearPushVelocity.magnitude, 0.25f);
+            }
+
+            rearPushTimer = Mathf.Max(rearPushTimer, RearPushHoldDuration);
+        }
+
+        private void ComputeNeighborSeparation(Vector2 pos, Vector2 chaseDir)
         {
             float visualScale = data.visualScale > 0f ? data.visualScale : 1f;
-            float radius = Mathf.Max(0.48f, (data.colliderRadius > 0f ? data.colliderRadius : 0.42f) * visualScale * 1.45f);
-            float radiusSqr = radius * radius;
+            float separationRadius = Mathf.Max(0.48f, (data.colliderRadius > 0f ? data.colliderRadius : 0.42f) * visualScale * 1.45f);
+            float separationRadiusSqr = separationRadius * separationRadius;
 
-            int hitCount = Physics2D.OverlapCircle(pos, radius, enemyContactFilter, separationBuffer);
+            bool isFastPusher = !IsBoss && (data.enemyClass == EnemyClass.Swarm || data.enemyClass == EnemyClass.Warrior);
+            float queryRadius = isFastPusher ? Mathf.Max(separationRadius, RearPushDetectRadius) : separationRadius;
+
+            int hitCount = Physics2D.OverlapCircle(pos, queryRadius, enemyContactFilter, separationBuffer);
             Vector2 push = Vector2.zero;
             int neighborCount = 0;
+
+            bool hasChaseDir = chaseDir.sqrMagnitude > 0.0001f;
 
             for (int i = 0; i < hitCount; i++)
             {
@@ -617,14 +716,50 @@ namespace SurvivorIO.Enemies
                     continue;
                 }
 
-                Vector2 diff = pos - (Vector2)other.transform.position;
-                float sqrMag = diff.sqrMagnitude;
-                if (sqrMag > 0.0001f && sqrMag < radiusSqr)
+                Vector2 toNeighbor = (Vector2)other.transform.position - pos;
+                float sqrMag = toNeighbor.sqrMagnitude;
+                bool pushingThisTank = false;
+
+                if (isFastPusher && hasChaseDir && sqrMag > 0.0001f && sqrMag <= RearPushDetectRadiusSqr)
+                {
+                    if (other.TryGetComponent(out EnemyController neighbor)
+                        && neighbor.isAlive
+                        && neighbor.IsTankClass
+                        && baseMoveSpeed > neighbor.baseMoveSpeed + 0.15f)
+                    {
+                        float distToTank = Mathf.Sqrt(sqrMag);
+                        Vector2 toTankDir = toNeighbor / distToTank;
+                        float alignment = Vector2.Dot(toTankDir, chaseDir);
+                        if (alignment > RearPushMinDot)
+                        {
+                            Vector2 pushDir = (chaseDir * 0.7f + toTankDir * 0.3f).normalized;
+                            float proximity = 1f - Mathf.Clamp01((distToTank - 0.85f) / (RearPushDetectRadius - 0.85f));
+                            float pusherSpeed = baseMoveSpeed * slowMultiplier;
+                            float boostSpeed = Mathf.Max(pusherSpeed * 0.95f, neighbor.baseMoveSpeed * 2.35f) * (0.78f + 0.22f * proximity);
+                            neighbor.ApplyRearPushBoost(pushDir, boostSpeed);
+                            pushingThisTank = true;
+                        }
+                    }
+                }
+
+                if (sqrMag > 0.0001f && sqrMag < separationRadiusSqr)
                 {
                     float dist = Mathf.Sqrt(sqrMag);
-                    float weight = (radius - dist) / radius;
-                    push += (diff / dist) * weight;
-                    neighborCount++;
+                    float weight = (separationRadius - dist) / separationRadius;
+                    if (pushingThisTank)
+                    {
+                        // Keep fast pushers tucked closely behind the Tank rather than bouncing backward
+                        if (dist < separationRadius * 0.55f)
+                        {
+                            push += (-toNeighbor / dist) * (weight * 0.35f);
+                            neighborCount++;
+                        }
+                    }
+                    else
+                    {
+                        push += (-toNeighbor / dist) * weight;
+                        neighborCount++;
+                    }
                 }
                 else if (sqrMag <= 0.0001f)
                 {
@@ -696,8 +831,7 @@ namespace SurvivorIO.Enemies
             }
 
             // Scaled knockback impulse
-            float kbResistance = data != null ? Mathf.Clamp01(data.knockbackResistance) : 0f;
-            float kbScale = 1f - kbResistance;
+            float kbScale = 1f - effectiveKnockbackResistance;
             if (kbScale > 0f && knockbackImpulse.sqrMagnitude > 0.0001f)
             {
                 knockbackVelocity += knockbackImpulse * kbScale;
@@ -725,8 +859,7 @@ namespace SurvivorIO.Enemies
                 return;
             }
 
-            float kbResistance = data != null ? Mathf.Clamp01(data.knockbackResistance) : 0f;
-            float kbScale = 1f - kbResistance;
+            float kbScale = 1f - effectiveKnockbackResistance;
             if (kbScale <= 0f)
             {
                 return;

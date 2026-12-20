@@ -19,7 +19,7 @@ MonoBehaviour:
   tint: {r: 1, g: 1, b: 1, a: 1}
   visualScale: 0.84
   maxHp: 34
-  moveSpeed: 3.25
+  moveSpeed: 4.1
   contactDamage: 9
   knockbackResistance: 0.1
   colliderRadius: 0.4

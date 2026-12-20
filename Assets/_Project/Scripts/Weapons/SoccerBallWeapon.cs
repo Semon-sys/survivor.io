@@ -8,9 +8,15 @@ namespace SurvivorIO.Weapons
         private const float AutoTargetRange = 16f;
         private const float DefaultNormalCooldown = 2.6f;
         private const float DefaultEvoCooldown = 1.9f;
+        private const float MinCooldown = 0.55f;
         private const float DefaultNormalSpeed = 10.5f;
-        private const float DefaultEvoSpeed = 15.0f;
-        private const float DefaultDuration = 4.2f;
+        private const float DefaultEvoSpeed = 13.0f;
+        private const float MaxBallSpeed = 14.0f;
+        private const float MaxAreaScale = 1.65f;
+        private const float DefaultDuration = 4.0f;
+        private const float MaxDuration = 5.5f;
+        private const int MaxVolleyNormal = 4;
+        private const int MaxVolleyEvo = 5;
         private const float FanSpreadDegrees = 22f;
 
         private IPlayerContext player;
@@ -33,11 +39,16 @@ namespace SurvivorIO.Weapons
 
         public void SetLevel(int level, bool isEvolved)
         {
-            CurrentLevel = level;
-            IsEvolved = isEvolved;
-            currentStats = Data != null ? Data.GetStats(level, isEvolved) : default;
+            if (IsEvolved)
+            {
+                return;
+            }
 
-            if (isEvolved)
+            IsEvolved = isEvolved;
+            CurrentLevel = isEvolved ? WeaponManager.EvoLevel : Mathf.Clamp(level, 1, WeaponManager.MaxNormalLevel);
+            currentStats = Data != null ? Data.GetStats(CurrentLevel, IsEvolved) : default;
+
+            if (IsEvolved)
             {
                 float evoCd = currentStats.cooldown > 0f ? currentStats.cooldown : DefaultEvoCooldown;
                 if (cooldownTimer > evoCd)
@@ -66,7 +77,8 @@ namespace SurvivorIO.Weapons
             float baseCd = currentStats.cooldown > 0f
                 ? currentStats.cooldown
                 : (IsEvolved ? DefaultEvoCooldown : DefaultNormalCooldown);
-            cooldownTimer = Mathf.Max(0.25f, baseCd * mods.cooldownMultiplier);
+            float cdMult = Mathf.Max(WeaponManager.MinCooldownMultiplier, mods.cooldownMultiplier);
+            cooldownTimer = Mathf.Max(MinCooldown, baseCd * cdMult);
         }
 
         public void Cleanup()
@@ -77,20 +89,23 @@ namespace SurvivorIO.Weapons
         private void FireVolley(in PlayerStatModifiers mods)
         {
             Vector2 origin = player.Position;
-            int count = Mathf.Max(1, currentStats.projectileCount);
+            int maxVolley = IsEvolved ? MaxVolleyEvo : MaxVolleyNormal;
+            int count = Mathf.Clamp(Mathf.Max(1, currentStats.projectileCount), 1, maxVolley);
 
-            float techDmgMult = 1f + Mathf.Max(0f, mods.techBonuses.soccerDamageBonus);
-            float techDurBonus = Mathf.Max(0f, mods.techBonuses.soccerDurationBonus);
-            float speedMult = mods.projectileSpeedMultiplier > 0f ? mods.projectileSpeedMultiplier : 1f;
+            float techDmgMult = 1f + Mathf.Clamp(mods.techBonuses.soccerDamageBonus, 0f, 0.60f);
+            float techDurBonus = Mathf.Clamp(mods.techBonuses.soccerDurationBonus, 0f, 1.25f);
+            float speedMult = Mathf.Clamp(mods.projectileSpeedMultiplier > 0f ? mods.projectileSpeedMultiplier : 1f, 0.25f, WeaponManager.MaxProjectileSpeedMultiplier);
+            float areaMult = Mathf.Clamp(mods.areaMultiplier > 0f ? mods.areaMultiplier : 1f, 0.25f, WeaponManager.MaxAreaMultiplier);
+            float durMult = Mathf.Clamp(mods.durationMultiplier > 0f ? mods.durationMultiplier : 1f, 0.25f, WeaponManager.MaxDurationMultiplier);
 
-            float dmg = currentStats.damage * mods.damageMultiplier * techDmgMult;
+            float dmg = Mathf.Max(1f, currentStats.damage * Mathf.Max(0.1f, mods.damageMultiplier) * techDmgMult);
             float baseSpeed = currentStats.projectileSpeed > 0f
                 ? currentStats.projectileSpeed
                 : (IsEvolved ? DefaultEvoSpeed : DefaultNormalSpeed);
-            float speed = baseSpeed * speedMult;
-            float area = (currentStats.areaScale > 0f ? currentStats.areaScale : (IsEvolved ? 1.15f : 1.0f)) * mods.areaMultiplier;
+            float speed = Mathf.Clamp(baseSpeed * speedMult, 4f, MaxBallSpeed);
+            float area = Mathf.Clamp((currentStats.areaScale > 0f ? currentStats.areaScale : (IsEvolved ? 1.15f : 1.0f)) * areaMult, 0.45f, MaxAreaScale);
             float baseDur = currentStats.duration > 0f ? currentStats.duration : DefaultDuration;
-            float lifetime = (baseDur + techDurBonus) * mods.durationMultiplier;
+            float lifetime = Mathf.Clamp((baseDur + techDurBonus) * durMult, 1.2f, MaxDuration);
             float knockback = currentStats.knockbackForce > 0f ? currentStats.knockbackForce : (IsEvolved ? 4.5f : 3.2f);
             Sprite spr = IsEvolved && Data.evoProjectileSprite != null
                 ? Data.evoProjectileSprite

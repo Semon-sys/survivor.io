@@ -32,7 +32,7 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Transform petGridContainer;
         [SerializeField] private MetaItemSlotUI petSlotTemplate;
 
-        [SerializeField] private Color emptyFrameColor = new Color(0.22f, 0.25f, 0.32f, 0.85f);
+        [SerializeField] private Color emptyFrameColor = new Color(0.14f, 0.16f, 0.20f, 0.88f);
 
         private readonly List<FutureModuleItemSave> _sortedPets = new List<FutureModuleItemSave>(24);
         private readonly List<MetaItemSlotUI> _pooledPetSlots = new List<MetaItemSlotUI>(16);

@@ -5,8 +5,10 @@ namespace SurvivorIO.Weapons
 {
     public sealed class LightningStrikeVFX : MonoBehaviour, IPoolable
     {
+        private const float MaxBoltScale = 1.90f;
+
         [SerializeField] private SpriteRenderer spriteRenderer;
-        [SerializeField] private float totalDuration = 0.28f;
+        [SerializeField] private float totalDuration = 0.32f;
         [SerializeField] private float verticalOffset = 0.65f;
 
         private ICombatWorld world;
@@ -33,20 +35,34 @@ namespace SurvivorIO.Weapons
         public void OnSpawnFromPool()
         {
             elapsed = 0f;
+            baseScale = 1f;
             isActive = false;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = Color.white;
+            }
         }
 
         public void OnReturnToPool()
         {
             elapsed = 0f;
+            baseScale = 1f;
             isActive = false;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = Color.white;
+            }
             world = null;
         }
 
         public void Play(ICombatWorld combatWorld, Vector2 strikeWorldPos, float scale, Sprite boltSprite, bool isEvolved)
         {
             world = combatWorld;
-            baseScale = Mathf.Max(0.4f, scale);
+            baseScale = Mathf.Clamp(scale, 0.45f, MaxBoltScale);
             elapsed = 0f;
             isActive = true;
 

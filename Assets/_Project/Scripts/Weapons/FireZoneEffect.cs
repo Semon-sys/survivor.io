@@ -6,6 +6,9 @@ namespace SurvivorIO.Weapons
     public sealed class FireZoneEffect : MonoBehaviour, IPoolable
     {
         private const int MaxSimultaneousZones = 8;
+        private const float MaxZoneScale = 1.75f;
+        private const float MaxZoneDuration = 6.0f;
+        private const int FireZoneSortingOrder = 3;
         private const float ScaleInDuration = 0.22f;
         private const float FadeOutDuration = 0.45f;
         private const float NormalDamageTickInterval = 0.35f;
@@ -53,6 +56,11 @@ namespace SurvivorIO.Weapons
                 spriteRenderer = GetComponentInChildren<SpriteRenderer>();
             }
 
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.sortingOrder = FireZoneSortingOrder;
+            }
+
             enemyFilter = new ContactFilter2D
             {
                 useLayerMask = true,
@@ -65,7 +73,19 @@ namespace SurvivorIO.Weapons
         {
             elapsed = 0f;
             tickTimer = 0f;
+            damagePerTick = 0f;
+            baseScale = 1f;
+            zoneRadius = baseZoneRadius;
+            totalDuration = defaultDuration;
+            isEvo = false;
             isActive = false;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.sortingOrder = FireZoneSortingOrder;
+                spriteRenderer.color = Color.white;
+            }
         }
 
         public void OnReturnToPool()
@@ -73,7 +93,17 @@ namespace SurvivorIO.Weapons
             UnregisterActiveZone(this);
             elapsed = 0f;
             tickTimer = 0f;
+            damagePerTick = 0f;
+            baseScale = 1f;
+            zoneRadius = baseZoneRadius;
+            isEvo = false;
             isActive = false;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = Color.white;
+            }
             world = null;
         }
 
@@ -100,10 +130,10 @@ namespace SurvivorIO.Weapons
             bool hasDistinctEvoSprite)
         {
             world = combatWorld;
-            damagePerTick = tickDamage;
-            baseScale = Mathf.Max(0.45f, areaScale);
+            damagePerTick = Mathf.Max(1f, tickDamage);
+            baseScale = Mathf.Clamp(areaScale, 0.45f, MaxZoneScale);
             zoneRadius = baseZoneRadius * baseScale;
-            totalDuration = duration > 0.5f ? duration : defaultDuration;
+            totalDuration = Mathf.Clamp(duration > 0.5f ? duration : defaultDuration, 0.6f, MaxZoneDuration);
             slowMultiplier = evolved ? evoSlowMultiplier : 0f;
             slowDuration = evolved ? evoSlowDuration : 0f;
             isEvo = evolved;
@@ -127,6 +157,7 @@ namespace SurvivorIO.Weapons
 
             if (spriteRenderer != null)
             {
+                spriteRenderer.sortingOrder = FireZoneSortingOrder;
                 if (zoneSprite != null)
                 {
                     spriteRenderer.sprite = zoneSprite;

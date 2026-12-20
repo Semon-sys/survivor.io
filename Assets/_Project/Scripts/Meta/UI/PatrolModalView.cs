@@ -135,13 +135,17 @@ namespace SurvivorIO.Meta.UI
 
         public void OpenModal()
         {
-            if (modalRoot != null)
+            GameObject target = modalRoot != null ? modalRoot : gameObject;
+            target.SetActive(true);
+            transform.SetAsLastSibling();
+            if (target != gameObject)
             {
-                modalRoot.SetActive(true);
+                target.transform.SetAsLastSibling();
             }
-            else
+            if (target.TryGetComponent(out CanvasGroup cg))
             {
-                gameObject.SetActive(true);
+                cg.interactable = true;
+                cg.blocksRaycasts = true;
             }
 
             _lastElapsedSeconds = -1;

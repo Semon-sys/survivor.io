@@ -264,6 +264,12 @@ namespace SurvivorIO.UI
             if (modalRoot != null)
             {
                 modalRoot.SetActive(true);
+                modalRoot.transform.SetAsLastSibling();
+                if (modalRoot.TryGetComponent(out CanvasGroup cg))
+                {
+                    cg.interactable = true;
+                    cg.blocksRaycasts = true;
+                }
             }
 
             if (titleText != null)

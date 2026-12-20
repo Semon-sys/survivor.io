@@ -19,6 +19,14 @@ namespace SurvivorIO.Juice
     {
         private const int HitColliderBufferSize = 32;
         private const int HitIdCapacity = 64;
+        private const int MaxSimultaneousPetProjectiles = 12;
+        private const float MaxPetProjectileSpeed = 22.0f;
+        private const float MaxPetHitRadius = 3.5f;
+        private const float MaxPetVisualScale = 3.8f;
+        private const float MaxPetDuration = 4.5f;
+
+        private static readonly PetProjectile[] ActiveProjectiles = new PetProjectile[MaxSimultaneousPetProjectiles];
+        private static int activeProjectileCount;
 
         [SerializeField] private SpriteRenderer spriteRenderer;
 
@@ -111,22 +119,55 @@ namespace SurvivorIO.Juice
             _hitRingCursor = 0;
             _elapsed = 0f;
             _tickTimer = 0f;
+            _velocity = Vector2.zero;
+            _damage = 0f;
+            _knockbackForce = 0f;
+            _hitRadius = 0.4f;
+            _baseVisualScale = 1f;
+            _endVisualScale = 1f;
             _hasHealedThisCast = false;
+            if (_cachedTransform != null)
+            {
+                _cachedTransform.localScale = Vector3.one;
+                _cachedTransform.rotation = Quaternion.identity;
+            }
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = Color.white;
+            }
         }
 
         public void OnReturnToPool()
         {
+            UnregisterActiveProjectile(this);
             _isActive = false;
             _world = null;
             _hitIdCount = 0;
             _hitRingCursor = 0;
+            _velocity = Vector2.zero;
+            _damage = 0f;
             _hasHealedThisCast = false;
             _damageSourceName = "Battle Pet";
+            if (_cachedTransform != null)
+            {
+                _cachedTransform.localScale = Vector3.one;
+                _cachedTransform.rotation = Quaternion.identity;
+            }
             if (spriteRenderer != null)
             {
                 spriteRenderer.sortingOrder = _defaultSortingOrder;
                 spriteRenderer.color = Color.white;
             }
+        }
+
+        private void OnDisable()
+        {
+            UnregisterActiveProjectile(this);
+        }
+
+        private void OnDestroy()
+        {
+            UnregisterActiveProjectile(this);
         }
 
         /// <summary>
@@ -150,14 +191,14 @@ namespace SurvivorIO.Juice
             PrepareCommon(combatWorld, PetProjectileBehavior.LinearPierce, startPos, sprite, tint, isCrit);
 
             _direction = aimDirection.sqrMagnitude > 0.0001f ? aimDirection.normalized : Vector2.right;
-            _velocity = _direction * speed;
-            _damage = damage;
-            _knockbackForce = knockbackForce;
-            _remainingHits = Mathf.Max(1, 1 + Mathf.Max(0, pierceCount));
-            _hitRadius = Mathf.Max(0.2f, hitRadius);
-            _baseVisualScale = Mathf.Max(0.25f, visualScale);
+            _velocity = _direction * Mathf.Clamp(speed, 2f, MaxPetProjectileSpeed);
+            _damage = Mathf.Max(1f, damage);
+            _knockbackForce = Mathf.Max(0f, knockbackForce);
+            _remainingHits = Mathf.Clamp(1 + Mathf.Max(0, pierceCount), 1, 16);
+            _hitRadius = Mathf.Clamp(hitRadius, 0.2f, MaxPetHitRadius);
+            _baseVisualScale = Mathf.Clamp(visualScale, 0.25f, MaxPetVisualScale);
             _endVisualScale = _baseVisualScale;
-            _duration = Mathf.Max(0.15f, lifetime);
+            _duration = Mathf.Clamp(lifetime, 0.15f, MaxPetDuration);
             _healPlayerOnHit = 0f;
 
             float angleDeg = Mathf.Atan2(_direction.y, _direction.x) * Mathf.Rad2Deg;
@@ -170,6 +211,7 @@ namespace SurvivorIO.Juice
             }
 
             _isActive = true;
+            RegisterActiveProjectile(this);
         }
 
         /// <summary>
@@ -192,16 +234,16 @@ namespace SurvivorIO.Juice
 
             _direction = Vector2.zero;
             _velocity = Vector2.zero;
-            _damage = tickDamage;
+            _damage = Mathf.Max(1f, tickDamage);
             _knockbackForce = 0f;
-            _hitRadius = Mathf.Max(0.5f, radius);
-            _baseVisualScale = Mathf.Max(0.5f, radius * 1.35f);
+            _hitRadius = Mathf.Clamp(radius, 0.5f, MaxPetHitRadius);
+            _baseVisualScale = Mathf.Clamp(radius * 1.35f, 0.5f, MaxPetVisualScale);
             _endVisualScale = _baseVisualScale;
-            _duration = Mathf.Max(0.4f, duration);
-            _tickInterval = Mathf.Max(0.12f, tickInterval);
+            _duration = Mathf.Clamp(duration, 0.4f, MaxPetDuration);
+            _tickInterval = Mathf.Max(0.15f, tickInterval);
             _tickTimer = 0f; // Tick immediately on impact!
             _slowMultiplier = Mathf.Clamp(slowMultiplier, 0.25f, 1f);
-            _slowDuration = Mathf.Max(0.15f, slowDuration);
+            _slowDuration = Mathf.Clamp(slowDuration, 0.15f, 2.5f);
             _healPlayerOnHit = 0f;
 
             _cachedTransform.rotation = Quaternion.identity;
@@ -213,6 +255,7 @@ namespace SurvivorIO.Juice
             }
 
             _isActive = true;
+            RegisterActiveProjectile(this);
         }
 
         /// <summary>
@@ -236,15 +279,15 @@ namespace SurvivorIO.Juice
             PrepareCommon(combatWorld, PetProjectileBehavior.ExpandingWave, startPos, sprite, tint, isCrit);
 
             _direction = aimDirection.sqrMagnitude > 0.0001f ? aimDirection.normalized : Vector2.right;
-            _velocity = _direction * Mathf.Max(0f, moveSpeed);
-            _damage = damage;
-            _knockbackForce = knockbackForce;
-            _startRadius = Mathf.Max(0.25f, startRadius);
-            _endRadius = Mathf.Max(_startRadius + 0.1f, endRadius);
+            _velocity = _direction * Mathf.Clamp(moveSpeed, 0f, MaxPetProjectileSpeed);
+            _damage = Mathf.Max(1f, damage);
+            _knockbackForce = Mathf.Max(0f, knockbackForce);
+            _startRadius = Mathf.Clamp(startRadius, 0.25f, MaxPetHitRadius);
+            _endRadius = Mathf.Clamp(Mathf.Max(_startRadius + 0.1f, endRadius), _startRadius + 0.1f, MaxPetHitRadius);
             _hitRadius = _startRadius;
-            _baseVisualScale = _startRadius * 1.4f;
-            _endVisualScale = _endRadius * 1.45f;
-            _duration = Mathf.Max(0.12f, duration);
+            _baseVisualScale = Mathf.Clamp(_startRadius * 1.4f, 0.35f, MaxPetVisualScale);
+            _endVisualScale = Mathf.Clamp(_endRadius * 1.45f, _baseVisualScale, MaxPetVisualScale);
+            _duration = Mathf.Clamp(duration, 0.12f, MaxPetDuration);
             _healPlayerOnHit = Mathf.Max(0f, healPlayerOnHit);
 
             if (moveSpeed > 0.01f)
@@ -265,6 +308,7 @@ namespace SurvivorIO.Juice
             }
 
             _isActive = true;
+            RegisterActiveProjectile(this);
         }
 
         private void PrepareCommon(
@@ -295,7 +339,10 @@ namespace SurvivorIO.Juice
             _hitIdCount = 0;
             _hitRingCursor = 0;
             _hasHealedThisCast = false;
-            _damageSourceName = "Battle Pet";
+            if (string.IsNullOrEmpty(_damageSourceName))
+            {
+                _damageSourceName = "Battle Pet";
+            }
             _baseColor = tint;
             _burstColor = tint;
             _burstColor.a = 1f;
@@ -581,6 +628,7 @@ namespace SurvivorIO.Juice
 
         private void ReturnToPool()
         {
+            UnregisterActiveProjectile(this);
             _isActive = false;
             if (_world != null)
             {
@@ -589,6 +637,69 @@ namespace SurvivorIO.Juice
             else
             {
                 gameObject.SetActive(false);
+            }
+        }
+
+        private static void RegisterActiveProjectile(PetProjectile proj)
+        {
+            if (proj == null)
+            {
+                return;
+            }
+
+            int writeIdx = 0;
+            for (int i = 0; i < activeProjectileCount; i++)
+            {
+                PetProjectile existing = ActiveProjectiles[i];
+                if (existing != null && existing != proj && existing._isActive && existing.gameObject.activeInHierarchy)
+                {
+                    ActiveProjectiles[writeIdx++] = existing;
+                }
+            }
+            for (int i = writeIdx; i < activeProjectileCount; i++)
+            {
+                ActiveProjectiles[i] = null;
+            }
+            activeProjectileCount = writeIdx;
+
+            while (activeProjectileCount >= MaxSimultaneousPetProjectiles)
+            {
+                PetProjectile oldest = ActiveProjectiles[0];
+                for (int i = 1; i < activeProjectileCount; i++)
+                {
+                    ActiveProjectiles[i - 1] = ActiveProjectiles[i];
+                }
+                ActiveProjectiles[activeProjectileCount - 1] = null;
+                activeProjectileCount--;
+
+                if (oldest != null && oldest._isActive)
+                {
+                    oldest.ReturnToPool();
+                }
+            }
+
+            ActiveProjectiles[activeProjectileCount++] = proj;
+        }
+
+        private static void UnregisterActiveProjectile(PetProjectile proj)
+        {
+            if (proj == null || activeProjectileCount <= 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < activeProjectileCount; i++)
+            {
+                if (ActiveProjectiles[i] == proj)
+                {
+                    for (int j = i + 1; j < activeProjectileCount; j++)
+                    {
+                        ActiveProjectiles[j - 1] = ActiveProjectiles[j];
+                    }
+                    ActiveProjectiles[activeProjectileCount - 1] = null;
+                    activeProjectileCount--;
+                    return;
+                }
             }
         }
 

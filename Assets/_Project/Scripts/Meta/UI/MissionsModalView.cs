@@ -25,8 +25,8 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Image weeklyTabBg;
         [SerializeField] private Sprite tabActiveSprite;
         [SerializeField] private Sprite tabInactiveSprite;
-        [SerializeField] private Color activeTabColor = new Color(0.98f, 0.72f, 0.18f, 1f);
-        [SerializeField] private Color inactiveTabColor = new Color(0.20f, 0.24f, 0.32f, 1f);
+        [SerializeField] private Color activeTabColor = new Color(0.32f, 0.35f, 0.41f, 0.98f);
+        [SerializeField] private Color inactiveTabColor = new Color(0.11f, 0.12f, 0.15f, 0.92f);
 
         [Header("Activity Progress & 5 Milestone Chests")]
         [SerializeField] private TMP_Text activityPointsText;
@@ -34,9 +34,9 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Button[] chestButtons = new Button[5];
         [SerializeField] private TMP_Text[] chestLabels = new TMP_Text[5];
         [SerializeField] private Image[] chestImages = new Image[5];
-        [SerializeField] private Color chestLockedColor = new Color(0.32f, 0.36f, 0.44f, 1f);
-        [SerializeField] private Color chestClaimableColor = new Color(0.98f, 0.78f, 0.20f, 1f);
-        [SerializeField] private Color chestClaimedColor = new Color(0.28f, 0.78f, 0.42f, 1f);
+        [SerializeField] private Color chestLockedColor = new Color(0.14f, 0.15f, 0.18f, 0.92f);
+        [SerializeField] private Color chestClaimableColor = new Color(0.45f, 0.48f, 0.54f, 0.98f);
+        [SerializeField] private Color chestClaimedColor = new Color(0.28f, 0.31f, 0.36f, 0.95f);
 
         [Header("Mission Rows & Claim All")]
         [SerializeField] private Transform missionListContainer;
@@ -152,13 +152,17 @@ namespace SurvivorIO.Meta.UI
 
         public void OpenModal()
         {
-            if (modalRoot != null)
+            GameObject target = modalRoot != null ? modalRoot : gameObject;
+            target.SetActive(true);
+            transform.SetAsLastSibling();
+            if (target != gameObject)
             {
-                modalRoot.SetActive(true);
+                target.transform.SetAsLastSibling();
             }
-            else
+            if (target.TryGetComponent(out CanvasGroup cg))
             {
-                gameObject.SetActive(true);
+                cg.interactable = true;
+                cg.blocksRaycasts = true;
             }
 
             Refresh();
@@ -519,7 +523,7 @@ namespace SurvivorIO.Meta.UI
                         },
                         Mathf.Clamp01((float)progress / target),
                         "+" + cfg.activityPoints + " pts",
-                        claimed ? new Color(0.16f, 0.22f, 0.20f, 0.9f) : new Color(0.17f, 0.21f, 0.29f, 0.95f),
+                        claimed ? MetaUIHelper.ColorCardGlassDim : MetaUIHelper.ColorCardGlassActive,
                         missionIcon,
                         btnColor);
                 }

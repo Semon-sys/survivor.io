@@ -42,9 +42,9 @@ namespace SurvivorIO.Editor
         private static readonly Dictionary<string, Vector4> NineSliceBorders =
             new Dictionary<string, Vector4>(StringComparer.OrdinalIgnoreCase)
             {
-                { "ui_panel_9slice", new Vector4(24f, 24f, 24f, 24f) },
-                { "ui_card_normal", new Vector4(24f, 24f, 24f, 24f) },
-                { "ui_card_evo", new Vector4(24f, 24f, 24f, 24f) },
+                { "ui_panel_9slice", new Vector4(28f, 28f, 28f, 28f) },
+                { "ui_card_normal", new Vector4(28f, 28f, 28f, 28f) },
+                { "ui_card_evo", new Vector4(28f, 28f, 28f, 28f) },
                 { "ui_bar_bg", new Vector4(16f, 16f, 16f, 16f) },
                 { "ui_bar_fill", new Vector4(16f, 16f, 16f, 16f) },
                 { "ui_slot_frame", new Vector4(16f, 16f, 16f, 16f) }
@@ -362,14 +362,14 @@ namespace SurvivorIO.Editor
             EnsureDirectoryExists(UIArtFolder);
 
             WriteSupersampledPng(Path.Combine(UIArtFolder, "ui_panel_9slice.png"), 128, ShadeNeutralGlassPanel);
-            WriteSupersampledPng(Path.Combine(UIArtFolder, "ui_card_normal.png"), 128, ShadeMidnightGlassCard);
+            WriteSupersampledPng(Path.Combine(UIArtFolder, "ui_card_normal.png"), 128, ShadeMonochromeGlassCard);
             WriteSupersampledPng(Path.Combine(UIArtFolder, "ui_card_evo.png"), 128, ShadeEvoGlassCard);
             WriteSupersampledPng(Path.Combine(UIArtFolder, "ui_bar_bg.png"), 64, ShadePillBarBg);
             WriteSupersampledPng(Path.Combine(UIArtFolder, "ui_bar_fill.png"), 64, ShadePillBarFill);
             WriteSupersampledPng(Path.Combine(UIArtFolder, "ui_slot_frame.png"), 96, ShadeSlotFrame);
 
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-            Debug.Log("[AtlasBuilder] Force-regenerated 6 modern Midnight-Glass UI chrome PNGs in " + UIArtFolder + ".");
+            Debug.Log("[AtlasBuilder] Force-regenerated 6 Modern Monochrome Frosted-Glass UI chrome PNGs in " + UIArtFolder + ".");
         }
 
         private static void WriteSupersampledPng(string outputPath, int targetSize, Func<Vector2, float, Color> shader)
@@ -435,36 +435,37 @@ namespace SurvivorIO.Editor
 
         private static Color ShadeNeutralGlassPanel(Vector2 p, float pixelStep)
         {
-            // White-neutral glassmorphic panel (128x128, 24px 9-slice border) so Image.color tints cleanly.
+            // Pure neutral white-tinted frosted-glass panel (R=G=B, 100% opaque center A=255, 28px 9-slice border)
+            // so Image.color tints cleanly into obsidian/graphite glass with crisp frosted edge refraction.
             const float half = 0.955f;
-            const float rad = 0.345f; // ~22px corner radius inside 24px border
-            const float borderW = 0.028f;
+            const float rad = 0.390f; // ~25px anti-aliased corner radius inside 28px border
+            const float borderW = 0.024f;
             const float shadowW = 0.042f;
             float aa = pixelStep * 1.15f;
 
             float d = SdRoundedBox(p, new Vector2(half, half), rad);
             if (d > shadowW + aa) return Color.clear;
 
-            Color outerShadow = new Color(0.02f, 0.04f, 0.09f, 0.55f);
+            Color outerShadow = new Color(0f, 0f, 0f, 0.56f);
             if (d > aa)
             {
                 float sf = 1f - SmoothStep(0f, shadowW + aa, d);
-                return WithAlpha(outerShadow, outerShadow.a * sf * sf * (p.y < 0f ? 1.15f : 0.70f));
+                return WithAlpha(outerShadow, outerShadow.a * sf * sf * (p.y < 0f ? 1.18f : 0.68f));
             }
 
             float vGrad = Mathf.Clamp01(p.y * 0.5f + 0.5f);
-            Color fill = Color.Lerp(new Color(0.84f, 0.88f, 0.94f, 1f), Color.white, vGrad);
-            fill = Lighten(fill, SmoothStep(0.32f, 0.96f, vGrad) * 0.06f);
+            Color fill = Color.Lerp(new Color(0.76f, 0.76f, 0.76f, 1f), new Color(0.89f, 0.89f, 0.89f, 1f), vGrad);
+            fill = Lighten(fill, SmoothStep(0.32f, 0.96f, vGrad) * 0.07f);
 
             float innerMask = 1f - SmoothStep(-borderW - aa, -borderW + aa, d);
-            Color rim = Color.Lerp(new Color(0.74f, 0.80f, 0.89f, 1f), Color.white, SmoothStep(0.45f, 0.98f, vGrad) * 0.55f);
+            Color rim = Color.Lerp(fill, Color.white, 0.42f + SmoothStep(0.45f, 0.98f, vGrad) * 0.48f);
             Color col = Color.Lerp(rim, fill, innerMask);
 
-            if (p.y > 0.62f && d <= 0f)
+            if (p.y > 0.58f && d <= 0f)
             {
                 float topEdgeDist = Mathf.Abs(d + borderW * 0.85f);
-                float topBand = (1f - SmoothStep(0f, 0.032f, topEdgeDist)) * SmoothStep(0.62f, 0.88f, p.y);
-                col = Lighten(col, topBand * 0.42f);
+                float topBand = (1f - SmoothStep(0f, 0.034f, topEdgeDist)) * SmoothStep(0.58f, 0.88f, p.y);
+                col = Color.Lerp(col, Color.white, Mathf.Clamp01(topBand * 0.72f));
             }
 
             float edgeMask = 1f - SmoothStep(-aa, aa, d);
@@ -473,119 +474,132 @@ namespace SurvivorIO.Editor
             return finalCol;
         }
 
-        private static Color ShadeMidnightGlassCard(Vector2 p, float pixelStep)
+        private static Color ShadeMonochromeGlassCard(Vector2 p, float pixelStep)
         {
-            // Midnight-Slate glassmorphic upgrade card (used with Color.white tint in UpgradeCardUI).
+            // Pure Modern Monochrome Frosted-Glass upgrade card (used with Color.white tint in UpgradeCardUI):
+            // 100% opaque obsidian center (A=255), 25px anti-aliased corners, frosted-white top refraction
+            // highlight (rgba(255,255,255,0.28)), razor-thin silver border (rgba(255,255,255,0.16)).
             const float half = 0.955f;
-            const float rad = 0.345f;
-            const float borderW = 0.030f;
+            const float rad = 0.390f; // ~25px corner radius inside 28px border
+            const float borderW = 0.025f;
             const float shadowW = 0.042f;
             float aa = pixelStep * 1.15f;
 
             float d = SdRoundedBox(p, new Vector2(half, half), rad);
             if (d > shadowW + aa) return Color.clear;
 
-            Color outerShadow = new Color(0.01f, 0.02f, 0.06f, 0.60f);
+            Color outerShadow = new Color(0f, 0f, 0f, 0.62f);
             if (d > aa)
             {
                 float sf = 1f - SmoothStep(0f, shadowW + aa, d);
-                return WithAlpha(outerShadow, outerShadow.a * sf * sf * (p.y < 0f ? 1.15f : 0.72f));
+                return WithAlpha(outerShadow, outerShadow.a * sf * sf * (p.y < 0f ? 1.18f : 0.70f));
             }
 
             float vGrad = Mathf.Clamp01(p.y * 0.5f + 0.5f);
-            Color topBg = new Color(0.133f, 0.184f, 0.302f, 0.98f); // #222F4D
-            Color botBg = new Color(0.078f, 0.114f, 0.192f, 0.98f); // #141D31
+            Color topBg = new Color(0.114f, 0.122f, 0.145f, 1f); // Frosted Graphite-Obsidian
+            Color botBg = new Color(0.067f, 0.071f, 0.086f, 1f); // Deep Obsidian
             Color fill = Color.Lerp(botBg, topBg, vGrad);
 
-            // Subtle glass sheen across upper half
-            fill = Lighten(fill, SmoothStep(0.35f, 0.96f, vGrad) * 0.06f);
+            // Subtle neutral frosted sheen across upper half
+            fill = Lighten(fill, SmoothStep(0.34f, 0.96f, vGrad) * 0.055f);
 
-            // Crisp slate border rgba(148,163,184,0.28)
+            // Razor-thin crisp silver border rgba(255,255,255,0.16) -> brighter toward top edge
             float innerMask = 1f - SmoothStep(-borderW - aa, -borderW + aa, d);
-            Color rimBase = Color.Lerp(fill, new Color(0.58f, 0.64f, 0.72f, 1f), 0.32f);
-            Color rimTop = Color.Lerp(fill, Color.white, 0.24f);
+            Color rimBase = Color.Lerp(fill, Color.white, 0.16f);
+            Color rimTop = Color.Lerp(fill, Color.white, 0.28f);
             Color rim = Color.Lerp(rimBase, rimTop, SmoothStep(0.45f, 0.95f, vGrad));
             Color col = Color.Lerp(rim, fill, innerMask);
 
-            // Luminous 1.5-2px top inner highlight
-            if (p.y > 0.62f && d <= 0f)
+            // Luminous crisp frosted-white top-edge refraction highlight (rgba(255,255,255,0.28))
+            if (p.y > 0.58f && d <= 0f)
             {
-                float topEdgeDist = Mathf.Abs(d + borderW * 0.9f);
-                float topBand = (1f - SmoothStep(0f, 0.032f, topEdgeDist)) * SmoothStep(0.62f, 0.88f, p.y);
-                col = Color.Lerp(col, Color.white, topBand * 0.22f);
+                float topEdgeDist = Mathf.Abs(d + borderW * 0.85f);
+                float topBand = (1f - SmoothStep(0f, 0.032f, topEdgeDist)) * SmoothStep(0.58f, 0.88f, p.y);
+                col = Color.Lerp(col, Color.white, topBand * 0.28f);
             }
 
             float edgeMask = 1f - SmoothStep(-aa, aa, d);
             Color finalCol = Color.Lerp(outerShadow, col, edgeMask);
-            finalCol.a = Mathf.Lerp(outerShadow.a, 0.98f, edgeMask);
+            finalCol.a = Mathf.Lerp(outerShadow.a, 1f, edgeMask);
             return finalCol;
         }
 
         private static Color ShadeEvoGlassCard(Vector2 p, float pixelStep)
         {
-            // Refined warm gold/violet luminous EVO glass card (128x128, 24px border).
-            const float half = 0.952f;
-            const float rad = 0.345f;
-            const float borderW = 0.042f;
-            const float shadowW = 0.046f;
+            // Sleek frosted obsidian-platinum glass EVO card (128x128, 28px border, A=255 opaque center)
+            // with a bright luminous pure-white/silver double-rim glow — ZERO purple/gold tint!
+            const float half = 0.950f;
+            const float rad = 0.390f;
+            const float outerRimW = 0.030f;
+            const float innerRimOffset = 0.068f;
+            const float innerRimW = 0.016f;
+            const float shadowW = 0.048f;
             float aa = pixelStep * 1.15f;
 
             float d = SdRoundedBox(p, new Vector2(half, half), rad);
             if (d > shadowW + aa) return Color.clear;
 
-            Color goldGlow = new Color(0.961f, 0.725f, 0.259f, 1f);  // #F5B942
-            Color violetGlow = new Color(0.659f, 0.333f, 0.969f, 1f); // #A855F7
+            Color platinumGlow = new Color(0.95f, 0.96f, 0.98f, 1f);
+            Color silverGlow = new Color(0.76f, 0.79f, 0.84f, 1f);
             float diagMix = Mathf.Clamp01((p.x * 0.35f + p.y * 0.65f) * 0.5f + 0.5f);
-            Color rimAccent = Color.Lerp(violetGlow, goldGlow, diagMix);
+            Color rimAccent = Color.Lerp(silverGlow, platinumGlow, diagMix);
 
+            // Soft luminous white/silver outer halo
             if (d > aa)
             {
                 float sf = 1f - SmoothStep(0f, shadowW + aa, d);
-                return WithAlpha(rimAccent, 0.42f * sf * sf);
+                return WithAlpha(rimAccent, 0.38f * sf * sf);
             }
 
             float vGrad = Mathf.Clamp01(p.y * 0.5f + 0.5f);
-            Color topBg = new Color(0.180f, 0.133f, 0.310f, 0.99f); // Deep royal violet-slate
-            Color botBg = new Color(0.098f, 0.075f, 0.192f, 0.99f);
+            Color topBg = new Color(0.155f, 0.165f, 0.195f, 1f); // Frosted Platinum-Obsidian
+            Color botBg = new Color(0.082f, 0.088f, 0.106f, 1f); // Deep Obsidian
             Color fill = Color.Lerp(botBg, topBg, vGrad);
 
-            // Subtle inner aura glow near rim
+            // Subtle platinum inner aura near border
             float innerAura = 1f - SmoothStep(-0.18f, -0.02f, d);
-            fill = Color.Lerp(fill, rimAccent, (1f - innerAura) * 0.16f);
+            fill = Color.Lerp(fill, platinumGlow, (1f - innerAura) * 0.14f);
 
-            float innerMask = 1f - SmoothStep(-borderW - aa, -borderW + aa, d);
-            Color col = Color.Lerp(Lighten(rimAccent, 0.18f), fill, innerMask);
+            // Secondary crisp inner silver hairline (double-rim glow)
+            float secondRimDist = Mathf.Abs(d + innerRimOffset);
+            float secondRimMask = 1f - SmoothStep(innerRimW * 0.5f, innerRimW + aa, secondRimDist);
+            fill = Color.Lerp(fill, Color.white, secondRimMask * 0.34f);
 
-            if (p.y > 0.62f && d <= 0f)
+            // Primary outer luminous pure-white/silver rim
+            float innerMask = 1f - SmoothStep(-outerRimW - aa, -outerRimW + aa, d);
+            Color col = Color.Lerp(Lighten(rimAccent, 0.25f), fill, innerMask);
+
+            // Extra top refraction flare
+            if (p.y > 0.58f && d <= 0f)
             {
-                float topEdgeDist = Mathf.Abs(d + borderW * 0.85f);
-                float topBand = (1f - SmoothStep(0f, 0.032f, topEdgeDist)) * SmoothStep(0.62f, 0.88f, p.y);
-                col = Color.Lerp(col, Color.white, topBand * 0.30f);
+                float topEdgeDist = Mathf.Abs(d + outerRimW * 0.85f);
+                float topBand = (1f - SmoothStep(0f, 0.034f, topEdgeDist)) * SmoothStep(0.58f, 0.88f, p.y);
+                col = Color.Lerp(col, Color.white, topBand * 0.40f);
             }
 
             float edgeMask = 1f - SmoothStep(-aa, aa, d);
-            Color finalCol = Color.Lerp(WithAlpha(rimAccent, 0.42f), col, edgeMask);
-            finalCol.a = Mathf.Lerp(0.42f, 0.99f, edgeMask);
+            Color finalCol = Color.Lerp(WithAlpha(rimAccent, 0.38f), col, edgeMask);
+            finalCol.a = Mathf.Lerp(0.38f, 1f, edgeMask);
             return finalCol;
         }
 
         private static Color ShadePillBarBg(Vector2 p, float pixelStep)
         {
-            // Smooth pill-rounded bar track (64x64, 16px border = 0.50 norm) with neutral tintable base.
+            // Pure neutral monochrome frosted-glass pill bar track (64x64, 16px border, R=G=B).
             const float half = 0.94f;
             const float rad = 0.44f; // ~14px pill radius inside 16px border
-            const float borderW = 0.045f;
+            const float borderW = 0.042f;
             float aa = pixelStep * 1.15f;
 
             float d = SdRoundedBox(p, new Vector2(half, half), rad);
             if (d > aa) return Color.clear;
 
             float vGrad = Mathf.Clamp01(p.y * 0.5f + 0.5f);
-            // Slightly darker top (recessed track feel)
-            Color fill = Color.Lerp(Color.white, new Color(0.78f, 0.83f, 0.90f, 1f), vGrad);
+            // Slightly darker top (recessed frosted track)
+            Color fill = Color.Lerp(new Color(0.92f, 0.92f, 0.92f, 1f), new Color(0.76f, 0.76f, 0.76f, 1f), vGrad);
 
             float innerMask = 1f - SmoothStep(-borderW - aa, -borderW + aa, d);
-            Color rim = Color.Lerp(new Color(0.95f, 0.97f, 1f, 1f), new Color(0.62f, 0.68f, 0.78f, 1f), vGrad);
+            Color rim = Color.Lerp(Color.white, new Color(0.66f, 0.66f, 0.66f, 1f), vGrad);
             Color col = Color.Lerp(rim, fill, innerMask);
             col.a = 1f - SmoothStep(-aa, aa, d);
             return col;
@@ -593,28 +607,29 @@ namespace SurvivorIO.Editor
 
         private static Color ShadePillBarFill(Vector2 p, float pixelStep)
         {
-            // Smooth pill-rounded neutral white fill/button (64x64, 16px border) with inner gloss & tactile lip.
+            // Pure neutral monochrome frosted-glass pill fill/button (64x64, 16px border, R=G=B)
+            // with crisp 0.24 top specular sheen, subtle hairline silver rim, and bottom depth lip.
             const float half = 0.94f;
             const float rad = 0.44f;
-            const float borderW = 0.036f;
+            const float borderW = 0.034f;
             float aa = pixelStep * 1.15f;
 
             float d = SdRoundedBox(p, new Vector2(half, half), rad);
             if (d > aa) return Color.clear;
 
             float vGrad = Mathf.Clamp01(p.y * 0.5f + 0.5f);
-            Color fill = Color.Lerp(new Color(0.86f, 0.90f, 0.95f, 1f), Color.white, vGrad);
+            Color fill = Color.Lerp(new Color(0.84f, 0.84f, 0.84f, 1f), Color.white, vGrad);
 
             // Subtle bottom depth lip
             float lipMask = 1f - SmoothStep(-0.78f - aa, -0.68f + aa, p.y);
-            fill = Color.Lerp(fill, new Color(0.66f, 0.72f, 0.82f, 1f), lipMask * 0.42f);
+            fill = Color.Lerp(fill, new Color(0.66f, 0.66f, 0.66f, 1f), lipMask * 0.42f);
 
-            // Soft inner top gloss sheen (0.22)
-            float gloss = SmoothStep(0.25f, 0.90f, p.y) * 0.22f;
+            // Crisp top specular sheen (0.24)
+            float gloss = SmoothStep(0.24f, 0.92f, p.y) * 0.24f;
             fill = Lighten(fill, gloss);
 
             float innerMask = 1f - SmoothStep(-borderW - aa, -borderW + aa, d);
-            Color rim = Color.Lerp(new Color(0.74f, 0.80f, 0.88f, 1f), Color.white, vGrad);
+            Color rim = Color.Lerp(new Color(0.76f, 0.76f, 0.76f, 1f), Color.white, vGrad);
             Color col = Color.Lerp(rim, fill, innerMask);
             col.a = 1f - SmoothStep(-aa, aa, d);
             return col;
@@ -622,17 +637,17 @@ namespace SurvivorIO.Editor
 
         private static Color ShadeSlotFrame(Vector2 p, float pixelStep)
         {
-            // Clean rounded square glass slot frame (96x96, 16px border = 0.333 norm), white-neutral tintable.
+            // Pure neutral monochrome frosted-glass rounded square slot frame (96x96, 16px border, R=G=B).
             const float half = 0.945f;
             const float rad = 0.27f; // ~13px corner radius inside 16px border
-            const float borderW = 0.048f;
+            const float borderW = 0.044f;
             const float shadowW = 0.045f;
             float aa = pixelStep * 1.15f;
 
             float d = SdRoundedBox(p, new Vector2(half, half), rad);
             if (d > shadowW + aa) return Color.clear;
 
-            Color outerShadow = new Color(0.02f, 0.04f, 0.09f, 0.45f);
+            Color outerShadow = new Color(0f, 0f, 0f, 0.46f);
             if (d > aa)
             {
                 float sf = 1f - SmoothStep(0f, shadowW + aa, d);
@@ -640,10 +655,10 @@ namespace SurvivorIO.Editor
             }
 
             float vGrad = Mathf.Clamp01(p.y * 0.5f + 0.5f);
-            Color fill = Color.Lerp(new Color(0.82f, 0.86f, 0.92f, 1f), Color.white, vGrad);
+            Color fill = Color.Lerp(new Color(0.78f, 0.78f, 0.78f, 1f), new Color(0.92f, 0.92f, 0.92f, 1f), vGrad);
 
             float innerMask = 1f - SmoothStep(-borderW - aa, -borderW + aa, d);
-            Color rim = Color.Lerp(new Color(0.70f, 0.76f, 0.86f, 1f), Color.white, SmoothStep(0.35f, 0.95f, vGrad) * 0.72f);
+            Color rim = Color.Lerp(new Color(0.76f, 0.76f, 0.76f, 1f), Color.white, 0.35f + SmoothStep(0.35f, 0.95f, vGrad) * 0.65f);
             Color col = Color.Lerp(rim, fill, innerMask);
 
             float edgeMask = 1f - SmoothStep(-aa, aa, d);

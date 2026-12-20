@@ -105,7 +105,7 @@ namespace SurvivorIO.Meta.UI
                         : (isLevelLocked
                             ? (!string.IsNullOrEmpty(lockReason) ? lockReason : "Requires Account Lv." + cfg.requiredAccountLevel)
                             : (!canUpgrade
-                                ? "<color=#FF6B6B>Need " + MetaUIHelper.FormatExact(goldCost) + " Gold</color>"
+                                ? "<color=#D4A5A5>Need " + MetaUIHelper.FormatExact(goldCost) + " Gold</color>"
                                 : "Upgrade Cost: " + MetaUIHelper.FormatExact(goldCost) + " Gold"));
 
                     // P2-3: Show "LOCKED" ONLY when accountLevel < requiredAccountLevel; when short on Gold show Gold cost in dimmed style
@@ -127,8 +127,8 @@ namespace SurvivorIO.Meta.UI
                         cfg.maxLevel > 0 ? (float)currentLevel / cfg.maxLevel : 0f,
                         "Lv." + currentLevel,
                         canUpgrade
-                            ? new Color(0.20f, 0.28f, 0.24f, 0.96f)
-                            : new Color(0.17f, 0.20f, 0.28f, 0.94f),
+                            ? MetaUIHelper.ColorCardGlassActive
+                            : MetaUIHelper.ColorCardGlass,
                         talentIcon,
                         btnColor);
                 }

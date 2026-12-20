@@ -6,11 +6,23 @@ namespace SurvivorIO.Weapons
     public sealed class SoccerBallProjectile : MonoBehaviour, IPoolable
     {
         private const int HitHistoryCapacity = 64;
-        private const int MaxActiveSplitBalls = 10;
+        private const int MaxActiveBallsNormal = 6;
+        private const int MaxActiveBallsEvo = 8;
+        private const int MaxActiveSplitBalls = 3;
+        private const int MaxBouncesNormal = 10;
+        private const int MaxBouncesSplit = 5;
+        private const float MaxBallSpeed = 14.0f;
+        private const float MinBallSpeed = 4.0f;
+        private const float MinBallScale = 0.45f;
+        private const float MaxBallScale = 1.65f;
+        private const float MaxBouncePulseScale = 1.72f;
+        private const float MaxBallLifetime = 5.5f;
         private const float BouncePulseDuration = 0.14f;
         private const float EvoTrailSparkInterval = 0.14f;
 
         private static readonly Color EvoSparkColor = new Color(0.28f, 0.92f, 1f, 1f);
+        private static readonly SoccerBallProjectile[] ActiveBalls = new SoccerBallProjectile[MaxActiveBallsEvo];
+        private static int activeBallCount;
         private static int activeSplitCount;
 
         [SerializeField] private SpriteRenderer spriteRenderer;
@@ -38,6 +50,7 @@ namespace SurvivorIO.Weapons
         private float baseScale = 1f;
         private float hitRadius;
         private float lifetimeRemaining;
+        private int remainingBounces;
         private float bouncePulseTimer;
         private float evoSparkTimer;
 
@@ -72,15 +85,30 @@ namespace SurvivorIO.Weapons
         {
             ClearHitHistory();
             isActive = false;
+            isEvo = false;
             hasSplit = false;
             isSplitChild = false;
+            velocity = Vector2.zero;
+            moveSpeed = 0f;
+            damage = 0f;
+            knockbackForce = 0f;
+            baseScale = 1f;
+            hitRadius = baseHitRadius;
+            remainingBounces = 0;
             bouncePulseTimer = 0f;
             evoSparkTimer = 0f;
             lifetimeRemaining = 0f;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = Color.white;
+            }
         }
 
         public void OnReturnToPool()
         {
+            UnregisterActiveBall(this);
             if (isSplitChild)
             {
                 activeSplitCount = Mathf.Max(0, activeSplitCount - 1);
@@ -89,15 +117,43 @@ namespace SurvivorIO.Weapons
 
             ClearHitHistory();
             isActive = false;
+            isEvo = false;
             hasSplit = false;
+            velocity = Vector2.zero;
+            moveSpeed = 0f;
+            damage = 0f;
+            knockbackForce = 0f;
+            baseScale = 1f;
+            hitRadius = baseHitRadius;
+            remainingBounces = 0;
+            bouncePulseTimer = 0f;
+            evoSparkTimer = 0f;
+            lifetimeRemaining = 0f;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = Color.white;
+            }
             world = null;
             cachedCamera = null;
             sourcePrefab = null;
             activeSprite = null;
         }
 
+        private void OnDisable()
+        {
+            UnregisterActiveBall(this);
+            if (isSplitChild)
+            {
+                activeSplitCount = Mathf.Max(0, activeSplitCount - 1);
+                isSplitChild = false;
+            }
+        }
+
         private void OnDestroy()
         {
+            UnregisterActiveBall(this);
             if (isSplitChild)
             {
                 activeSplitCount = Mathf.Max(0, activeSplitCount - 1);
@@ -120,17 +176,18 @@ namespace SurvivorIO.Weapons
             bool splitChild = false)
         {
             world = combatWorld;
-            cachedCamera = world != null ? world.GameplayCamera : null;
+            cachedCamera = world != null && world.GameplayCamera != null ? world.GameplayCamera : Camera.main;
             sourcePrefab = prefabForSplit;
             activeSprite = ballSprite;
 
             Vector2 dir = aimDirection.sqrMagnitude > 0.0001f ? aimDirection.normalized : Vector2.right;
-            moveSpeed = Mathf.Max(2f, speed);
+            moveSpeed = Mathf.Clamp(speed, MinBallSpeed, MaxBallSpeed);
             velocity = dir * moveSpeed;
-            damage = dmg;
-            knockbackForce = knockback;
+            damage = Mathf.Max(1f, dmg);
+            knockbackForce = Mathf.Max(0f, knockback);
             isEvo = evolved;
             hasSplit = splitChild;
+            remainingBounces = splitChild ? MaxBouncesSplit : MaxBouncesNormal;
 
             if (splitChild && !isSplitChild)
             {
@@ -140,9 +197,10 @@ namespace SurvivorIO.Weapons
 
             ClearHitHistory();
 
-            baseScale = Mathf.Max(0.3f, areaScale);
+            baseScale = Mathf.Clamp(areaScale, MinBallScale, MaxBallScale);
             hitRadius = baseHitRadius * baseScale;
-            lifetimeRemaining = lifetime > 0f ? lifetime : defaultLifetime;
+            float requestedLifetime = lifetime > 0f ? lifetime : defaultLifetime;
+            lifetimeRemaining = Mathf.Clamp(requestedLifetime, 0.8f, splitChild ? 2.6f : MaxBallLifetime);
             bouncePulseTimer = BouncePulseDuration * 0.6f;
             evoSparkTimer = EvoTrailSparkInterval;
 
@@ -162,6 +220,7 @@ namespace SurvivorIO.Weapons
             }
 
             isActive = true;
+            RegisterActiveBall(this, isEvo ? MaxActiveBallsEvo : MaxActiveBallsNormal);
         }
 
         private void Update()
@@ -190,15 +249,21 @@ namespace SurvivorIO.Weapons
             if (bouncedWall)
             {
                 TriggerBouncePulse(new Vector2(pos.x, pos.y), false);
+                remainingBounces--;
+                if (remainingBounces <= 0)
+                {
+                    ReturnToPool();
+                    return;
+                }
             }
 
-            // Update squash-pop pulse
+            // Update squash-pop pulse (strictly bounded within MaxBouncePulseScale <= 1.72f)
             if (bouncePulseTimer > 0f)
             {
                 bouncePulseTimer = Mathf.Max(0f, bouncePulseTimer - dt);
                 float p = bouncePulseTimer / BouncePulseDuration;
-                float sx = baseScale * (1f + p * 0.30f);
-                float sy = baseScale * (1f - p * 0.18f);
+                float sx = Mathf.Min(MaxBouncePulseScale, baseScale * (1f + p * 0.22f));
+                float sy = Mathf.Max(MinBallScale * 0.8f, baseScale * (1f - p * 0.14f));
                 transform.localScale = new Vector3(sx, sy, 1f);
             }
             else
@@ -228,9 +293,9 @@ namespace SurvivorIO.Weapons
 
         private bool BounceOffViewport(ref Vector3 pos)
         {
-            if (cachedCamera == null && world != null)
+            if (cachedCamera == null)
             {
-                cachedCamera = world.GameplayCamera;
+                cachedCamera = world != null && world.GameplayCamera != null ? world.GameplayCamera : Camera.main;
             }
 
             if (cachedCamera == null || !cachedCamera.orthographic)
@@ -390,6 +455,12 @@ namespace SurvivorIO.Weapons
                 {
                     hitBuffer[j] = null;
                 }
+
+                remainingBounces--;
+                if (remainingBounces <= 0)
+                {
+                    ReturnToPool();
+                }
                 return;
             }
         }
@@ -436,11 +507,11 @@ namespace SurvivorIO.Weapons
                     null,
                     origin,
                     splitDir,
-                    moveSpeed * 1.05f,
+                    Mathf.Min(MaxBallSpeed, moveSpeed),
                     damage * 0.6f,
                     knockbackForce * 0.7f,
-                    baseScale * 0.72f,
-                    Mathf.Max(1.0f, lifetimeRemaining * 0.6f),
+                    Mathf.Clamp(baseScale * 0.72f, MinBallScale, MaxBallScale * 0.85f),
+                    Mathf.Clamp(lifetimeRemaining * 0.6f, 0.9f, 2.4f),
                     activeSprite,
                     true,
                     true);
@@ -491,6 +562,7 @@ namespace SurvivorIO.Weapons
 
         private void ReturnToPool()
         {
+            UnregisterActiveBall(this);
             isActive = false;
             if (world != null)
             {
@@ -499,6 +571,79 @@ namespace SurvivorIO.Weapons
             else
             {
                 gameObject.SetActive(false);
+            }
+        }
+
+        private static void RegisterActiveBall(SoccerBallProjectile ball, int cap)
+        {
+            if (ball == null)
+            {
+                return;
+            }
+
+            int clampedCap = Mathf.Clamp(cap, 1, MaxActiveBallsEvo);
+
+            // Compact any stale/destroyed/inactive entries first
+            int writeIdx = 0;
+            int liveSplitCount = 0;
+            for (int i = 0; i < activeBallCount; i++)
+            {
+                SoccerBallProjectile existing = ActiveBalls[i];
+                if (existing != null && existing != ball && existing.isActive && existing.gameObject.activeInHierarchy)
+                {
+                    ActiveBalls[writeIdx++] = existing;
+                    if (existing.isSplitChild)
+                    {
+                        liveSplitCount++;
+                    }
+                }
+            }
+            for (int i = writeIdx; i < activeBallCount; i++)
+            {
+                ActiveBalls[i] = null;
+            }
+            activeBallCount = writeIdx;
+            activeSplitCount = liveSplitCount + (ball.isSplitChild ? 1 : 0);
+
+            // Enforce hard simultaneous cap by recycling oldest ball
+            while (activeBallCount >= clampedCap)
+            {
+                SoccerBallProjectile oldest = ActiveBalls[0];
+                for (int i = 1; i < activeBallCount; i++)
+                {
+                    ActiveBalls[i - 1] = ActiveBalls[i];
+                }
+                ActiveBalls[activeBallCount - 1] = null;
+                activeBallCount--;
+
+                if (oldest != null && oldest.isActive)
+                {
+                    oldest.ReturnToPool();
+                }
+            }
+
+            ActiveBalls[activeBallCount++] = ball;
+        }
+
+        private static void UnregisterActiveBall(SoccerBallProjectile ball)
+        {
+            if (ball == null || activeBallCount <= 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < activeBallCount; i++)
+            {
+                if (ActiveBalls[i] == ball)
+                {
+                    for (int j = i + 1; j < activeBallCount; j++)
+                    {
+                        ActiveBalls[j - 1] = ActiveBalls[j];
+                    }
+                    ActiveBalls[activeBallCount - 1] = null;
+                    activeBallCount--;
+                    return;
+                }
             }
         }
     }

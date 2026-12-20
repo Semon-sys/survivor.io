@@ -36,6 +36,7 @@ namespace SurvivorIO.Editor
         private const int RedDotSize = 64;
 
         private static readonly Vector4 Border24 = new Vector4(24f, 24f, 24f, 24f);
+        private static readonly Vector4 Border28 = new Vector4(28f, 28f, 28f, 28f);
 
         private static readonly Dictionary<string, Vector4> NineSliceBorders =
             new Dictionary<string, Vector4>(StringComparer.OrdinalIgnoreCase)
@@ -48,15 +49,15 @@ namespace SurvivorIO.Editor
                 { "frame_epic", Border24 },
                 { "frame_legend", Border24 },
 
-                // 9-Sliced UI Chrome (8)
-                { "meta_panel", Border24 },
-                { "meta_card", Border24 },
-                { "meta_btn_primary", Border24 },
-                { "meta_btn_green", Border24 },
-                { "meta_btn_gold", Border24 },
-                { "meta_btn_red", Border24 },
-                { "meta_tab_active", Border24 },
-                { "meta_tab_inactive", Border24 }
+                // 9-Sliced UI Chrome (8) — 28px border fits crisp 24-26px rounded corners cleanly
+                { "meta_panel", Border28 },
+                { "meta_card", Border28 },
+                { "meta_btn_primary", Border28 },
+                { "meta_btn_green", Border28 },
+                { "meta_btn_gold", Border28 },
+                { "meta_btn_red", Border28 },
+                { "meta_tab_active", Border28 },
+                { "meta_tab_inactive", Border28 }
             };
 
         private readonly struct SpriteSpec
@@ -136,15 +137,15 @@ namespace SurvivorIO.Editor
             new SpriteSpec("icon_key_sgrade.png", DefaultIconSize, DrawKeySGrade),
             new SpriteSpec("icon_design.png", DefaultIconSize, DrawIconDesign),
 
-            // 8. 9-Sliced UI Chrome (8, 24px border on 128x128) — Midnight-Glass 2026
-            new SpriteSpec("meta_panel.png", DefaultIconSize, c => DrawNineSliceGlassPanel(c, 22f, isCard: false)),
-            new SpriteSpec("meta_card.png", DefaultIconSize, c => DrawNineSliceGlassPanel(c, 22f, isCard: true)),
-            new SpriteSpec("meta_btn_primary.png", DefaultIconSize, c => DrawNineSliceModernButton(c, Hex("#FFFFFF"), Hex("#E2EBF8"), Hex("#9DB2CE"))),
-            new SpriteSpec("meta_btn_green.png", DefaultIconSize, c => DrawNineSliceModernButton(c, Hex("#FFFFFF"), Hex("#E2F5EA"), Hex("#9AC2AA"))),
-            new SpriteSpec("meta_btn_gold.png", DefaultIconSize, c => DrawNineSliceModernButton(c, Hex("#FFFFFF"), Hex("#F7F0DE"), Hex("#C4B38E"))),
-            new SpriteSpec("meta_btn_red.png", DefaultIconSize, c => DrawNineSliceModernButton(c, Hex("#FFFFFF"), Hex("#F7E6E8"), Hex("#C49CA2"))),
-            new SpriteSpec("meta_tab_active.png", DefaultIconSize, c => DrawNineSliceModernTab(c, Hex("#293A57"), Hex("#1E293B"), Hex("#94A3B8", 0.34f), Hex("#38BDF8"), Hex("#F5B942"), true)),
-            new SpriteSpec("meta_tab_inactive.png", DefaultIconSize, c => DrawNineSliceModernTab(c, Hex("#141E33", 0.94f), Hex("#0F172A", 0.92f), Hex("#94A3B8", 0.18f), Color.clear, Color.clear, false))
+            // 8. 9-Sliced UI Chrome (8, 28px border on 128x128) — Modern Monochrome Frosted-Glass
+            new SpriteSpec("meta_panel.png", DefaultIconSize, c => DrawNineSliceGlassPanel(c, 25f, isCard: false)),
+            new SpriteSpec("meta_card.png", DefaultIconSize, c => DrawNineSliceGlassPanel(c, 24f, isCard: true)),
+            new SpriteSpec("meta_btn_primary.png", DefaultIconSize, c => DrawNineSliceModernButton(c, Hex("#FAFAFA"), Hex("#DCDCDC"), Hex("#A6A6A6"))),
+            new SpriteSpec("meta_btn_green.png", DefaultIconSize, c => DrawNineSliceModernButton(c, Hex("#F8F8F8"), Hex("#DADADA"), Hex("#A2A2A2"))),
+            new SpriteSpec("meta_btn_gold.png", DefaultIconSize, c => DrawNineSliceModernButton(c, Hex("#FFFFFF"), Hex("#E2E2E2"), Hex("#ACACAC"))),
+            new SpriteSpec("meta_btn_red.png", DefaultIconSize, c => DrawNineSliceModernButton(c, Hex("#F4F4F4"), Hex("#D4D4D4"), Hex("#9C9C9C"))),
+            new SpriteSpec("meta_tab_active.png", DefaultIconSize, c => DrawNineSliceModernTab(c, Hex("#262932"), Hex("#1A1C23"), new Color(1f, 1f, 1f, 0.22f), Color.white, true)),
+            new SpriteSpec("meta_tab_inactive.png", DefaultIconSize, c => DrawNineSliceModernTab(c, Hex("#0C0D11", 0.96f), Hex("#090A0D", 0.96f), new Color(1f, 1f, 1f, 0.09f), Color.clear, false))
         };
 
         private static readonly HashSet<string> ChromeFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -2344,24 +2345,27 @@ namespace SurvivorIO.Editor
         }
 
         // =====================================================================
-        // 8. 9-SLICED UI CHROME (8, 24px BORDER ON 128x128) — MIDNIGHT-GLASS 2026
+        // 8. 9-SLICED UI CHROME (8, 28px BORDER ON 128x128) — MODERN MONOCHROME FROSTED-GLASS
         // =====================================================================
 
         private static void DrawNineSliceGlassPanel(PixelCanvas c, float cornerPx, bool isCard)
         {
-            // Clean white-neutral glassmorphic base so Image.color (PanelSlate / CardSlate / CardInset)
-            // tints cleanly without muddying, while preserving glass depth gradient, 1.5-2px luminous
-            // top inner highlight, subtle crisp border, and soft outer shadow bevel inside 24px 9-slice border.
+            // Pure neutral white-tinted glassmorphic base (R=G=B, 100% opaque center A=255 so modal cards
+            // NEVER bleed through), 24-26px anti-aliased rounded corners, luminous frosted-white top-edge
+            // refraction highlight (rgba(255,255,255,0.28)), razor-thin crisp silver border (rgba(255,255,255,0.16)),
+            // and subtle pure-neutral soft drop shadow bevel inside the 28px 9-slice border.
             float half = 0.955f;
             float rad = cornerPx / 64f;
-            float borderW = 0.028f;
+            float borderW = 0.024f;
             float shadowW = 0.042f;
             float aa = c.PixelStep * 1.15f;
 
-            Color topNeutral = isCard ? Hex("#FFFFFF") : Hex("#F8FAFC");
-            Color botNeutral = isCard ? Hex("#E2E8F0") : Hex("#D5DFEE");
-            Color rimCol = isCard ? Hex("#CBD5E1") : Hex("#BAC8DC");
-            Color outerShadow = new Color(0.02f, 0.04f, 0.09f, 0.55f);
+            // Pure neutral R=G=B glass luminance gradient so rim & top highlight pop crisply under dark obsidian tints
+            float topLum = isCard ? 0.90f : 0.88f;
+            float botLum = isCard ? 0.78f : 0.75f;
+            Color topNeutral = new Color(topLum, topLum, topLum, 1f);
+            Color botNeutral = new Color(botLum, botLum, botLum, 1f);
+            Color outerShadow = new Color(0f, 0f, 0f, 0.56f);
 
             c.ForEachPixel(p =>
             {
@@ -2371,35 +2375,35 @@ namespace SurvivorIO.Editor
                     return Color.clear;
                 }
 
-                // Soft dark outer shadow bevel outside panel edge
+                // Soft neutral outer drop shadow bevel outside panel edge
                 if (d > aa)
                 {
                     float shadowFalloff = 1f - SmoothStep(0f, shadowW + aa, d);
-                    float yBias = p.y < 0f ? 1.15f : 0.72f;
+                    float yBias = p.y < 0f ? 1.18f : 0.68f;
                     return WithAlpha(outerShadow, outerShadow.a * shadowFalloff * shadowFalloff * yBias);
                 }
 
                 float vGrad = Mathf.Clamp01(p.y * 0.5f + 0.5f);
                 Color fill = Color.Lerp(botNeutral, topNeutral, vGrad);
 
-                // Subtle top-down glass sheen band (stays gentle across stretchable center)
-                float glassSheen = SmoothStep(0.30f, 0.96f, vGrad) * 0.06f;
+                // Subtle frosted-glass upper surface sheen (pure neutral R=G=B)
+                float glassSheen = SmoothStep(0.32f, 0.96f, vGrad) * 0.07f;
                 fill = Lighten(fill, glassSheen);
 
-                // Crisp subtle border (1.5-2px inside edge)
+                // Razor-thin crisp silver border (rgba(255,255,255,0.16) lift, stronger along upper edge)
                 float innerMask = 1f - SmoothStep(-borderW - aa, -borderW + aa, d);
-                Color borderTint = Color.Lerp(rimCol, Color.white, SmoothStep(0.45f, 0.98f, vGrad) * 0.55f);
+                Color borderTint = Color.Lerp(fill, Color.white, 0.42f + SmoothStep(0.45f, 0.98f, vGrad) * 0.48f);
                 Color col = Color.Lerp(borderTint, fill, innerMask);
 
-                // Ultra-clean 1.5-2px luminous top inner highlight (rgba(255,255,255,0.16) lift)
+                // Luminous crisp frosted-white top-edge refraction highlight (rgba(255,255,255,0.28) lift)
                 float topEdgeDist = Mathf.Abs(d + borderW * 0.85f);
-                if (p.y > 0.62f && d <= 0f)
+                if (p.y > 0.58f && d <= 0f)
                 {
-                    float topBand = (1f - SmoothStep(0f, 0.032f, topEdgeDist)) * SmoothStep(0.62f, 0.88f, p.y);
-                    col = Lighten(col, topBand * 0.42f);
+                    float topBand = (1f - SmoothStep(0f, 0.034f, topEdgeDist)) * SmoothStep(0.58f, 0.88f, p.y);
+                    col = Color.Lerp(col, Color.white, Mathf.Clamp01(topBand * 0.72f));
                 }
 
-                // Anti-aliased outer edge blend with soft shadow
+                // Anti-aliased outer edge blend with soft shadow; center is 100% opaque (A = 1.0)
                 float edgeMask = 1f - SmoothStep(-aa, aa, d);
                 Color finalCol = Color.Lerp(outerShadow, col, edgeMask);
                 finalCol.a = Mathf.Lerp(outerShadow.a, 1f, edgeMask);
@@ -2409,15 +2413,14 @@ namespace SurvivorIO.Editor
 
         private static void DrawNineSliceModernButton(PixelCanvas c, Color topCol, Color botCol, Color lipCol)
         {
-            // Modern pill-rounded tactile button with crisp white-neutral base so Image.color tints
-            // cleanly without muddying, smooth vertical depth gradient, soft top specular sheen (0.22),
-            // and subtle bottom lip shadow inside the 24px (0.375 norm) 9-slice margins.
+            // Pure neutral frosted-glass pill button (R=G=B, zero hue tint) with crisp top specular sheen (0.24),
+            // subtle hairline silver rim (rgba(255,255,255,0.20)), and subtle bottom depth lip inside 28px 9-slice border.
             const float half = 0.955f;
-            const float rad = 0.345f; // ~22px smooth pill corners inside 24px 9-slice border
-            const float borderW = 0.024f;
+            const float rad = 0.375f; // 24px smooth pill corners inside 28px 9-slice border
+            const float borderW = 0.022f;
             const float shadowW = 0.042f;
             float aa = c.PixelStep * 1.15f;
-            Color outerShadow = new Color(0.02f, 0.04f, 0.09f, 0.48f);
+            Color outerShadow = new Color(0f, 0f, 0f, 0.50f);
 
             c.ForEachPixel(p =>
             {
@@ -2430,25 +2433,33 @@ namespace SurvivorIO.Editor
                 if (d > aa)
                 {
                     float shadowFalloff = 1f - SmoothStep(0f, shadowW + aa, d);
-                    float yBias = p.y < 0f ? 1.20f : 0.55f;
+                    float yBias = p.y < 0f ? 1.22f : 0.52f;
                     return WithAlpha(outerShadow, outerShadow.a * shadowFalloff * shadowFalloff * yBias);
                 }
 
                 float vGrad = Mathf.Clamp01(p.y * 0.52f + 0.48f);
                 Color fill = Color.Lerp(botCol, topCol, vGrad);
 
-                // Subtle bottom 3D tactile pressable lip (inside bottom 24px border, y < -0.76)
-                float lipMask = 1f - SmoothStep(-0.80f - aa, -0.74f + aa, p.y);
+                // Subtle bottom sculpted depth lip (inside bottom 28px border, y < -0.74)
+                float lipMask = 1f - SmoothStep(-0.79f - aa, -0.72f + aa, p.y);
                 fill = Color.Lerp(fill, lipCol, lipMask * 0.52f);
 
-                // Soft top specular sheen (alpha 0.22)
-                float topGloss = SmoothStep(0.32f, 0.92f, p.y) * 0.22f;
+                // Crisp top specular glass sheen (0.24)
+                float topGloss = SmoothStep(0.30f, 0.94f, p.y) * 0.24f;
                 fill = Lighten(fill, topGloss);
 
-                // Ultra-crisp luminous top inner rim highlight
+                // Subtle hairline silver rim (rgba(255,255,255,0.20) brightens cleanly on top edge)
                 float rimMask = 1f - SmoothStep(-borderW - aa, -borderW + aa, d);
-                Color rimHighlight = Color.Lerp(lipCol, Color.white, SmoothStep(-0.15f, 0.80f, p.y));
+                Color rimHighlight = Color.Lerp(lipCol, Color.white, 0.55f + SmoothStep(-0.10f, 0.85f, p.y) * 0.45f);
                 Color col = Color.Lerp(rimHighlight, fill, rimMask);
+
+                // Crisp top-edge frosted specular refraction line
+                if (p.y > 0.62f && d <= 0f)
+                {
+                    float topEdgeDist = Mathf.Abs(d + borderW * 0.9f);
+                    float topLine = (1f - SmoothStep(0f, 0.028f, topEdgeDist)) * SmoothStep(0.62f, 0.90f, p.y);
+                    col = Color.Lerp(col, Color.white, topLine * 0.65f);
+                }
 
                 float edgeMask = 1f - SmoothStep(-aa, aa, d);
                 Color finalCol = Color.Lerp(outerShadow, col, edgeMask);
@@ -2462,16 +2473,17 @@ namespace SurvivorIO.Editor
             Color topBg,
             Color botBg,
             Color rimColor,
-            Color accentLeft,
-            Color accentRight,
+            Color indicatorColor,
             bool isActive)
         {
+            // Active: sleek frosted graphite-silver glass pill (#262932 -> #1A1C23) with pure-white top indicator bar.
+            // Inactive: ultra-clean obsidian smoke (#0C0D11) with faint hairline silver rim.
             const float half = 0.955f;
-            const float rad = 0.30f; // ~19px sleek rounded nav pill inside 24px border
-            const float rimW = 0.028f;
-            const float shadowW = 0.036f;
+            const float rad = 0.34f; // ~22px sleek rounded nav pill inside 28px border
+            const float rimW = 0.024f;
+            const float shadowW = 0.038f;
             float aa = c.PixelStep * 1.15f;
-            Color outerShadow = new Color(0.01f, 0.02f, 0.06f, isActive ? 0.52f : 0.30f);
+            Color outerShadow = new Color(0f, 0f, 0f, isActive ? 0.52f : 0.28f);
 
             c.ForEachPixel(p =>
             {
@@ -2492,29 +2504,27 @@ namespace SurvivorIO.Editor
 
                 if (isActive)
                 {
-                    // Elevated glass sheen on active tab
-                    float sheen = SmoothStep(0.25f, 0.95f, vGrad) * 0.14f;
+                    // Frosted glass upper sheen on active tab
+                    float sheen = SmoothStep(0.28f, 0.95f, vGrad) * 0.12f;
                     fill = Lighten(fill, sheen);
                 }
 
-                // Subtle crisp hairline rim
+                // Crisp hairline silver rim
                 float innerMask = 1f - SmoothStep(-rimW - aa, -rimW + aa, d);
                 Color borderCol = Color.Lerp(fill, rimColor, rimColor.a);
                 Color col = Color.Lerp(borderCol, fill, innerMask);
 
-                // Luminous glowing cyan->gold top indicator pill bar on active tab (inside top 24px border)
-                if (isActive && p.y > 0.72f)
+                // Crisp glowing PURE-WHITE top indicator bar on active tab (inside top 28px border)
+                if (isActive && p.y > 0.68f)
                 {
-                    float xMix = Mathf.Clamp01(p.x * 0.5f + 0.5f);
-                    Color accent = Color.Lerp(accentLeft, accentRight, xMix);
-                    float glowMask = SmoothStep(0.72f, 0.88f, p.y) * 0.32f;
-                    col = Color.Lerp(col, accent, glowMask);
+                    float glowMask = SmoothStep(0.68f, 0.90f, p.y) * 0.24f;
+                    col = Color.Lerp(col, indicatorColor, glowMask);
 
-                    float barDist = SdRoundedBox(p, new Vector2(0f, 0.875f), new Vector2(0.56f, 0.042f), 0.038f);
+                    float barDist = SdRoundedBox(p, new Vector2(0f, 0.875f), new Vector2(0.56f, 0.040f), 0.036f);
                     if (barDist < aa)
                     {
                         float barAlpha = 1f - SmoothStep(-aa, aa, barDist);
-                        col = Color.Lerp(col, accent, barAlpha * 0.96f);
+                        col = Color.Lerp(col, indicatorColor, barAlpha * 0.98f);
                     }
                 }
 

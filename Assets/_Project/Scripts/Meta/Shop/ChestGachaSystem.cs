@@ -318,8 +318,10 @@ namespace SurvivorIO.Meta.Shop
 
         public void OpenFreeArmyChestWithAd(Action<RewardBundle> onComplete)
         {
+            RecoverStaleAdFlag();
             if (_isAwaitingFreeAd)
             {
+                MetaEvents.RaiseToastRequested("An ad is already playing.");
                 onComplete?.Invoke(null);
                 return;
             }
@@ -359,39 +361,51 @@ namespace SurvivorIO.Meta.Shop
             }
 
             _isAwaitingFreeAd = true;
-            ads.ShowRewardedAd(
-                FreeArmyAdPlacementId,
-                onRewarded: () =>
-                {
-                    _isAwaitingFreeAd = false;
-
-                    ShopPitySave shop = GetShopSave();
-                    if (shop == null || shop.freeArmyAdUsedToday)
+            try
+            {
+                ads.ShowRewardedAd(
+                    FreeArmyAdPlacementId,
+                    onRewarded: () =>
                     {
+                        _isAwaitingFreeAd = false;
+
+                        ShopPitySave shop = GetShopSave();
+                        if (shop == null || shop.freeArmyAdUsedToday)
+                        {
+                            onComplete?.Invoke(null);
+                            return;
+                        }
+
+                        shop.freeArmyAdUsedToday = true;
+                        RewardBundle bundle = ExecuteChestPulls(ChestType.ArmyCrate, config, 1, "Free Army Crate");
+                        onComplete?.Invoke(bundle);
+                    },
+                    onFailed: reason =>
+                    {
+                        _isAwaitingFreeAd = false;
+                        if (!string.IsNullOrEmpty(reason))
+                        {
+                            MetaEvents.RaiseToastRequested(reason);
+                        }
+
                         onComplete?.Invoke(null);
-                        return;
-                    }
-
-                    shop.freeArmyAdUsedToday = true;
-                    RewardBundle bundle = ExecuteChestPulls(ChestType.ArmyCrate, config, 1, "Free Army Crate");
-                    onComplete?.Invoke(bundle);
-                },
-                onFailed: reason =>
-                {
-                    _isAwaitingFreeAd = false;
-                    if (!string.IsNullOrEmpty(reason))
-                    {
-                        MetaEvents.RaiseToastRequested(reason);
-                    }
-
-                    onComplete?.Invoke(null);
-                });
+                    });
+            }
+            catch (Exception ex)
+            {
+                _isAwaitingFreeAd = false;
+                Debug.LogException(ex);
+                MetaEvents.RaiseToastRequested("Ad failed to start. Please try again.");
+                onComplete?.Invoke(null);
+            }
         }
 
         public void OpenFreePetChestWithAd(Action<RewardBundle> onComplete)
         {
+            RecoverStaleAdFlag();
             if (_isAwaitingFreeAd)
             {
+                MetaEvents.RaiseToastRequested("An ad is already playing.");
                 onComplete?.Invoke(null);
                 return;
             }
@@ -432,33 +446,51 @@ namespace SurvivorIO.Meta.Shop
             ChestConfigSO config = GetChestConfig(ChestType.PetSupplies);
 
             _isAwaitingFreeAd = true;
-            ads.ShowRewardedAd(
-                FreePetAdPlacementId,
-                onRewarded: () =>
-                {
-                    _isAwaitingFreeAd = false;
-
-                    ShopPitySave shop = GetShopSave();
-                    if (shop == null || shop.freePetAdUsedToday)
+            try
+            {
+                ads.ShowRewardedAd(
+                    FreePetAdPlacementId,
+                    onRewarded: () =>
                     {
+                        _isAwaitingFreeAd = false;
+
+                        ShopPitySave shop = GetShopSave();
+                        if (shop == null || shop.freePetAdUsedToday)
+                        {
+                            onComplete?.Invoke(null);
+                            return;
+                        }
+
+                        shop.freePetAdUsedToday = true;
+                        RewardBundle bundle = ExecuteChestPulls(ChestType.PetSupplies, config, 1, "Free Pet Supplies");
+                        onComplete?.Invoke(bundle);
+                    },
+                    onFailed: reason =>
+                    {
+                        _isAwaitingFreeAd = false;
+                        if (!string.IsNullOrEmpty(reason))
+                        {
+                            MetaEvents.RaiseToastRequested(reason);
+                        }
+
                         onComplete?.Invoke(null);
-                        return;
-                    }
+                    });
+            }
+            catch (Exception ex)
+            {
+                _isAwaitingFreeAd = false;
+                Debug.LogException(ex);
+                MetaEvents.RaiseToastRequested("Ad failed to start. Please try again.");
+                onComplete?.Invoke(null);
+            }
+        }
 
-                    shop.freePetAdUsedToday = true;
-                    RewardBundle bundle = ExecuteChestPulls(ChestType.PetSupplies, config, 1, "Free Pet Supplies");
-                    onComplete?.Invoke(bundle);
-                },
-                onFailed: reason =>
-                {
-                    _isAwaitingFreeAd = false;
-                    if (!string.IsNullOrEmpty(reason))
-                    {
-                        MetaEvents.RaiseToastRequested(reason);
-                    }
-
-                    onComplete?.Invoke(null);
-                });
+        private void RecoverStaleAdFlag()
+        {
+            if (_isAwaitingFreeAd && (!MetaEvents.HasSimulatedAdListeners || (SurvivorIO.Meta.UI.MetaNavigationController.ActiveInstance != null && !SurvivorIO.Meta.UI.MetaNavigationController.ActiveInstance.IsAdPlaying)))
+            {
+                _isAwaitingFreeAd = false;
+            }
         }
 
         public bool HasRedDot()

@@ -5,11 +5,18 @@ namespace SurvivorIO.Weapons
 {
     public sealed class LightningEmitterWeapon : IWeaponController
     {
-        private const float StrikeSearchRadius = 13f;
+        private const float StrikeSearchRadius = 15.5f;
         private const float BaseSplashRadius = 1.45f;
+        private const float MaxSplashRadius = 3.2f;
+        private const float MaxAreaScale = 1.90f;
         private const float DefaultNormalCooldown = 2.6f;
         private const float DefaultEvoCooldown = 1.25f;
+        private const float MinCooldown = 0.45f;
         private const float RetryNoTargetDelay = 0.25f;
+        private const int MaxStrikes = 7;
+
+        private static readonly Color NormalBoltSparkColor = new Color(0.55f, 0.92f, 1f, 1f);
+        private static readonly Color EvoBoltSparkColor = new Color(1f, 0.90f, 0.35f, 1f);
 
         private readonly IDamageable[] targetBuffer = new IDamageable[16];
         private readonly Collider2D[] splashBuffer = new Collider2D[24];
@@ -43,11 +50,16 @@ namespace SurvivorIO.Weapons
 
         public void SetLevel(int level, bool isEvolved)
         {
-            CurrentLevel = level;
-            IsEvolved = isEvolved;
-            currentStats = Data != null ? Data.GetStats(level, isEvolved) : default;
+            if (IsEvolved)
+            {
+                return;
+            }
 
-            if (isEvolved)
+            IsEvolved = isEvolved;
+            CurrentLevel = isEvolved ? WeaponManager.EvoLevel : Mathf.Clamp(level, 1, WeaponManager.MaxNormalLevel);
+            currentStats = Data != null ? Data.GetStats(CurrentLevel, IsEvolved) : default;
+
+            if (IsEvolved)
             {
                 float evoCd = currentStats.cooldown > 0f ? currentStats.cooldown : DefaultEvoCooldown;
                 if (cooldownTimer > evoCd)
@@ -71,9 +83,20 @@ namespace SurvivorIO.Weapons
             }
 
             PlayerStatModifiers mods = player.StatModifiers;
-            int totalBolts = Mathf.Max(1, currentStats.projectileCount) + Mathf.Max(0, mods.techBonuses.extraLightningBolts);
-            int boltCount = Mathf.Clamp(totalBolts, 1, targetBuffer.Length);
+            int totalBolts = Mathf.Max(1, currentStats.projectileCount) + Mathf.Clamp(mods.techBonuses.extraLightningBolts, 0, 2);
+            int boltCount = Mathf.Clamp(totalBolts, 1, Mathf.Min(MaxStrikes, targetBuffer.Length));
             int found = world.FindRandomEnemiesInRadius(player.Position, StrikeSearchRadius, targetBuffer, boltCount);
+
+            if (found <= 0)
+            {
+                // Fallback to FindNearestEnemy so SupplyCrates or edge-of-screen targets are still struck
+                IDamageable fallbackTarget = world.FindNearestEnemy(player.Position, StrikeSearchRadius);
+                if (fallbackTarget != null && fallbackTarget.IsAlive)
+                {
+                    targetBuffer[0] = fallbackTarget;
+                    found = 1;
+                }
+            }
 
             if (found <= 0)
             {
@@ -81,15 +104,17 @@ namespace SurvivorIO.Weapons
                 return;
             }
 
-            float directDamage = currentStats.damage * mods.damageMultiplier;
+            float directDamage = Mathf.Max(1f, currentStats.damage * Mathf.Max(0.1f, mods.damageMultiplier));
             float splashDamage = directDamage * (IsEvolved ? 0.75f : 0.55f);
-            float techAreaMult = 1f + Mathf.Max(0f, mods.techBonuses.lightningAreaBonus);
-            float areaScale = (currentStats.areaScale > 0f ? currentStats.areaScale : (IsEvolved ? 1.35f : 1.0f)) * mods.areaMultiplier * techAreaMult;
-            float splashRadius = BaseSplashRadius * areaScale;
+            float areaMult = Mathf.Clamp(mods.areaMultiplier > 0f ? mods.areaMultiplier : 1f, 0.25f, WeaponManager.MaxAreaMultiplier);
+            float techAreaMult = 1f + Mathf.Clamp(mods.techBonuses.lightningAreaBonus, 0f, 0.45f);
+            float areaScale = Mathf.Clamp((currentStats.areaScale > 0f ? currentStats.areaScale : (IsEvolved ? 1.35f : 1.0f)) * areaMult * techAreaMult, 0.6f, MaxAreaScale);
+            float splashRadius = Mathf.Clamp(BaseSplashRadius * areaScale, 0.8f, MaxSplashRadius);
             float knockback = currentStats.knockbackForce;
             Sprite boltSprite = IsEvolved && Data.evoProjectileSprite != null
                 ? Data.evoProjectileSprite
                 : Data.projectileSprite;
+            Color sparkColor = IsEvolved ? EvoBoltSparkColor : NormalBoltSparkColor;
 
             bool struckAny = false;
             using (DamageAttribution.Push("Lightning Emitter"))
@@ -109,6 +134,7 @@ namespace SurvivorIO.Weapons
 
                     ApplySplashDamage(strikePos, splashRadius, splashDamage, knockback, primary);
                     SpawnStrikeVfx(strikePos, areaScale, boltSprite);
+                    GameEvents.RaiseBurstVfxRequested(strikePos, sparkColor, IsEvolved ? 6 : 4, IsEvolved ? 0.95f : 0.75f);
                     struckAny = true;
                 }
             }
@@ -128,7 +154,8 @@ namespace SurvivorIO.Weapons
             float baseCd = currentStats.cooldown > 0f
                 ? currentStats.cooldown
                 : (IsEvolved ? DefaultEvoCooldown : DefaultNormalCooldown);
-            cooldownTimer = Mathf.Max(0.25f, baseCd * mods.cooldownMultiplier);
+            float cdMult = Mathf.Max(WeaponManager.MinCooldownMultiplier, mods.cooldownMultiplier);
+            cooldownTimer = Mathf.Max(MinCooldown, baseCd * cdMult);
         }
 
         public void Cleanup()
@@ -183,9 +210,16 @@ namespace SurvivorIO.Weapons
                 new Vector3(strikePos.x, strikePos.y, 0f),
                 Quaternion.identity);
 
-            if (go != null && go.TryGetComponent<LightningStrikeVFX>(out LightningStrikeVFX vfx))
+            if (go != null)
             {
-                vfx.Play(world, strikePos, areaScale, boltSprite, IsEvolved);
+                if (go.TryGetComponent<LightningStrikeVFX>(out LightningStrikeVFX vfx))
+                {
+                    vfx.Play(world, strikePos, areaScale, boltSprite, IsEvolved);
+                }
+                else
+                {
+                    world.ReleasePooled(go);
+                }
             }
         }
     }

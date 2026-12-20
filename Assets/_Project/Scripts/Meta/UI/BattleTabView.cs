@@ -26,12 +26,12 @@ namespace SurvivorIO.Meta.UI
 
         private static readonly Color[] BiomeAccentColors =
         {
-            new Color(0.18f, 0.23f, 0.32f, 0.96f),
-            new Color(0.14f, 0.28f, 0.26f, 0.96f),
-            new Color(0.32f, 0.24f, 0.16f, 0.96f),
-            new Color(0.18f, 0.20f, 0.36f, 0.96f),
-            new Color(0.16f, 0.26f, 0.38f, 0.96f),
-            new Color(0.32f, 0.16f, 0.22f, 0.96f)
+            new Color(0.12f, 0.13f, 0.16f, 0.96f),
+            new Color(0.13f, 0.15f, 0.18f, 0.96f),
+            new Color(0.15f, 0.15f, 0.17f, 0.96f),
+            new Color(0.13f, 0.14f, 0.18f, 0.96f),
+            new Color(0.14f, 0.16f, 0.20f, 0.96f),
+            new Color(0.16f, 0.16f, 0.19f, 0.96f)
         };
 
         [Header("Chapter Card")]
@@ -53,9 +53,9 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Button[] milestoneButtons = new Button[3];
         [SerializeField] private TMP_Text[] milestoneLabels = new TMP_Text[3];
         [SerializeField] private Image[] milestoneIcons = new Image[3];
-        [SerializeField] private Color milestoneLockedColor = new Color(0.32f, 0.36f, 0.44f, 1f);
-        [SerializeField] private Color milestoneClaimableColor = new Color(0.98f, 0.78f, 0.20f, 1f);
-        [SerializeField] private Color milestoneClaimedColor = new Color(0.28f, 0.78f, 0.42f, 1f);
+        [SerializeField] private Color milestoneLockedColor = new Color(0.14f, 0.15f, 0.18f, 0.92f);
+        [SerializeField] private Color milestoneClaimableColor = new Color(0.45f, 0.48f, 0.54f, 0.98f);
+        [SerializeField] private Color milestoneClaimedColor = new Color(0.28f, 0.31f, 0.36f, 0.95f);
 
         [Header("Patrol & Start")]
         [SerializeField] private Button patrolButton;
@@ -551,8 +551,8 @@ namespace SurvivorIO.Meta.UI
                 if (bg != null)
                 {
                     bg.color = canAfford
-                        ? new Color(0.98f, 0.56f, 0.12f, 1f)
-                        : new Color(0.48f, 0.42f, 0.36f, 1f);
+                        ? MetaUIHelper.ColorBtnGoldBright
+                        : MetaUIHelper.ColorBtnDisabled;
                 }
             }
         }

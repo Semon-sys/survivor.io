@@ -96,6 +96,8 @@ namespace SurvivorIO.UI
             if (targetCanvasGroup != null)
             {
                 targetCanvasGroup.alpha = 0f;
+                targetCanvasGroup.interactable = true;
+                targetCanvasGroup.blocksRaycasts = true;
             }
 
             if (_resolvedScaleTransform != null)
@@ -139,6 +141,8 @@ namespace SurvivorIO.UI
             if (targetCanvasGroup != null)
             {
                 targetCanvasGroup.alpha = 1f;
+                targetCanvasGroup.interactable = true;
+                targetCanvasGroup.blocksRaycasts = true;
             }
 
             if (_hasBaseScale && _resolvedScaleTransform != null)

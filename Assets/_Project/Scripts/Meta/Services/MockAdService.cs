@@ -21,10 +21,12 @@ namespace SurvivorIO.Meta.Services
 
         private void Awake()
         {
-            if (MetaServices.Ads == null)
+            if (MetaServices.Ads is MonoBehaviour existing && existing != null && !ReferenceEquals(existing, this))
             {
-                MetaServices.Ads = this;
+                return;
             }
+
+            MetaServices.Ads = this;
         }
 
         /// <summary>
@@ -32,6 +34,11 @@ namespace SurvivorIO.Meta.Services
         /// </summary>
         public void Initialize()
         {
+            if (MetaServices.Ads is MonoBehaviour existing && existing != null && !ReferenceEquals(existing, this))
+            {
+                return;
+            }
+
             MetaServices.Ads = this;
             isShowingAd = false;
         }
@@ -46,6 +53,7 @@ namespace SurvivorIO.Meta.Services
 
         public bool IsAdReady(string placementId)
         {
+            RecoverStaleAdFlag();
             if (string.IsNullOrEmpty(placementId) || isShowingAd)
             {
                 return false;
@@ -79,6 +87,7 @@ namespace SurvivorIO.Meta.Services
         {
             string safePlacement = string.IsNullOrEmpty(placementId) ? "rewarded_default" : placementId;
 
+            RecoverStaleAdFlag();
             if (isShowingAd)
             {
                 onFailed?.Invoke("An ad is already playing.");
@@ -134,11 +143,21 @@ namespace SurvivorIO.Meta.Services
 
             if (MetaEvents.HasSimulatedAdListeners)
             {
-                MetaEvents.RaiseSimulatedAdRequested(
-                    safePlacement,
-                    Mathf.Max(0.1f, simulatedAdDurationSeconds),
-                    wrappedOnRewarded,
-                    wrappedOnFailed);
+                try
+                {
+                    MetaEvents.RaiseSimulatedAdRequested(
+                        safePlacement,
+                        Mathf.Max(0.1f, simulatedAdDurationSeconds),
+                        wrappedOnRewarded,
+                        wrappedOnFailed);
+                }
+                catch (Exception ex)
+                {
+                    isShowingAd = false;
+                    resolved = true;
+                    Debug.LogException(ex);
+                    onFailed?.Invoke("Ad failed to play.");
+                }
             }
             else
             {
@@ -146,6 +165,14 @@ namespace SurvivorIO.Meta.Services
                 Debug.Log($"[MockAd] No UI overlay listener attached for '{safePlacement}'; granting reward immediately.");
 #endif
                 wrappedOnRewarded();
+            }
+        }
+
+        private void RecoverStaleAdFlag()
+        {
+            if (isShowingAd && (!MetaEvents.HasSimulatedAdListeners || (SurvivorIO.Meta.UI.MetaNavigationController.ActiveInstance != null && !SurvivorIO.Meta.UI.MetaNavigationController.ActiveInstance.IsAdPlaying)))
+            {
+                isShowingAd = false;
             }
         }
 
@@ -163,7 +190,7 @@ namespace SurvivorIO.Meta.Services
         {
             counter = default;
             ISaveService save = MetaServices.Save;
-            if (save == null || !save.IsLoaded)
+            if (save == null || !save.IsLoaded || save.Data == null || save.Data.shop == null || save.Data.shop.adWatchCountsToday == null)
             {
                 return false;
             }
@@ -184,9 +211,19 @@ namespace SurvivorIO.Meta.Services
         private static void RecordAdWatched(string placementId)
         {
             ISaveService save = MetaServices.Save;
-            if (save == null || !save.IsLoaded)
+            if (save == null || !save.IsLoaded || save.Data == null)
             {
                 return;
+            }
+
+            if (save.Data.shop == null)
+            {
+                save.Data.shop = new ShopPitySave();
+            }
+
+            if (save.Data.shop.adWatchCountsToday == null)
+            {
+                save.Data.shop.adWatchCountsToday = new List<DailyAdCounter>();
             }
 
             long nowUtc = GetCurrentUtcSeconds();

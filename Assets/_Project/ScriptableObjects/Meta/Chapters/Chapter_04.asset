@@ -13,9 +13,10 @@ MonoBehaviour:
   m_Name: Chapter_04
   m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.ChapterConfigSO
   chapterIndex: 4
-  chapterName: Bio-Lab Complex
-  subtitle: Mutated elites guard the quarantined research core.
+  chapterName: Bio-Lab Ruins
+  subtitle: '2-min blitz: mutated vanguards guard the quarantine core.'
   energyCost: 5
+  durationSeconds: 120
   difficultyHpMult: 2.15
   difficultySpeedMult: 1.15
   rewardMultiplier: 2
@@ -24,8 +25,8 @@ MonoBehaviour:
   patrolGoldPerHour: 420
   patrolXpPerHour: 62
   milestoneMinutes:
-  - 5
-  - 10
-  - 15
+  - 0.67
+  - 1.33
+  - 2
   milestoneGemRewards: 5a000000b400000068010000i
   milestoneGoldRewards: 2003000040060000800c0000i

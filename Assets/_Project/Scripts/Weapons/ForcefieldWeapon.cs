@@ -6,9 +6,15 @@ namespace SurvivorIO.Weapons
     public sealed class ForcefieldWeapon : IWeaponController
     {
         private const float BaseAuraRadius = 2.0f;
+        private const float MinAuraRadius = 1.0f;
+        private const float MaxAuraRadius = 5.0f;
         private const float DefaultNormalCooldown = 0.5f;
         private const float DefaultEvoCooldown = 0.3f;
+        private const float MinCooldown = 0.20f;
         private const float DefaultSpriteDiameter = 2.56f;
+        private const int AuraSortingOrder = 2;
+
+        private static Sprite s_fallbackAuraSprite;
 
         private readonly Collider2D[] hitBuffer = new Collider2D[128];
         private ContactFilter2D enemyFilter;
@@ -51,10 +57,30 @@ namespace SurvivorIO.Weapons
 
         public void SetLevel(int level, bool isEvolved)
         {
-            CurrentLevel = level;
+            if (IsEvolved)
+            {
+                return;
+            }
+
             IsEvolved = isEvolved;
-            currentStats = Data != null ? Data.GetStats(level, isEvolved) : default;
+            CurrentLevel = isEvolved ? WeaponManager.EvoLevel : Mathf.Clamp(level, 1, WeaponManager.MaxNormalLevel);
+            currentStats = Data != null ? Data.GetStats(CurrentLevel, IsEvolved) : default;
+
+            if (auraObject == null)
+            {
+                CreateAuraVisual();
+            }
+
             RefreshAuraSprite();
+
+            if (IsEvolved)
+            {
+                float evoCd = currentStats.cooldown > 0f ? currentStats.cooldown : DefaultEvoCooldown;
+                if (tickTimer > evoCd)
+                {
+                    tickTimer = evoCd;
+                }
+            }
         }
 
         public void TickWeapon(float dt)
@@ -64,10 +90,17 @@ namespace SurvivorIO.Weapons
                 return;
             }
 
+            if (auraObject == null && player.PlayerTransform != null)
+            {
+                CreateAuraVisual();
+                RefreshAuraSprite();
+            }
+
             PlayerStatModifiers mods = player.StatModifiers;
             float areaScale = currentStats.areaScale > 0f ? currentStats.areaScale : 1f;
-            float techRadiusMult = 1f + Mathf.Max(0f, mods.techBonuses.forcefieldRadiusBonus);
-            float radius = BaseAuraRadius * areaScale * mods.areaMultiplier * techRadiusMult;
+            float areaMult = Mathf.Clamp(mods.areaMultiplier > 0f ? mods.areaMultiplier : 1f, 0.25f, WeaponManager.MaxAreaMultiplier);
+            float techRadiusMult = 1f + Mathf.Clamp(mods.techBonuses.forcefieldRadiusBonus, 0f, 0.40f);
+            float radius = Mathf.Clamp(BaseAuraRadius * areaScale * areaMult * techRadiusMult, MinAuraRadius, MaxAuraRadius);
 
             if (sfxCooldownTimer > 0f)
             {
@@ -85,7 +118,8 @@ namespace SurvivorIO.Weapons
                 float baseCd = currentStats.cooldown > 0f
                     ? currentStats.cooldown
                     : (IsEvolved ? DefaultEvoCooldown : DefaultNormalCooldown);
-                tickTimer = Mathf.Max(0.1f, baseCd * mods.cooldownMultiplier);
+                float cdMult = Mathf.Max(WeaponManager.MinCooldownMultiplier, mods.cooldownMultiplier);
+                tickTimer = Mathf.Max(MinCooldown, baseCd * cdMult);
             }
         }
 
@@ -113,7 +147,15 @@ namespace SurvivorIO.Weapons
             auraTransform.localPosition = Vector3.zero;
 
             auraRenderer = auraObject.AddComponent<SpriteRenderer>();
-            auraRenderer.sortingOrder = -2;
+            auraRenderer.sortingOrder = AuraSortingOrder;
+
+            // Inherit the URP 2D sprite material from the player renderer so runtime-created
+            // SpriteRenderers never lose lighting/shader compatibility in WebGL or Android builds.
+            SpriteRenderer playerSr = player.PlayerTransform.GetComponentInChildren<SpriteRenderer>();
+            if (playerSr != null && playerSr.sharedMaterial != null)
+            {
+                auraRenderer.sharedMaterial = playerSr.sharedMaterial;
+            }
         }
 
         private void RefreshAuraSprite()
@@ -127,6 +169,11 @@ namespace SurvivorIO.Weapons
                 ? Data.evoProjectileSprite
                 : Data.projectileSprite;
 
+            if (spr == null)
+            {
+                spr = GetFallbackAuraSprite();
+            }
+
             if (spr != null)
             {
                 auraRenderer.sprite = spr;
@@ -138,9 +185,54 @@ namespace SurvivorIO.Weapons
                 cachedSpriteWorldDiameter = DefaultSpriteDiameter;
             }
 
+            auraRenderer.sortingOrder = AuraSortingOrder;
             auraRenderer.color = IsEvolved
-                ? new Color(1f, 1f, 1f, 0.72f)
-                : new Color(1f, 1f, 1f, 0.54f);
+                ? new Color(1f, 1f, 1f, 0.82f)
+                : new Color(1f, 1f, 1f, 0.68f);
+        }
+
+        private static Sprite GetFallbackAuraSprite()
+        {
+            if (s_fallbackAuraSprite != null)
+            {
+                return s_fallbackAuraSprite;
+            }
+
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "ProceduralForcefieldAuraTex",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            Color32[] pixels = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (r > 1f)
+                    {
+                        pixels[y * size + x] = new Color32(0, 0, 0, 0);
+                    }
+                    else
+                    {
+                        float rim = Mathf.SmoothStep(0.74f, 0.96f, r);
+                        float alpha = Mathf.Lerp(0.18f, 0.92f, rim) * Mathf.Clamp01((1f - r) * 14f);
+                        pixels[y * size + x] = new Color32(110, 235, 165, (byte)Mathf.RoundToInt(alpha * 255f));
+                    }
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            s_fallbackAuraSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 25f);
+            s_fallbackAuraSprite.name = "ProceduralForcefieldAuraSprite";
+            return s_fallbackAuraSprite;
         }
 
         private void UpdateAuraVisual(float dt, float radius)
@@ -171,17 +263,21 @@ namespace SurvivorIO.Weapons
                 return;
             }
 
-            float dmg = currentStats.damage * mods.damageMultiplier;
+            float dmg = Mathf.Max(1f, currentStats.damage * Mathf.Max(0.1f, mods.damageMultiplier));
             float baseSlowMult = currentStats.slowMultiplier > 0f
                 ? currentStats.slowMultiplier
                 : (IsEvolved ? 0.45f : 0.7f);
             float slowMult = Mathf.Clamp(
-                baseSlowMult - Mathf.Max(0f, mods.techBonuses.forcefieldExtraSlow),
-                0.2f,
+                baseSlowMult - Mathf.Clamp(mods.techBonuses.forcefieldExtraSlow, 0f, 0.25f),
+                0.25f,
                 1f);
-            float slowDur = (currentStats.slowDuration > 0f
-                ? currentStats.slowDuration
-                : (IsEvolved ? 1.5f : 1.0f)) * mods.durationMultiplier;
+            float durMult = Mathf.Clamp(mods.durationMultiplier > 0f ? mods.durationMultiplier : 1f, 0.25f, WeaponManager.MaxDurationMultiplier);
+            float slowDur = Mathf.Clamp(
+                (currentStats.slowDuration > 0f
+                    ? currentStats.slowDuration
+                    : (IsEvolved ? 1.5f : 1.0f)) * durMult,
+                0.25f,
+                2.5f);
             float kb = currentStats.knockbackForce;
             bool hitAny = false;
 

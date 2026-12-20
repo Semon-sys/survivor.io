@@ -5,6 +5,10 @@ namespace SurvivorIO.Weapons
 {
     public sealed class KunaiProjectile : MonoBehaviour, IPoolable
     {
+        private const float MaxKunaiScale = 1.60f;
+        private const float MaxKunaiSpeed = 26.0f;
+        private const float MaxKunaiLifetime = 3.0f;
+
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private float baseHitRadius = 0.28f;
         [SerializeField] private float defaultLifetime = 2.2f;
@@ -55,14 +59,37 @@ namespace SurvivorIO.Weapons
             hitIdCount = 0;
             hitRingCursor = 0;
             isActive = false;
+            isEvo = false;
+            isCrit = false;
+            velocity = Vector2.zero;
+            damage = 0f;
+            knockbackForce = 0f;
+            hitRadius = baseHitRadius;
+            remainingHits = 0;
             lifetimeRemaining = 0f;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = Color.white;
+            }
         }
 
         public void OnReturnToPool()
         {
             isActive = false;
+            isEvo = false;
+            isCrit = false;
             hitIdCount = 0;
             hitRingCursor = 0;
+            velocity = Vector2.zero;
+            damage = 0f;
+            knockbackForce = 0f;
+            hitRadius = baseHitRadius;
+            remainingHits = 0;
+            lifetimeRemaining = 0f;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
             world = null;
         }
 
@@ -82,27 +109,32 @@ namespace SurvivorIO.Weapons
         {
             world = combatWorld;
             direction = aimDirection.sqrMagnitude > 0.0001f ? aimDirection.normalized : Vector2.right;
-            velocity = direction * speed;
-            damage = dmg;
-            knockbackForce = knockback;
-            remainingHits = Mathf.Max(1, 1 + Mathf.Max(0, pierceCount));
+            float clampedSpeed = Mathf.Clamp(speed, 6f, MaxKunaiSpeed);
+            velocity = direction * clampedSpeed;
+            damage = Mathf.Max(1f, dmg);
+            knockbackForce = Mathf.Max(0f, knockback);
+            remainingHits = Mathf.Clamp(1 + Mathf.Max(0, pierceCount), 1, 7);
             isEvo = evolved;
             isCrit = crit;
             hitIdCount = 0;
             hitRingCursor = 0;
 
-            float clampedScale = Mathf.Max(0.25f, areaScale);
+            float clampedScale = Mathf.Clamp(areaScale, 0.35f, MaxKunaiScale);
             hitRadius = baseHitRadius * clampedScale;
-            lifetimeRemaining = lifetime > 0f ? lifetime : defaultLifetime;
+            lifetimeRemaining = Mathf.Clamp(lifetime > 0f ? lifetime : defaultLifetime, 0.5f, MaxKunaiLifetime);
 
             transform.position = new Vector3(startPos.x, startPos.y, 0f);
             float angleDeg = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
             transform.rotation = Quaternion.Euler(0f, 0f, angleDeg);
             transform.localScale = new Vector3(clampedScale, clampedScale, 1f);
 
-            if (spriteRenderer != null && projectileSprite != null)
+            if (spriteRenderer != null)
             {
-                spriteRenderer.sprite = projectileSprite;
+                if (projectileSprite != null)
+                {
+                    spriteRenderer.sprite = projectileSprite;
+                }
+                spriteRenderer.color = Color.white;
             }
 
             isActive = true;

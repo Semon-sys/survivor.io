@@ -24,8 +24,8 @@ namespace SurvivorIO.Meta.UI
         [SerializeField] private Sprite tabInactiveSprite;
         [SerializeField] private GameObject mailSectionRoot;
         [SerializeField] private GameObject loginSectionRoot;
-        [SerializeField] private Color activeTabColor = new Color(0.98f, 0.72f, 0.18f, 1f);
-        [SerializeField] private Color inactiveTabColor = new Color(0.20f, 0.24f, 0.32f, 1f);
+        [SerializeField] private Color activeTabColor = new Color(0.32f, 0.35f, 0.41f, 0.98f);
+        [SerializeField] private Color inactiveTabColor = new Color(0.11f, 0.12f, 0.15f, 0.92f);
 
         [Header("Inbox Mail Section")]
         [SerializeField] private Transform mailListContainer;
@@ -140,13 +140,17 @@ namespace SurvivorIO.Meta.UI
 
         public void OpenModal()
         {
-            if (modalRoot != null)
+            GameObject target = modalRoot != null ? modalRoot : gameObject;
+            target.SetActive(true);
+            transform.SetAsLastSibling();
+            if (target != gameObject)
             {
-                modalRoot.SetActive(true);
+                target.transform.SetAsLastSibling();
             }
-            else
+            if (target.TryGetComponent(out CanvasGroup cg))
             {
-                gameObject.SetActive(true);
+                cg.interactable = true;
+                cg.blocksRaycasts = true;
             }
 
             Refresh();
@@ -358,8 +362,8 @@ namespace SurvivorIO.Meta.UI
                     -1f,
                     mail.isClaimed ? "READ" : "NEW",
                     mail.isClaimed
-                        ? new Color(0.15f, 0.19f, 0.25f, 0.85f)
-                        : new Color(0.20f, 0.25f, 0.35f, 0.96f),
+                        ? MetaUIHelper.ColorCardGlassDim
+                        : MetaUIHelper.ColorCardGlassActive,
                     mailIcon,
                     btnColor);
             }
@@ -419,10 +423,10 @@ namespace SurvivorIO.Meta.UI
 
                 string status = isClaimed ? "CLAIMED" : (isCurrentClaimable ? "CLAIM" : "DAY " + dayNumber);
                 Color bg = isClaimed
-                    ? new Color(0.18f, 0.32f, 0.24f, 0.95f)
+                    ? MetaUIHelper.ColorCardGlassDim
                     : (isCurrentClaimable
-                        ? new Color(0.45f, 0.34f, 0.12f, 0.98f)
-                        : new Color(0.17f, 0.21f, 0.29f, 0.92f));
+                        ? MetaUIHelper.ColorCardGlassHighlight
+                        : MetaUIHelper.ColorCardGlass);
                 Color btnColor = isCurrentClaimable ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled;
 
                 Sprite dayIcon = null;

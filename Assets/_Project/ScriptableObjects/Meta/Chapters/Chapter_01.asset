@@ -14,8 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.ChapterConfigSO
   chapterIndex: 1
   chapterName: Urban Outskirts
-  subtitle: Survive the first outbreak in the downtown streets.
+  subtitle: '2-min blitz: survive the initial downtown outbreak.'
   energyCost: 5
+  durationSeconds: 120
   difficultyHpMult: 1
   difficultySpeedMult: 1
   rewardMultiplier: 1
@@ -24,8 +25,8 @@ MonoBehaviour:
   patrolGoldPerHour: 180
   patrolXpPerHour: 25
   milestoneMinutes:
-  - 5
-  - 10
-  - 15
+  - 0.67
+  - 1.33
+  - 2
   milestoneGemRewards: 3200000064000000c8000000i
   milestoneGoldRewards: 2c01000058020000b0040000i

@@ -303,9 +303,10 @@ namespace SurvivorIO.Meta.UI
 
         public void BuyDailyOffer(int offerIndex)
         {
-            IDailyShopService daily = MetaServices.DailyShop;
+            IDailyShopService daily = ResolveDailyShopService();
             if (daily == null)
             {
+                MetaEvents.RaiseToastRequested("Daily Shop service is unavailable.");
                 return;
             }
 
@@ -339,9 +340,10 @@ namespace SurvivorIO.Meta.UI
 
         private void ExecuteBuyDailyOffer(int offerIndex)
         {
-            IDailyShopService daily = MetaServices.DailyShop;
+            IDailyShopService daily = ResolveDailyShopService();
             if (daily == null)
             {
+                MetaEvents.RaiseToastRequested("Daily Shop service is unavailable.");
                 return;
             }
 
@@ -360,9 +362,10 @@ namespace SurvivorIO.Meta.UI
         public void RefreshDailyShopWithAd()
         {
             MetaUIHelper.PlayUiClick();
-            IDailyShopService daily = MetaServices.DailyShop;
+            IDailyShopService daily = ResolveDailyShopService();
             if (daily == null)
             {
+                MetaEvents.RaiseToastRequested("Daily Shop service is unavailable.");
                 return;
             }
 
@@ -515,19 +518,40 @@ namespace SurvivorIO.Meta.UI
         public void WatchAdFreeGems()
         {
             MetaUIHelper.PlayUiClick();
-            MetaServices.GemStore?.WatchAdForReward("ad_free_gems", CurrencyType.Gems, 50, 3, _ => Refresh());
+            IGemAndAdStoreService store = ResolveGemStoreService();
+            if (store == null)
+            {
+                MetaEvents.RaiseToastRequested("Store service is unavailable.");
+                return;
+            }
+
+            store.WatchAdForReward("ad_free_gems", CurrencyType.Gems, 50, 3, _ => Refresh());
         }
 
         public void WatchAdFreeGold()
         {
             MetaUIHelper.PlayUiClick();
-            MetaServices.GemStore?.WatchAdForReward("ad_free_gold", CurrencyType.Gold, 1500, 3, _ => Refresh());
+            IGemAndAdStoreService store = ResolveGemStoreService();
+            if (store == null)
+            {
+                MetaEvents.RaiseToastRequested("Store service is unavailable.");
+                return;
+            }
+
+            store.WatchAdForReward("ad_free_gold", CurrencyType.Gold, 1500, 3, _ => Refresh());
         }
 
         public void WatchAdFreeEnergy()
         {
             MetaUIHelper.PlayUiClick();
-            MetaServices.GemStore?.WatchAdForReward("ad_free_energy", CurrencyType.Energy, 15, 2, _ => Refresh());
+            IGemAndAdStoreService store = ResolveGemStoreService();
+            if (store == null)
+            {
+                MetaEvents.RaiseToastRequested("Store service is unavailable.");
+                return;
+            }
+
+            store.WatchAdForReward("ad_free_energy", CurrencyType.Energy, 15, 2, _ => Refresh());
         }
 
         public void PurchaseStorePack(int packIndex)
@@ -538,9 +562,10 @@ namespace SurvivorIO.Meta.UI
                 return;
             }
 
-            IGemAndAdStoreService store = MetaServices.GemStore;
+            IGemAndAdStoreService store = ResolveGemStoreService();
             if (store == null)
             {
+                MetaEvents.RaiseToastRequested("Store service is unavailable.");
                 return;
             }
 
@@ -553,6 +578,38 @@ namespace SurvivorIO.Meta.UI
             {
                 store.PurchaseGemPack(pack.productId, pack.title, pack.priceLabel, pack.baseGems, _ => Refresh());
             }
+        }
+
+        private static IGemAndAdStoreService ResolveGemStoreService()
+        {
+            if (MetaServices.GemStore != null)
+            {
+                return MetaServices.GemStore;
+            }
+
+            GemAndAdStore found = FindFirstObjectByType<GemAndAdStore>();
+            if (found != null)
+            {
+                found.Initialize();
+            }
+
+            return MetaServices.GemStore;
+        }
+
+        private static IDailyShopService ResolveDailyShopService()
+        {
+            if (MetaServices.DailyShop != null)
+            {
+                return MetaServices.DailyShop;
+            }
+
+            DailyShopSystem found = FindFirstObjectByType<DailyShopSystem>();
+            if (found != null)
+            {
+                found.Initialize();
+            }
+
+            return MetaServices.DailyShop;
         }
 
         public void ShowChestReveal(RewardBundle bundle) => ShowChestRevealModal(bundle);
@@ -651,6 +708,12 @@ namespace SurvivorIO.Meta.UI
             if (chestRevealModalRoot != null)
             {
                 chestRevealModalRoot.SetActive(true);
+                chestRevealModalRoot.transform.SetAsLastSibling();
+                if (chestRevealModalRoot.TryGetComponent(out CanvasGroup cg))
+                {
+                    cg.interactable = true;
+                    cg.blocksRaycasts = true;
+                }
             }
         }
 
@@ -746,7 +809,7 @@ namespace SurvivorIO.Meta.UI
 
         private void RefreshDailyShopSection()
         {
-            IDailyShopService daily = MetaServices.DailyShop;
+            IDailyShopService daily = ResolveDailyShopService();
             IReadOnlyList<DailyShopSlotState> offers = daily != null ? daily.Offers : null;
 
             if (dailyOfferCards != null)
@@ -810,8 +873,8 @@ namespace SurvivorIO.Meta.UI
                         -1f,
                         offer.isFreeOffer && !offer.purchased ? "FREE" : (offer.purchased ? "SOLD" : null),
                         offer.purchased
-                            ? new Color(0.14f, 0.16f, 0.21f, 0.85f)
-                            : new Color(0.19f, 0.24f, 0.34f, 0.96f),
+                            ? MetaUIHelper.ColorCardGlassDim
+                            : MetaUIHelper.ColorCardGlassActive,
                         offerIcon,
                         btnColor);
                 }
@@ -1006,16 +1069,17 @@ namespace SurvivorIO.Meta.UI
 
         private void RefreshVideoRewardsSection()
         {
-            IGemAndAdStoreService store = MetaServices.GemStore;
-            Color cardActiveBg = new Color(0.11f, 0.16f, 0.27f, 0.98f);
-            Color cardEmptyBg = new Color(0.10f, 0.12f, 0.18f, 0.85f);
-            Color textMuted = new Color(0.50f, 0.56f, 0.66f, 1f);
+            IGemAndAdStoreService store = ResolveGemStoreService();
+            Color cardActiveBg = MetaUIHelper.ColorCardGlassActive;
+            Color cardEmptyBg = MetaUIHelper.ColorCardGlassDim;
+            Color textActive = MetaUIHelper.ColorTextPrimary;
+            Color textMuted = MetaUIHelper.ColorTextMuted;
 
             int gemsRem = store != null ? store.GetAdRewardRemaining("ad_free_gems", 3) : 0;
             if (adFreeGemsButtonText != null)
             {
                 adFreeGemsButtonText.text = string.Format("Free +50 Gems\n({0}/3)", gemsRem);
-                adFreeGemsButtonText.color = gemsRem > 0 ? MetaUIHelper.ColorBtnSky : textMuted;
+                adFreeGemsButtonText.color = gemsRem > 0 ? textActive : textMuted;
             }
             if (adFreeGemsButton != null)
             {
@@ -1027,7 +1091,7 @@ namespace SurvivorIO.Meta.UI
             if (adFreeGoldButtonText != null)
             {
                 adFreeGoldButtonText.text = string.Format("Free +1,500 Gold\n({0}/3)", goldRem);
-                adFreeGoldButtonText.color = goldRem > 0 ? MetaUIHelper.ColorBtnGoldBright : textMuted;
+                adFreeGoldButtonText.color = goldRem > 0 ? textActive : textMuted;
             }
             if (adFreeGoldButton != null)
             {
@@ -1039,7 +1103,7 @@ namespace SurvivorIO.Meta.UI
             if (adFreeEnergyButtonText != null)
             {
                 adFreeEnergyButtonText.text = string.Format("Free +15 Energy\n({0}/2)", energyRem);
-                adFreeEnergyButtonText.color = energyRem > 0 ? MetaUIHelper.ColorBtnGreen : textMuted;
+                adFreeEnergyButtonText.color = energyRem > 0 ? textActive : textMuted;
             }
             if (adFreeEnergyButton != null)
             {
@@ -1152,8 +1216,8 @@ namespace SurvivorIO.Meta.UI
                     -1f,
                     badge,
                     pack.isStarterBundle
-                        ? new Color(0.32f, 0.22f, 0.42f, 0.96f)
-                        : new Color(0.18f, 0.24f, 0.34f, 0.96f),
+                        ? MetaUIHelper.ColorCardGlassHighlight
+                        : MetaUIHelper.ColorCardGlassActive,
                     pack.isStarterBundle && sKeyIcon != null ? sKeyIcon : gemIcon,
                     btnColor);
             }

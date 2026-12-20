@@ -90,6 +90,7 @@ namespace SurvivorIO.Meta.UI
             Color? buttonColor = null)
         {
             _onActionClicked = onClick;
+            WireButton();
 
             if (titleText != null)
             {

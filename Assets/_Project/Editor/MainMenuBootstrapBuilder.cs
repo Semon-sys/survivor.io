@@ -52,17 +52,26 @@ namespace SurvivorIO.Editor
         public const string MainMenuScenePath = ScenesDir + "/MainMenu.unity";
         public const string MainGameScenePath = ScenesDir + "/MainGame.unity";
 
-        // Midnight-Glass & Warm-Gold Palette (2026 Modern Mobile Aesthetic)
-        private static readonly Color BgDarkNavy = new Color(0.039f, 0.059f, 0.118f, 1f);     // #0A0F1E
-        private static readonly Color PanelSlate = new Color(0.078f, 0.114f, 0.192f, 0.99f);  // #141D31 (opaque modal card)
-        private static readonly Color CardSlate = new Color(0.106f, 0.149f, 0.251f, 0.98f);   // #1B2640
-        private static readonly Color CardInset = new Color(0.059f, 0.090f, 0.165f, 0.97f);   // #0F172A
-        private static readonly Color ModalScrim = new Color(0.020f, 0.031f, 0.071f, 0.86f);  // rgba(5,8,18,0.86)
-        private static readonly Color AccentGold = new Color(0.961f, 0.725f, 0.259f, 1f);     // #F5B942
-        private static readonly Color AccentGreen = new Color(0.133f, 0.773f, 0.369f, 1f);    // #22C55E
-        private static readonly Color AccentBlue = new Color(0.220f, 0.741f, 0.973f, 1f);     // #38BDF8
-        private static readonly Color AccentRed = new Color(0.937f, 0.267f, 0.267f, 1f);      // #EF4444
-        private static readonly Color TextMuted = new Color(0.580f, 0.639f, 0.722f, 1f);      // #94A3B8
+        // Modern Monochrome Frosted-Glass Palette (Obsidian / Graphite / Silver / Pearl-White)
+        private static readonly Color BgDarkNavy = new Color(0.031f, 0.035f, 0.047f, 1f);       // #08090C Pure Obsidian
+        private static readonly Color PanelSlate = new Color(0.071f, 0.078f, 0.098f, 0.99f);    // rgba(18,20,25,0.99)
+        private static readonly Color CardSlate = new Color(0.102f, 0.114f, 0.141f, 0.98f);     // rgba(26,29,36,0.98)
+        private static readonly Color CardInset = new Color(0.055f, 0.063f, 0.082f, 0.97f);     // rgba(14,16,21,0.97)
+        private static readonly Color ModalScrim = new Color(0.016f, 0.020f, 0.027f, 0.88f);    // rgba(4,5,7,0.88)
+
+        // Monochrome Tiered Button Fills (matches MetaUIHelper — keeps white TMP labels 100% sharp)
+        private static readonly Color AccentGold = new Color(0.38f, 0.41f, 0.47f, 0.98f);       // Bright Frosted Titanium (Primary CTA)
+        private static readonly Color AccentGreen = new Color(0.30f, 0.34f, 0.40f, 0.98f);      // Crisp Silver-Steel Glass (Ready / Confirm)
+        private static readonly Color AccentBlue = new Color(0.20f, 0.22f, 0.27f, 0.98f);       // Frosted Charcoal Glass (Secondary)
+        private static readonly Color AccentRed = new Color(0.28f, 0.20f, 0.22f, 0.98f);        // Smoked Obsidian-Slate (Destructive / Cancel)
+
+        // Crisp Monochrome Typography & Bar Fill Tokens
+        private static readonly Color TextHeading = new Color(0.973f, 0.980f, 0.988f, 1f);      // #F8FAFC Pure Crisp White
+        private static readonly Color TextPearl = new Color(0.898f, 0.906f, 0.922f, 1f);        // #E5E7EB Pearl Silver
+        private static readonly Color TextSilver = new Color(0.820f, 0.835f, 0.859f, 1f);       // #D1D5DB Silver
+        private static readonly Color TextMuted = new Color(0.565f, 0.592f, 0.643f, 1f);        // Muted Frosted Silver
+        private static readonly Color BarFillFrost = new Color(0.84f, 0.87f, 0.92f, 1f);        // Luminous Frosted-Silver Bar Fill
+        private static readonly Color TabInactiveTint = new Color(0.68f, 0.70f, 0.75f, 0.88f);  // Matches MetaUIHelper.ColorTabSpriteInactive
 
         private sealed class MetaSprites
         {
@@ -402,17 +411,17 @@ namespace SurvivorIO.Editor
 
             ChapterConfigSO[] chapters = new ChapterConfigSO[]
             {
-                CreateChapter(1, "Urban Outskirts", "Survive the first outbreak in the downtown streets.", 5, 1.00f, 1.00f, 1.00f, 450, 80, 180, 25,
+                CreateChapter(1, "Urban Outskirts", "2-min blitz: survive the initial downtown outbreak.", 5, 120f, new float[] { 0.67f, 1.33f, 2f }, 1.00f, 1.00f, 1.00f, 450, 80, 180, 25,
                     new int[] { 50, 100, 200 }, new int[] { 300, 600, 1200 }),
-                CreateChapter(2, "Industrial Yard", "Armored brutes prowl the abandoned steel refinery.", 5, 1.35f, 1.05f, 1.30f, 620, 110, 250, 35,
+                CreateChapter(2, "Neon Subway", "3-min run: fast pushers surge through dark platforms.", 5, 180f, new float[] { 1f, 2f, 3f }, 1.35f, 1.05f, 1.30f, 620, 110, 250, 35,
                     new int[] { 60, 120, 240 }, new int[] { 450, 900, 1800 }),
-                CreateChapter(3, "Subway Tunnels", "Fast runners swarm relentlessly through dark platforms.", 5, 1.75f, 1.10f, 1.65f, 820, 145, 330, 48,
+                CreateChapter(3, "Shattered Highway", "5-min siege: heavy tank phalanxes lock down the freeway.", 5, 300f, new float[] { 1.67f, 3.33f, 5f }, 1.75f, 1.10f, 1.65f, 820, 145, 330, 48,
                     new int[] { 75, 150, 300 }, new int[] { 600, 1200, 2400 }),
-                CreateChapter(4, "Bio-Lab Complex", "Mutated elites guard the quarantined research core.", 5, 2.15f, 1.15f, 2.00f, 1050, 185, 420, 62,
+                CreateChapter(4, "Bio-Lab Ruins", "2-min blitz: mutated vanguards guard the quarantine core.", 5, 120f, new float[] { 0.67f, 1.33f, 2f }, 2.15f, 1.15f, 2.00f, 1050, 185, 420, 62,
                     new int[] { 90, 180, 360 }, new int[] { 800, 1600, 3200 }),
-                CreateChapter(5, "Harbor Freight", "Overwhelming hordes converge across shipping docks.", 5, 2.55f, 1.20f, 2.40f, 1300, 230, 510, 78,
+                CreateChapter(5, "Frost Overpass", "3-min run: relentless hordes converge across icy bridges.", 5, 180f, new float[] { 1f, 2f, 3f }, 2.55f, 1.20f, 2.40f, 1300, 230, 510, 78,
                     new int[] { 110, 220, 440 }, new int[] { 1050, 2100, 4200 }),
-                CreateChapter(6, "Neon Citadel", "The epicenter of the swarm — only legends survive.", 5, 3.00f, 1.25f, 2.80f, 1600, 280, 600, 96,
+                CreateChapter(6, "Obsidian Citadel", "5-min gauntlet: the swarm epicenter — only legends survive.", 5, 300f, new float[] { 1.67f, 3.33f, 5f }, 3.00f, 1.25f, 2.80f, 1600, 280, 600, 96,
                     new int[] { 150, 300, 600 }, new int[] { 1400, 2800, 5600 })
             };
 
@@ -645,6 +654,8 @@ namespace SurvivorIO.Editor
             string name,
             string subtitle,
             int energyCost,
+            float durationSeconds,
+            float[] milestoneMinutes,
             float hpMult,
             float spdMult,
             float rewardMult,
@@ -661,6 +672,7 @@ namespace SurvivorIO.Editor
             so.chapterName = name;
             so.subtitle = subtitle;
             so.energyCost = energyCost;
+            so.durationSeconds = durationSeconds;
             so.difficultyHpMult = hpMult;
             so.difficultySpeedMult = spdMult;
             so.rewardMultiplier = rewardMult;
@@ -668,7 +680,7 @@ namespace SurvivorIO.Editor
             so.baseXpReward = baseXp;
             so.patrolGoldPerHour = patrolGoldHr;
             so.patrolXpPerHour = patrolXpHr;
-            so.milestoneMinutes = new float[] { 5f, 10f, 15f };
+            so.milestoneMinutes = milestoneMinutes;
             so.milestoneGemRewards = milestoneGems;
             so.milestoneGoldRewards = milestoneGold;
             EditorUtility.SetDirty(so);
@@ -996,7 +1008,7 @@ namespace SurvivorIO.Editor
             lvlBg.type = Image.Type.Sliced;
             lvlBg.color = CardInset;
 
-            TMP_Text accountLvlText = CreateTMP("AccountLevelText", lvlBox, "Lv.1", 26f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            TMP_Text accountLvlText = CreateTMP("AccountLevelText", lvlBox, "Lv.1", 26f, FontStyles.Bold, TextHeading, TextAlignmentOptions.MidlineLeft);
             accountLvlText.rectTransform.anchorMin = new Vector2(0f, 0.44f);
             accountLvlText.rectTransform.anchorMax = new Vector2(1f, 1f);
             accountLvlText.rectTransform.offsetMin = new Vector2(14f, 0f);
@@ -1012,7 +1024,7 @@ namespace SurvivorIO.Editor
             xpTrack.anchoredPosition = new Vector2(0f, 12f);
             xpTrack.sizeDelta = new Vector2(-24f, 16f);
             Image xpTrackImg = xpTrack.gameObject.AddComponent<Image>();
-            xpTrackImg.color = new Color(0.06f, 0.08f, 0.13f, 1f);
+            xpTrackImg.color = new Color(0.045f, 0.050f, 0.065f, 1f);
 
             RectTransform xpFillRt = CreateRect("XpFill", xpTrack);
             StretchFull(xpFillRt);
@@ -1022,7 +1034,7 @@ namespace SurvivorIO.Editor
             xpFillImg.fillMethod = Image.FillMethod.Horizontal;
             xpFillImg.fillOrigin = 0;
             xpFillImg.fillAmount = 0.25f;
-            xpFillImg.color = AccentBlue;
+            xpFillImg.color = BarFillFrost;
 
             // 2. Energy Pill
             RectTransform energyBox = CreateTopCurrencyPill("EnergyPill", topBar, 1.16f, sprites.card, sprites.iconEnergy);
@@ -1048,7 +1060,7 @@ namespace SurvivorIO.Editor
 
             // 3. Gold Pill
             RectTransform goldBox = CreateTopCurrencyPill("GoldPill", topBar, 0.88f, sprites.card, sprites.iconGold);
-            TMP_Text goldText = CreateTMP("GoldText", goldBox, "1,200", 25f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            TMP_Text goldText = CreateTMP("GoldText", goldBox, "1,200", 25f, FontStyles.Bold, TextPearl, TextAlignmentOptions.MidlineLeft);
             goldText.rectTransform.anchorMin = Vector2.zero;
             goldText.rectTransform.anchorMax = Vector2.one;
             goldText.rectTransform.offsetMin = new Vector2(58f, 0f);
@@ -1059,7 +1071,7 @@ namespace SurvivorIO.Editor
 
             // 4. Gems Pill
             RectTransform gemsBox = CreateTopCurrencyPill("GemsPill", topBar, 1.12f, sprites.card, sprites.iconGem);
-            TMP_Text gemsText = CreateTMP("GemsText", gemsBox, "200", 25f, FontStyles.Bold, new Color(0.45f, 0.90f, 1f, 1f), TextAlignmentOptions.MidlineLeft);
+            TMP_Text gemsText = CreateTMP("GemsText", gemsBox, "200", 25f, FontStyles.Bold, TextHeading, TextAlignmentOptions.MidlineLeft);
             gemsText.rectTransform.anchorMin = Vector2.zero;
             gemsText.rectTransform.anchorMax = Vector2.one;
             gemsText.rectTransform.offsetMin = new Vector2(58f, 0f);
@@ -1171,7 +1183,7 @@ namespace SurvivorIO.Editor
                 Image bg = tabRt.gameObject.AddComponent<Image>();
                 bg.sprite = i == MetaNavigationController.TabBattle ? sprites.tabActive : sprites.tabInactive;
                 bg.type = Image.Type.Sliced;
-                bg.color = i == MetaNavigationController.TabBattle ? Color.white : new Color(0.74f, 0.80f, 0.90f, 0.92f);
+                bg.color = i == MetaNavigationController.TabBattle ? Color.white : TabInactiveTint;
 
                 Button btn = tabRt.gameObject.AddComponent<Button>();
                 btn.targetGraphic = bg;
@@ -1248,7 +1260,7 @@ namespace SurvivorIO.Editor
             cardBg.type = Image.Type.Sliced;
             cardBg.color = PanelSlate;
 
-            TMP_Text chapterNum = CreateTMP("ChapterNumberText", chapterCard, "CHAPTER 1", 34f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text chapterNum = CreateTMP("ChapterNumberText", chapterCard, "CHAPTER 1", 34f, FontStyles.Bold, TextPearl, TextAlignmentOptions.Center);
             chapterNum.rectTransform.anchorMin = new Vector2(0f, 1f);
             chapterNum.rectTransform.anchorMax = new Vector2(1f, 1f);
             chapterNum.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -1286,7 +1298,7 @@ namespace SurvivorIO.Editor
             Image biomeBannerImg = biomeBannerRt.gameObject.AddComponent<Image>();
             biomeBannerImg.sprite = sprites.card;
             biomeBannerImg.type = Image.Type.Sliced;
-            biomeBannerImg.color = new Color(0.24f, 0.30f, 0.42f, 0.92f);
+            biomeBannerImg.color = new Color(0.14f, 0.155f, 0.19f, 0.96f);
             biomeBannerImg.raycastTarget = false;
 
             TMP_Text biomeTagLbl = CreateTMP("BiomeTagLabel", biomeBannerRt, "BIOME: URBAN ASPHALT", 20f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
@@ -1307,7 +1319,7 @@ namespace SurvivorIO.Editor
             heroPreviewImg.preserveAspect = true;
             heroPreviewImg.raycastTarget = false;
 
-            TMP_Text loadoutBadgeText = CreateTMP("LoadoutBadgeText", stageBox, "Hero: Common  |  Pet: Croaky", 22f, FontStyles.Bold, new Color(0.58f, 0.94f, 1f, 1f), TextAlignmentOptions.Center);
+            TMP_Text loadoutBadgeText = CreateTMP("LoadoutBadgeText", stageBox, "Hero: Common  |  Pet: Croaky", 22f, FontStyles.Bold, TextSilver, TextAlignmentOptions.Center);
             loadoutBadgeText.rectTransform.anchorMin = new Vector2(0f, 1f);
             loadoutBadgeText.rectTransform.anchorMax = new Vector2(1f, 1f);
             loadoutBadgeText.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -1329,7 +1341,7 @@ namespace SurvivorIO.Editor
             chapterSubtitle.fontSizeMax = 23f;
             chapterSubtitle.overflowMode = TextOverflowModes.Ellipsis;
 
-            TMP_Text chapterPreview = CreateTMP("ChapterPreviewText", stageBox, "Enemy HP x1.00  |  Rewards x1.00  |  Patrol 180 Gold/hr", 22f, FontStyles.Bold, new Color(0.55f, 0.88f, 1f, 1f), TextAlignmentOptions.Center);
+            TMP_Text chapterPreview = CreateTMP("ChapterPreviewText", stageBox, "Enemy HP x1.00  |  Rewards x1.00  |  Patrol 180 Gold/hr", 22f, FontStyles.Bold, TextSilver, TextAlignmentOptions.Center);
             chapterPreview.textWrappingMode = TextWrappingModes.Normal;
             chapterPreview.rectTransform.anchorMin = new Vector2(0f, 0f);
             chapterPreview.rectTransform.anchorMax = new Vector2(1f, 0f);
@@ -1341,7 +1353,7 @@ namespace SurvivorIO.Editor
             chapterPreview.fontSizeMax = 22f;
             chapterPreview.overflowMode = TextOverflowModes.Ellipsis;
 
-            TMP_Text chapterBest = CreateTMP("ChapterBestRecordText", stageBox, "Best Time: 00:00", 24f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text chapterBest = CreateTMP("ChapterBestRecordText", stageBox, "Best Time: 00:00", 24f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             chapterBest.rectTransform.anchorMin = new Vector2(0f, 0f);
             chapterBest.rectTransform.anchorMax = new Vector2(1f, 0f);
             chapterBest.rectTransform.pivot = new Vector2(0.5f, 0f);
@@ -1452,7 +1464,7 @@ namespace SurvivorIO.Editor
             pTitle.rectTransform.offsetMin = new Vector2(114f, 0f);
             pTitle.rectTransform.offsetMax = new Vector2(-18f, -10f);
 
-            TMP_Text patrolTimerLbl = CreateTMP("PatrolTimerText", patrolRt, "00:45:00", 28f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            TMP_Text patrolTimerLbl = CreateTMP("PatrolTimerText", patrolRt, "00:45:00", 28f, FontStyles.Bold, TextPearl, TextAlignmentOptions.MidlineLeft);
             patrolTimerLbl.rectTransform.anchorMin = new Vector2(0f, 0f);
             patrolTimerLbl.rectTransform.anchorMax = new Vector2(1f, 0.52f);
             patrolTimerLbl.rectTransform.offsetMin = new Vector2(114f, 10f);
@@ -1465,7 +1477,7 @@ namespace SurvivorIO.Editor
             Image qpBg = qpRt.gameObject.AddComponent<Image>();
             qpBg.sprite = sprites.btnGreen;
             qpBg.type = Image.Type.Sliced;
-            qpBg.color = new Color(0.16f, 0.56f, 0.34f, 1f);
+            qpBg.color = AccentGreen;
             Button quickPatrolBtn = qpRt.gameObject.AddComponent<Button>();
             quickPatrolBtn.targetGraphic = qpBg;
 
@@ -1486,7 +1498,7 @@ namespace SurvivorIO.Editor
             qpTitle.rectTransform.offsetMin = new Vector2(108f, 0f);
             qpTitle.rectTransform.offsetMax = new Vector2(-18f, -10f);
 
-            TMP_Text qpSub = CreateTMP("Sub", qpRt, "Instant 5h Loot", 22f, FontStyles.Normal, new Color(0.86f, 0.98f, 0.88f, 1f), TextAlignmentOptions.MidlineLeft);
+            TMP_Text qpSub = CreateTMP("Sub", qpRt, "Instant 5h Loot", 22f, FontStyles.Normal, TextSilver, TextAlignmentOptions.MidlineLeft);
             qpSub.rectTransform.anchorMin = new Vector2(0f, 0f);
             qpSub.rectTransform.anchorMax = new Vector2(1f, 0.52f);
             qpSub.rectTransform.offsetMin = new Vector2(108f, 10f);
@@ -1533,7 +1545,7 @@ namespace SurvivorIO.Editor
             Image unlimBg = unlimRt.gameObject.AddComponent<Image>();
             unlimBg.sprite = sprites.btnPrimary;
             unlimBg.type = Image.Type.Sliced;
-            unlimBg.color = new Color(0.52f, 0.22f, 0.86f, 1f);
+            unlimBg.color = new Color(0.26f, 0.29f, 0.35f, 0.98f); // Sleek Frosted Platinum-Charcoal Glass
             Button unlimitedBtn = unlimRt.gameObject.AddComponent<Button>();
             unlimitedBtn.targetGraphic = unlimBg;
 
@@ -1548,14 +1560,14 @@ namespace SurvivorIO.Editor
             uIconImg.preserveAspect = true;
             uIconImg.raycastTarget = false;
 
-            TMP_Text unlimTitle = CreateTMP("Title", unlimRt, "UNLIMITED", 30f, FontStyles.Bold, new Color(1f, 0.92f, 0.45f, 1f), TextAlignmentOptions.MidlineLeft);
+            TMP_Text unlimTitle = CreateTMP("Title", unlimRt, "UNLIMITED", 30f, FontStyles.Bold, TextHeading, TextAlignmentOptions.MidlineLeft);
             unlimTitle.rectTransform.anchorMin = new Vector2(0f, 0.48f);
             unlimTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             unlimTitle.rectTransform.offsetMin = new Vector2(100f, 0f);
             unlimTitle.rectTransform.offsetMax = new Vector2(-14f, -12f);
             AddShadow(unlimTitle.gameObject);
 
-            TMP_Text unlimSub = CreateTMP("Sub", unlimRt, "FREE DPS TEST", 22f, FontStyles.Bold, new Color(0.92f, 0.86f, 1f, 1f), TextAlignmentOptions.MidlineLeft);
+            TMP_Text unlimSub = CreateTMP("Sub", unlimRt, "FREE DPS TEST", 22f, FontStyles.Bold, TextSilver, TextAlignmentOptions.MidlineLeft);
             unlimSub.rectTransform.anchorMin = new Vector2(0f, 0f);
             unlimSub.rectTransform.anchorMax = new Vector2(1f, 0.52f);
             unlimSub.rectTransform.offsetMin = new Vector2(100f, 12f);
@@ -1704,9 +1716,9 @@ namespace SurvivorIO.Editor
             videoHlg.childForceExpandWidth = true;
             videoHlg.childForceExpandHeight = true;
 
-            Button freeGemsBtn = CreateAdRewardCard("AdFreeGemsButton", videoRow, sprites.card, sprites.iconGem, sprites.iconAdPlay, "+50 Gems\n(3/3)", AccentBlue, out TMP_Text freeGemsLbl);
-            Button freeGoldBtn = CreateAdRewardCard("AdFreeGoldButton", videoRow, sprites.card, sprites.iconGold, sprites.iconAdPlay, "+1,500 Gold\n(3/3)", AccentGold, out TMP_Text freeGoldLbl);
-            Button freeEnergyBtn = CreateAdRewardCard("AdFreeEnergyButton", videoRow, sprites.card, sprites.iconEnergy, sprites.iconAdPlay, "+15 Energy\n(2/2)", AccentGreen, out TMP_Text freeEnergyLbl);
+            Button freeGemsBtn = CreateAdRewardCard("AdFreeGemsButton", videoRow, sprites.card, sprites.iconGem, sprites.iconAdPlay, "+50 Gems\n(3/3)", TextHeading, out TMP_Text freeGemsLbl);
+            Button freeGoldBtn = CreateAdRewardCard("AdFreeGoldButton", videoRow, sprites.card, sprites.iconGold, sprites.iconAdPlay, "+1,500 Gold\n(3/3)", TextPearl, out TMP_Text freeGoldLbl);
+            Button freeEnergyBtn = CreateAdRewardCard("AdFreeEnergyButton", videoRow, sprites.card, sprites.iconEnergy, sprites.iconAdPlay, "+15 Energy\n(2/2)", TextSilver, out TMP_Text freeEnergyLbl);
 
             // SECTION 4: GEM STORE (IAP - all 6 packs including Vault of Gems)
             CreateSimpleSectionHeader("GemStoreHeader", scrollContent, "GEM STORE & BUNDLES");
@@ -1744,6 +1756,7 @@ namespace SurvivorIO.Editor
             badgeBg.sprite = sprites.btnGold;
             badgeBg.type = Image.Type.Sliced;
             badgeBg.color = AccentGold;
+            badgeBg.raycastTarget = false;
             TMP_Text badgeLbl = CreateTMP("BadgeText", badgeRt, "FREE", 18f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
             StretchFull(badgeLbl.rectTransform);
 
@@ -1812,22 +1825,22 @@ namespace SurvivorIO.Editor
             switch (chestType)
             {
                 case ChestType.SGradeSupplies:
-                    bg.color = new Color(0.24f, 0.16f, 0.34f, 0.96f);
+                    bg.color = new Color(0.175f, 0.185f, 0.215f, 0.98f); // Tiered Frosted Platinum Glass
                     break;
                 case ChestType.EDFSupplies:
-                    bg.color = new Color(0.14f, 0.22f, 0.34f, 0.96f);
+                    bg.color = new Color(0.145f, 0.155f, 0.180f, 0.98f); // Tiered Brushed Steel Glass
                     break;
                 case ChestType.PetSupplies:
-                    bg.color = new Color(0.12f, 0.26f, 0.24f, 0.96f);
+                    bg.color = new Color(0.130f, 0.138f, 0.162f, 0.98f); // Tiered Smoke Graphite Glass
                     break;
                 case ChestType.TechPartCrate:
-                    bg.color = new Color(0.12f, 0.20f, 0.34f, 0.96f);
+                    bg.color = new Color(0.120f, 0.128f, 0.152f, 0.98f); // Tiered Matte Slate Glass
                     break;
                 case ChestType.SurvivorCapsule:
-                    bg.color = new Color(0.28f, 0.15f, 0.22f, 0.96f);
+                    bg.color = new Color(0.160f, 0.168f, 0.196f, 0.98f); // Tiered Luminous Titanium Glass
                     break;
                 default:
-                    bg.color = CardSlate;
+                    bg.color = new Color(0.110f, 0.118f, 0.142f, 0.98f); // Tiered Obsidian Glass
                     break;
             }
 
@@ -1843,8 +1856,8 @@ namespace SurvivorIO.Editor
             iconImg.preserveAspect = true;
             iconImg.raycastTarget = false;
 
-            bool goldTitle = chestType == ChestType.SGradeSupplies || chestType == ChestType.SurvivorCapsule;
-            TMP_Text title = CreateTMP("Title", rt, defaultTitle, 30f, FontStyles.Bold, goldTitle ? AccentGold : Color.white, TextAlignmentOptions.MidlineLeft);
+            bool highlightTitle = chestType == ChestType.SGradeSupplies || chestType == ChestType.SurvivorCapsule;
+            TMP_Text title = CreateTMP("Title", rt, defaultTitle, 30f, FontStyles.Bold, highlightTitle ? TextHeading : TextPearl, TextAlignmentOptions.MidlineLeft);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.offsetMin = new Vector2(148f, -50f);
@@ -1856,7 +1869,7 @@ namespace SurvivorIO.Editor
             keyCost.rectTransform.offsetMin = new Vector2(148f, -86f);
             keyCost.rectTransform.offsetMax = new Vector2(-20f, -52f);
 
-            TMP_Text pity = CreateTMP("PityText", rt, "Guaranteed Excellent in 10 pulls", 20f, FontStyles.Bold, new Color(0.95f, 0.78f, 0.32f, 1f), TextAlignmentOptions.MidlineLeft);
+            TMP_Text pity = CreateTMP("PityText", rt, "Guaranteed Excellent in 10 pulls", 20f, FontStyles.Bold, TextSilver, TextAlignmentOptions.MidlineLeft);
             pity.rectTransform.anchorMin = new Vector2(0f, 1f);
             pity.rectTransform.anchorMax = new Vector2(1f, 1f);
             pity.rectTransform.offsetMin = new Vector2(148f, -122f);
@@ -1957,7 +1970,7 @@ namespace SurvivorIO.Editor
             RectTransform modalRoot = CreateModalBackdrop("ChestRevealModalRoot", modalsLayer);
             RectTransform card = CreateModalCard("ChestRevealCard", modalRoot, new Vector2(960f, 980f), sprites.panel);
 
-            TMP_Text title = CreateTMP("Title", card, "SUPPLY CHEST REWARDS", 40f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text title = CreateTMP("Title", card, "SUPPLY CHEST REWARDS", 40f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.anchoredPosition = new Vector2(0f, -44f);
@@ -2029,13 +2042,13 @@ namespace SurvivorIO.Editor
             statsBg.type = Image.Type.Sliced;
             statsBg.color = PanelSlate;
 
-            TMP_Text atkText = CreateTMP("TotalAtkText", statsBar, "ATK: 125", 32f, FontStyles.Bold, new Color(1f, 0.56f, 0.36f, 1f), TextAlignmentOptions.MidlineLeft);
+            TMP_Text atkText = CreateTMP("TotalAtkText", statsBar, "ATK: 125", 32f, FontStyles.Bold, TextHeading, TextAlignmentOptions.MidlineLeft);
             atkText.rectTransform.anchorMin = new Vector2(0f, 0.44f);
             atkText.rectTransform.anchorMax = new Vector2(0.5f, 1f);
             atkText.rectTransform.offsetMin = new Vector2(28f, 0f);
             atkText.rectTransform.offsetMax = new Vector2(-10f, -6f);
 
-            TMP_Text hpText = CreateTMP("TotalHpText", statsBar, "HP: 160", 32f, FontStyles.Bold, AccentGreen, TextAlignmentOptions.MidlineRight);
+            TMP_Text hpText = CreateTMP("TotalHpText", statsBar, "HP: 160", 32f, FontStyles.Bold, TextSilver, TextAlignmentOptions.MidlineRight);
             hpText.rectTransform.anchorMin = new Vector2(0.5f, 0.44f);
             hpText.rectTransform.anchorMax = new Vector2(1f, 1f);
             hpText.rectTransform.offsetMin = new Vector2(10f, 0f);
@@ -2080,7 +2093,7 @@ namespace SurvivorIO.Editor
             paperDollHeroImg.preserveAspect = true;
             paperDollHeroImg.raycastTarget = false;
 
-            TMP_Text heroLbl = CreateTMP("HeroCaption", heroBox, "SURVIVOR LOADOUT", 22f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text heroLbl = CreateTMP("HeroCaption", heroBox, "SURVIVOR LOADOUT", 22f, FontStyles.Bold, TextPearl, TextAlignmentOptions.Center);
             heroLbl.rectTransform.anchorMin = new Vector2(0f, 0f);
             heroLbl.rectTransform.anchorMax = new Vector2(1f, 0f);
             heroLbl.rectTransform.pivot = new Vector2(0.5f, 0f);
@@ -2131,7 +2144,7 @@ namespace SurvivorIO.Editor
             GameObject[] subRedDots = new GameObject[4];
             for (int i = 0; i < 4; i++)
             {
-                Button b = CreateFlexButton("SubTab_" + subLabels[i].Replace(" ", ""), subTabRow, i == 0 ? sprites.tabActive : sprites.tabInactive, i == 0 ? AccentGold : CardSlate, subLabels[i], 23f, out _);
+                Button b = CreateFlexButton("SubTab_" + subLabels[i].Replace(" ", ""), subTabRow, i == 0 ? sprites.tabActive : sprites.tabInactive, i == 0 ? Color.white : TabInactiveTint, subLabels[i], 23f, out _);
                 subBtns[i] = b;
                 subBgs[i] = b.GetComponent<Image>();
                 subRedDots[i] = CreateRedDot(b.GetComponent<RectTransform>(), sprites.iconRedDot, new Vector2(-6f, -6f));
@@ -2179,7 +2192,7 @@ namespace SurvivorIO.Editor
             Image mpBg = mergePanel.gameObject.AddComponent<Image>();
             mpBg.sprite = sprites.card;
             mpBg.type = Image.Type.Sliced;
-            mpBg.color = new Color(0.24f, 0.18f, 0.36f, 0.98f);
+            mpBg.color = new Color(0.15f, 0.165f, 0.205f, 0.98f);
 
             TMP_Text mergeStatusLbl = CreateTMP("MergeStatusText", mergePanel, "Select 1 Primary + 2 matching Fodder items", 22f, FontStyles.Bold, Color.white, TextAlignmentOptions.MidlineLeft);
             mergeStatusLbl.textWrappingMode = TextWrappingModes.Normal;
@@ -2304,8 +2317,8 @@ namespace SurvivorIO.Editor
             catHlg.childForceExpandWidth = true;
             catHlg.childForceExpandHeight = true;
 
-            MetaItemSlotUI[] atkSlots = CreateTechSlotCategoryBox("AttackTechBox", slotsContainer, "ATTACK TECH (ATK)", new Color(1f, 0.56f, 0.36f, 1f), sprites);
-            MetaItemSlotUI[] defSlots = CreateTechSlotCategoryBox("DefenseTechBox", slotsContainer, "DEFENSE TECH (HP)", AccentGreen, sprites);
+            MetaItemSlotUI[] atkSlots = CreateTechSlotCategoryBox("AttackTechBox", slotsContainer, "ATTACK TECH (ATK)", TextHeading, sprites);
+            MetaItemSlotUI[] defSlots = CreateTechSlotCategoryBox("DefenseTechBox", slotsContainer, "DEFENSE TECH (HP)", TextSilver, sprites);
 
             // Middle Resonance Summary + Merge All Bar
             RectTransform resBar = CreateRect("ResonanceBar", root);
@@ -2319,7 +2332,7 @@ namespace SurvivorIO.Editor
             resBg.type = Image.Type.Sliced;
             resBg.color = PanelSlate;
 
-            TMP_Text resText = CreateTMP("ResonanceSummaryText", resBar, "Resonance: Equip Tech Parts to enhance weapons.", 20f, FontStyles.Normal, new Color(0.70f, 0.90f, 1f, 1f), TextAlignmentOptions.MidlineLeft);
+            TMP_Text resText = CreateTMP("ResonanceSummaryText", resBar, "Resonance: Equip Tech Parts to enhance weapons.", 20f, FontStyles.Normal, TextSilver, TextAlignmentOptions.MidlineLeft);
             resText.textWrappingMode = TextWrappingModes.Normal;
             resText.rectTransform.anchorMin = new Vector2(0f, 0f);
             resText.rectTransform.anchorMax = new Vector2(1f, 1f);
@@ -2451,13 +2464,13 @@ namespace SurvivorIO.Editor
             petNameLbl.rectTransform.offsetMin = new Vector2(218f, -58f);
             petNameLbl.rectTransform.offsetMax = new Vector2(-20f, -16f);
 
-            TMP_Text rarityLevelLbl = CreateTMP("PetRarityLevelText", showcase, "Common  |  Lv.1  |  0★", 23f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            TMP_Text rarityLevelLbl = CreateTMP("PetRarityLevelText", showcase, "Common  |  Lv.1  |  0★", 23f, FontStyles.Bold, TextPearl, TextAlignmentOptions.MidlineLeft);
             rarityLevelLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
             rarityLevelLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
             rarityLevelLbl.rectTransform.offsetMin = new Vector2(218f, -92f);
             rarityLevelLbl.rectTransform.offsetMax = new Vector2(-20f, -60f);
 
-            TMP_Text statsLbl = CreateTMP("PetStatsText", showcase, "ATK +22  |  HP +65", 24f, FontStyles.Bold, AccentGreen, TextAlignmentOptions.MidlineLeft);
+            TMP_Text statsLbl = CreateTMP("PetStatsText", showcase, "ATK +22  |  HP +65", 24f, FontStyles.Bold, TextSilver, TextAlignmentOptions.MidlineLeft);
             statsLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
             statsLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
             statsLbl.rectTransform.offsetMin = new Vector2(218f, -128f);
@@ -2485,7 +2498,7 @@ namespace SurvivorIO.Editor
             bHlg.childForceExpandHeight = true;
 
             Button feedBtn = CreateFlexButton("FeedLevelUpButton", btnRow, sprites.btnGreen, AccentGreen, "FEED / LEVEL UP", 21f, out TMP_Text feedBtnLbl);
-            Button levelDownPetBtn = CreateFlexButton("LevelDownPetButton", btnRow, sprites.btnRed, new Color(0.68f, 0.28f, 0.26f, 1f), "LEVEL DOWN", 21f, out TMP_Text levelDownPetLbl);
+            Button levelDownPetBtn = CreateFlexButton("LevelDownPetButton", btnRow, sprites.btnRed, AccentRed, "LEVEL DOWN", 21f, out TMP_Text levelDownPetLbl);
             Button mergeAllBtn = CreateFlexButton("MergeAllPetsButton", btnRow, sprites.btnGold, AccentGold, "MERGE ALL PETS", 21f, out TMP_Text mergeAllLbl);
             feedBtnLbl.enableAutoSizing = true; feedBtnLbl.fontSizeMin = 15f; feedBtnLbl.fontSizeMax = 21f;
             levelDownPetLbl.enableAutoSizing = true; levelDownPetLbl.fontSizeMin = 15f; levelDownPetLbl.fontSizeMax = 21f;
@@ -2585,7 +2598,7 @@ namespace SurvivorIO.Editor
             activePortraitImg.preserveAspect = true;
             activePortraitImg.raycastTarget = false;
 
-            TMP_Text activeHeaderLbl = CreateTMP("ActiveHeroHeader", activeBar, "Common — Lv.1 (1★)", 30f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            TMP_Text activeHeaderLbl = CreateTMP("ActiveHeroHeader", activeBar, "Common — Lv.1 (1★)", 30f, FontStyles.Bold, TextHeading, TextAlignmentOptions.MidlineLeft);
             activeHeaderLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
             activeHeaderLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
             activeHeaderLbl.rectTransform.offsetMin = new Vector2(162f, -60f);
@@ -2682,13 +2695,13 @@ namespace SurvivorIO.Editor
             nameLbl.rectTransform.anchoredPosition = new Vector2(0f, -278f);
             nameLbl.rectTransform.sizeDelta = new Vector2(-48f, 56f);
 
-            TMP_Text rarityLevelLbl = CreateTMP("RarityLevel", card, "Common Weapon  |  Lv.1 / 20", 26f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text rarityLevelLbl = CreateTMP("RarityLevel", card, "Common Weapon  |  Lv.1 / 20", 26f, FontStyles.Bold, TextPearl, TextAlignmentOptions.Center);
             rarityLevelLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
             rarityLevelLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
             rarityLevelLbl.rectTransform.anchoredPosition = new Vector2(0f, -330f);
             rarityLevelLbl.rectTransform.sizeDelta = new Vector2(-48f, 40f);
 
-            TMP_Text statLbl = CreateTMP("StatText", card, "ATK +25", 34f, FontStyles.Bold, AccentGreen, TextAlignmentOptions.Center);
+            TMP_Text statLbl = CreateTMP("StatText", card, "ATK +25", 34f, FontStyles.Bold, TextSilver, TextAlignmentOptions.Center);
             statLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
             statLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
             statLbl.rectTransform.anchoredPosition = new Vector2(0f, -384f);
@@ -2712,8 +2725,10 @@ namespace SurvivorIO.Editor
             // 2x2 Action Buttons Grid
             Button equipBtn = CreateStyledButton("EquipButton", card, new Vector2(-210f, -246f), new Vector2(390f, 88f), sprites.btnPrimary, AccentBlue, "EQUIP", 28f, out TMP_Text equipLbl);
             Button upgradeBtn = CreateStyledButton("UpgradeButton", card, new Vector2(210f, -246f), new Vector2(390f, 88f), sprites.btnGreen, AccentGreen, "UPGRADE", 24f, out TMP_Text upgradeLbl);
-            Button levelDownBtn = CreateStyledButton("LevelDownButton", card, new Vector2(-210f, -356f), new Vector2(390f, 88f), sprites.btnRed, new Color(0.68f, 0.28f, 0.26f, 1f), "LEVEL DOWN (100%)", 22f, out TMP_Text levelDownLbl);
+            Button levelDownBtn = CreateStyledButton("LevelDownButton", card, new Vector2(-210f, -356f), new Vector2(390f, 88f), sprites.btnRed, AccentRed, "LEVEL DOWN (100%)", 22f, out TMP_Text levelDownLbl);
             Button mergeBtn = CreateStyledButton("MergeButton", card, new Vector2(210f, -356f), new Vector2(390f, 88f), sprites.btnGold, AccentGold, "MERGE +1", 26f, out TMP_Text mergeLbl);
+
+            closeBtn.transform.SetAsLastSibling();
 
             equipView.SetupInspectorReferences(
                 modalRoot.gameObject,
@@ -2758,7 +2773,7 @@ namespace SurvivorIO.Editor
             hBg.type = Image.Type.Sliced;
             hBg.color = PanelSlate;
 
-            TMP_Text summaryLbl = CreateTMP("SummaryText", headerBox, "EVOLVE TALENTS  |  Total Levels: 0", 30f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text summaryLbl = CreateTMP("SummaryText", headerBox, "EVOLVE TALENTS  |  Total Levels: 0", 30f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             StretchFull(summaryLbl.rectTransform, 16f, 16f, 8f, 8f);
 
             RectTransform scrollArea = CreateRect("TalentsScrollArea", root);
@@ -2793,7 +2808,7 @@ namespace SurvivorIO.Editor
             hBg.type = Image.Type.Sliced;
             hBg.color = PanelSlate;
 
-            TMP_Text headerLbl = CreateTMP("HeaderText", headerBox, "TRIALS & EVENTS", 30f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text headerLbl = CreateTMP("HeaderText", headerBox, "TRIALS & EVENTS", 30f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             StretchFull(headerLbl.rectTransform, 16f, 16f, 8f, 8f);
 
             RectTransform listRt = CreateRect("TrialsCardsList", root);
@@ -2829,7 +2844,7 @@ namespace SurvivorIO.Editor
             RectTransform card = CreateModalCard("PatrolCard", modalRoot, new Vector2(920f, 1140f), sprites.panel);
             Button closeBtn = CreateCloseXButton(card, sprites.btnRed);
 
-            TMP_Text title = CreateTMP("Title", card, "PATROL EARNINGS", 42f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text title = CreateTMP("Title", card, "PATROL EARNINGS", 42f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.anchoredPosition = new Vector2(0f, -48f);
@@ -2847,7 +2862,7 @@ namespace SurvivorIO.Editor
             idleBg.type = Image.Type.Sliced;
             idleBg.color = CardInset;
 
-            TMP_Text elapsedTimer = CreateTMP("ElapsedTimer", idleBox, "Patrol Time: 00:45:00 / 24:00:00", 28f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text elapsedTimer = CreateTMP("ElapsedTimer", idleBox, "Patrol Time: 00:45:00 / 24:00:00", 28f, FontStyles.Bold, TextPearl, TextAlignmentOptions.Center);
             elapsedTimer.rectTransform.anchorMin = new Vector2(0f, 1f);
             elapsedTimer.rectTransform.anchorMax = new Vector2(1f, 1f);
             elapsedTimer.rectTransform.anchoredPosition = new Vector2(0f, -34f);
@@ -2906,7 +2921,7 @@ namespace SurvivorIO.Editor
             quickBg.type = Image.Type.Sliced;
             quickBg.color = CardInset;
 
-            TMP_Text qHeader = CreateTMP("QuickHeader", quickBox, "QUICK PATROL (INSTANT 5 HOURS)", 28f, FontStyles.Bold, new Color(0.55f, 0.90f, 1f, 1f), TextAlignmentOptions.Center);
+            TMP_Text qHeader = CreateTMP("QuickHeader", quickBox, "QUICK PATROL (INSTANT 5 HOURS)", 28f, FontStyles.Bold, TextPearl, TextAlignmentOptions.Center);
             qHeader.rectTransform.anchorMin = new Vector2(0f, 1f);
             qHeader.rectTransform.anchorMax = new Vector2(1f, 1f);
             qHeader.rectTransform.anchoredPosition = new Vector2(0f, -38f);
@@ -2925,6 +2940,8 @@ namespace SurvivorIO.Editor
 
             Button quickEnergyBtn = CreateStyledButton("QuickEnergyButton", quickBox, new Vector2(-204f, -126f), new Vector2(380f, 92f), sprites.btnPrimary, AccentBlue, "15 Energy (3/3)", 24f, out TMP_Text quickEnergyLbl);
             Button quickAdBtn = CreateStyledButton("QuickAdButton", quickBox, new Vector2(204f, -126f), new Vector2(380f, 92f), sprites.btnGreen, AccentGreen, "Free Ad (1/1)", 24f, out TMP_Text quickAdLbl);
+
+            closeBtn.transform.SetAsLastSibling();
 
             view.SetupReferences(
                 modalRoot.gameObject,
@@ -2955,7 +2972,7 @@ namespace SurvivorIO.Editor
             RectTransform card = CreateModalCard("MissionsCard", modalRoot, new Vector2(960f, 1340f), sprites.panel);
             Button closeBtn = CreateCloseXButton(card, sprites.btnRed);
 
-            TMP_Text title = CreateTMP("Title", card, "MISSIONS", 42f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text title = CreateTMP("Title", card, "MISSIONS", 42f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.anchoredPosition = new Vector2(0f, -46f);
@@ -2975,8 +2992,8 @@ namespace SurvivorIO.Editor
             mHlg.childForceExpandWidth = true;
             mHlg.childForceExpandHeight = true;
 
-            Button dailyBtn = CreateFlexButton("DailyTabButton", modeRow, sprites.tabActive, AccentGold, "DAILY", 28f, out _);
-            Button weeklyBtn = CreateFlexButton("WeeklyTabButton", modeRow, sprites.tabInactive, CardSlate, "WEEKLY", 28f, out _);
+            Button dailyBtn = CreateFlexButton("DailyTabButton", modeRow, sprites.tabActive, Color.white, "DAILY", 28f, out _);
+            Button weeklyBtn = CreateFlexButton("WeeklyTabButton", modeRow, sprites.tabInactive, TabInactiveTint, "WEEKLY", 28f, out _);
 
             // Activity Bar & 5 Milestone Chests
             RectTransform actBox = CreateRect("ActivityBox", card);
@@ -3003,7 +3020,7 @@ namespace SurvivorIO.Editor
             barTrack.anchoredPosition = new Vector2(0f, -54f);
             barTrack.sizeDelta = new Vector2(820f, 22f);
             Image trackImg = barTrack.gameObject.AddComponent<Image>();
-            trackImg.color = new Color(0.06f, 0.08f, 0.13f, 1f);
+            trackImg.color = new Color(0.045f, 0.050f, 0.065f, 1f);
 
             RectTransform barFillRt = CreateRect("Fill", barTrack);
             StretchFull(barFillRt);
@@ -3012,7 +3029,7 @@ namespace SurvivorIO.Editor
             actFillImg.type = Image.Type.Filled;
             actFillImg.fillMethod = Image.FillMethod.Horizontal;
             actFillImg.fillAmount = 0f;
-            actFillImg.color = AccentGold;
+            actFillImg.color = BarFillFrost;
 
             RectTransform chestsRow = CreateRect("MilestoneChestsRow", actBox);
             chestsRow.anchorMin = new Vector2(0.5f, 0f);
@@ -3097,6 +3114,8 @@ namespace SurvivorIO.Editor
             view.SetupTabSprites(sprites.tabActive, sprites.tabInactive);
             view.SetupClaimAllButton(claimAllMissionsBtn, claimAllMissionsLbl);
 
+            closeBtn.transform.SetAsLastSibling();
+
             modalRoot.gameObject.SetActive(false);
             return view;
         }
@@ -3111,7 +3130,7 @@ namespace SurvivorIO.Editor
             RectTransform card = CreateModalCard("MailAndLoginCard", modalRoot, new Vector2(960f, 1340f), sprites.panel);
             Button closeBtn = CreateCloseXButton(card, sprites.btnRed);
 
-            TMP_Text title = CreateTMP("Title", card, "MAIL & 7-DAY LOGIN", 40f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text title = CreateTMP("Title", card, "MAIL & 7-DAY LOGIN", 40f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.anchoredPosition = new Vector2(0f, -46f);
@@ -3130,8 +3149,8 @@ namespace SurvivorIO.Editor
             mHlg.childForceExpandWidth = true;
             mHlg.childForceExpandHeight = true;
 
-            Button mailTabBtn = CreateFlexButton("MailTabButton", modeRow, sprites.tabActive, AccentGold, "INBOX MAIL", 26f, out _);
-            Button loginTabBtn = CreateFlexButton("LoginTabButton", modeRow, sprites.tabInactive, CardSlate, "7-DAY LOGIN", 26f, out _);
+            Button mailTabBtn = CreateFlexButton("MailTabButton", modeRow, sprites.tabActive, Color.white, "INBOX MAIL", 26f, out _);
+            Button loginTabBtn = CreateFlexButton("LoginTabButton", modeRow, sprites.tabInactive, TabInactiveTint, "7-DAY LOGIN", 26f, out _);
 
             // Mail Section Root
             RectTransform mailRoot = CreateRect("MailSectionRoot", card);
@@ -3159,7 +3178,7 @@ namespace SurvivorIO.Editor
             RectTransform loginRoot = CreateRect("LoginSectionRoot", card);
             StretchFull(loginRoot, 24f, 24f, 24f, 198f);
 
-            TMP_Text loginStatusLbl = CreateTMP("LoginStatusText", loginRoot, "Login Progress: 0 / 7 Days", 28f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text loginStatusLbl = CreateTMP("LoginStatusText", loginRoot, "Login Progress: 0 / 7 Days", 28f, FontStyles.Bold, TextPearl, TextAlignmentOptions.Center);
             loginStatusLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
             loginStatusLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
             loginStatusLbl.rectTransform.anchoredPosition = new Vector2(0f, -26f);
@@ -3202,6 +3221,7 @@ namespace SurvivorIO.Editor
                 claimTodayBtn,
                 claimTodayLbl);
             view.SetupTabSprites(sprites.tabActive, sprites.tabInactive);
+            closeBtn.transform.SetAsLastSibling();
 
             modalRoot.gameObject.SetActive(false);
             return view;
@@ -3217,7 +3237,7 @@ namespace SurvivorIO.Editor
             RectTransform card = CreateModalCard("SettingsCard", modalRoot, new Vector2(920f, 1220f), sprites.panel);
             Button closeBtn = CreateCloseXButton(card, sprites.btnRed);
 
-            TMP_Text title = CreateTMP("Title", card, "SETTINGS", 42f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text title = CreateTMP("Title", card, "SETTINGS", 42f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.anchoredPosition = new Vector2(0f, -48f);
@@ -3269,7 +3289,7 @@ namespace SurvivorIO.Editor
             giftBg.type = Image.Type.Sliced;
             giftBg.color = CardInset;
 
-            TMP_Text giftHeader = CreateTMP("GiftHeader", giftBox, "GIFT CODE REDEMPTION", 24f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            TMP_Text giftHeader = CreateTMP("GiftHeader", giftBox, "GIFT CODE REDEMPTION", 24f, FontStyles.Bold, TextPearl, TextAlignmentOptions.MidlineLeft);
             giftHeader.rectTransform.anchorMin = new Vector2(0f, 1f);
             giftHeader.rectTransform.anchorMax = new Vector2(1f, 1f);
             giftHeader.rectTransform.offsetMin = new Vector2(22f, -44f);
@@ -3306,6 +3326,7 @@ namespace SurvivorIO.Editor
                 resetBtn,
                 resetLbl);
             view.SetupToggleStateLabels(hapticsStateLbl, joystickStateLbl, reducedVfxStateLbl);
+            closeBtn.transform.SetAsLastSibling();
 
             modalRoot.gameObject.SetActive(false);
             return view;
@@ -3321,7 +3342,7 @@ namespace SurvivorIO.Editor
             RectTransform rewardRoot = CreateModalBackdrop("RewardSummaryModalRoot", modalsLayer);
             RectTransform rewardCard = CreateModalCard("RewardCard", rewardRoot, new Vector2(900f, 820f), sprites.panel);
 
-            TMP_Text rewardTitle = CreateTMP("RewardTitle", rewardCard, "REWARDS CLAIMED!", 42f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text rewardTitle = CreateTMP("RewardTitle", rewardCard, "REWARDS CLAIMED!", 42f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             rewardTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             rewardTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             rewardTitle.rectTransform.anchoredPosition = new Vector2(0f, -52f);
@@ -3359,7 +3380,7 @@ namespace SurvivorIO.Editor
             RectTransform adRoot = CreateModalBackdrop("SimulatedAdOverlayRoot", modalsLayer);
             RectTransform adCard = CreateModalCard("SimulatedAdCard", adRoot, new Vector2(840f, 520f), sprites.panel);
 
-            TMP_Text adTitle = CreateTMP("AdTitle", adCard, "REWARDED VIDEO AD", 38f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text adTitle = CreateTMP("AdTitle", adCard, "REWARDED VIDEO AD", 38f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             adTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             adTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             adTitle.rectTransform.anchoredPosition = new Vector2(0f, -56f);
@@ -3386,7 +3407,7 @@ namespace SurvivorIO.Editor
             adFillImg.type = Image.Type.Filled;
             adFillImg.fillMethod = Image.FillMethod.Horizontal;
             adFillImg.fillAmount = 0f;
-            adFillImg.color = AccentGreen;
+            adFillImg.color = BarFillFrost;
 
             Button adCancelBtn = CreateStyledButton("AdCancelButton", adCard, new Vector2(0f, -168f), new Vector2(360f, 80f), sprites.btnRed, AccentRed, "CANCEL AD", 26f, out _);
 
@@ -3394,13 +3415,13 @@ namespace SurvivorIO.Editor
             RectTransform iapRoot = CreateModalBackdrop("SimulatedIapModalRoot", modalsLayer);
             RectTransform iapCard = CreateModalCard("SimulatedIapCard", iapRoot, new Vector2(860f, 580f), sprites.panel);
 
-            TMP_Text iapTitle = CreateTMP("IapTitle", iapCard, "CONFIRM PURCHASE", 38f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text iapTitle = CreateTMP("IapTitle", iapCard, "CONFIRM PURCHASE", 38f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             iapTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             iapTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             iapTitle.rectTransform.anchoredPosition = new Vector2(0f, -56f);
             iapTitle.rectTransform.sizeDelta = new Vector2(-48f, 56f);
 
-            TMP_Text iapPrice = CreateTMP("IapPrice", iapCard, "$2.99", 52f, FontStyles.Bold, AccentGreen, TextAlignmentOptions.Center);
+            TMP_Text iapPrice = CreateTMP("IapPrice", iapCard, "$2.99", 52f, FontStyles.Bold, TextPearl, TextAlignmentOptions.Center);
             iapPrice.rectTransform.anchorMin = new Vector2(0f, 0.5f);
             iapPrice.rectTransform.anchorMax = new Vector2(1f, 0.5f);
             iapPrice.rectTransform.anchoredPosition = new Vector2(0f, 42f);
@@ -3427,7 +3448,7 @@ namespace SurvivorIO.Editor
             Image toastBg = toastRt.gameObject.AddComponent<Image>();
             toastBg.sprite = sprites.card;
             toastBg.type = Image.Type.Sliced;
-            toastBg.color = new Color(0.08f, 0.11f, 0.18f, 0.96f);
+            toastBg.color = new Color(0.08f, 0.09f, 0.115f, 0.96f);
             toastBg.raycastTarget = false;
 
             CanvasGroup toastGroup = toastRt.gameObject.AddComponent<CanvasGroup>();
@@ -3441,7 +3462,7 @@ namespace SurvivorIO.Editor
             RectTransform gemConfirmRoot = CreateModalBackdrop("GemConfirmModalRoot", modalsLayer);
             RectTransform gemConfirmCard = CreateModalCard("GemConfirmCard", gemConfirmRoot, new Vector2(840f, 500f), sprites.panel);
 
-            TMP_Text gemConfirmTitle = CreateTMP("GemConfirmTitle", gemConfirmCard, "CONFIRM GEM SPEND", 38f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text gemConfirmTitle = CreateTMP("GemConfirmTitle", gemConfirmCard, "CONFIRM GEM SPEND", 38f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             gemConfirmTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             gemConfirmTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             gemConfirmTitle.rectTransform.anchoredPosition = new Vector2(0f, -54f);
@@ -3466,13 +3487,13 @@ namespace SurvivorIO.Editor
             RectTransform offlineCard = CreateModalCard("OfflineWelcomeCard", offlineRoot, new Vector2(900f, 860f), sprites.panel);
             Button offlineCloseBtn = CreateCloseXButton(offlineCard, sprites.btnRed);
 
-            TMP_Text offlineTitle = CreateTMP("OfflineTitle", offlineCard, "WELCOME BACK!", 44f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text offlineTitle = CreateTMP("OfflineTitle", offlineCard, "WELCOME BACK!", 44f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             offlineTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             offlineTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             offlineTitle.rectTransform.anchoredPosition = new Vector2(0f, -48f);
             offlineTitle.rectTransform.sizeDelta = new Vector2(-140f, 60f);
 
-            TMP_Text offlineTime = CreateTMP("OfflineTimeText", offlineCard, "Offline Patrol: 01:00:00", 28f, FontStyles.Bold, new Color(0.55f, 0.90f, 1f, 1f), TextAlignmentOptions.Center);
+            TMP_Text offlineTime = CreateTMP("OfflineTimeText", offlineCard, "Offline Patrol: 01:00:00", 28f, FontStyles.Bold, TextSilver, TextAlignmentOptions.Center);
             offlineTime.rectTransform.anchorMin = new Vector2(0f, 1f);
             offlineTime.rectTransform.anchorMax = new Vector2(1f, 1f);
             offlineTime.rectTransform.anchoredPosition = new Vector2(0f, -110f);
@@ -3505,15 +3526,16 @@ namespace SurvivorIO.Editor
             offlineSlotTemplate.gameObject.SetActive(false);
 
             Button offlineClaimBtn = CreateStyledButton("OfflineClaimButton", offlineCard, new Vector2(0f, -346f), new Vector2(480f, 92f), sprites.btnGold, AccentGold, "CLAIM EARNINGS!", 32f, out _);
+            offlineCloseBtn.transform.SetAsLastSibling();
 
             // 7. Async Scene Loading Transition Overlay (P5-2)
             RectTransform loadingRoot = CreateRect("LoadingOverlayRoot", modalsLayer);
             StretchFull(loadingRoot);
             Image loadingBg = loadingRoot.gameObject.AddComponent<Image>();
-            loadingBg.color = new Color(0.055f, 0.075f, 0.125f, 0.98f);
+            loadingBg.color = new Color(0.031f, 0.035f, 0.047f, 0.98f);
             loadingBg.raycastTarget = true;
 
-            TMP_Text loadingStatus = CreateTMP("LoadingStatusText", loadingRoot, "DEPLOYING TO BATTLEFIELD...", 40f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+            TMP_Text loadingStatus = CreateTMP("LoadingStatusText", loadingRoot, "DEPLOYING TO BATTLEFIELD...", 40f, FontStyles.Bold, TextHeading, TextAlignmentOptions.Center);
             loadingStatus.rectTransform.anchorMin = new Vector2(0f, 0.5f);
             loadingStatus.rectTransform.anchorMax = new Vector2(1f, 0.5f);
             loadingStatus.rectTransform.anchoredPosition = new Vector2(0f, 90f);
@@ -3537,7 +3559,7 @@ namespace SurvivorIO.Editor
             loadFillImg.type = Image.Type.Filled;
             loadFillImg.fillMethod = Image.FillMethod.Horizontal;
             loadFillImg.fillAmount = 0f;
-            loadFillImg.color = AccentGold;
+            loadFillImg.color = BarFillFrost;
 
             TMP_Text loadingTip = CreateTMP("LoadingTipText", loadingRoot, "Tip: Pair Kunai + Scroll at Lv.5 to unlock Spirit Shuriken!", 26f, FontStyles.Normal, TextMuted, TextAlignmentOptions.Center);
             loadingTip.textWrappingMode = TextWrappingModes.Normal;
@@ -3678,7 +3700,7 @@ namespace SurvivorIO.Editor
                             new Vector2(0f, -332f),
                             new Vector2(500f, 92f),
                             btnSprite,
-                            new Color(0.200f, 0.255f, 0.333f, 1f),
+                            AccentBlue,
                             "QUIT TO MENU",
                             34f,
                             out _);
@@ -3711,7 +3733,7 @@ namespace SurvivorIO.Editor
                     }
                     else
                     {
-                        lootText = CreateTMP("LootSummaryText", endCardRt, "+450 Gold  +80 XP", 26f, FontStyles.Bold, AccentGold, TextAlignmentOptions.Center);
+                        lootText = CreateTMP("LootSummaryText", endCardRt, "+450 Gold  +80 XP", 26f, FontStyles.Bold, TextPearl, TextAlignmentOptions.Center);
                         lootText.textWrappingMode = TextWrappingModes.Normal;
                         AddShadow(lootText.gameObject);
                     }
@@ -3838,7 +3860,7 @@ namespace SurvivorIO.Editor
             Image frameImg = frameRt.gameObject.AddComponent<Image>();
             frameImg.sprite = sprites.frameCommon;
             frameImg.type = Image.Type.Sliced;
-            frameImg.color = new Color(0.22f, 0.25f, 0.32f, 0.85f);
+            frameImg.color = new Color(0.20f, 0.22f, 0.27f, 0.85f);
             frameImg.raycastTarget = false;
 
             // Selected highlight overlay
@@ -3847,7 +3869,7 @@ namespace SurvivorIO.Editor
             Image selImg = selRt.gameObject.AddComponent<Image>();
             selImg.sprite = sprites.frameEpic;
             selImg.type = Image.Type.Sliced;
-            selImg.color = AccentGold;
+            selImg.color = TextHeading;
             selImg.raycastTarget = false;
             selRt.gameObject.SetActive(false);
 
@@ -3958,7 +3980,7 @@ namespace SurvivorIO.Editor
             subtitle.fontSizeMax = 20f;
             subtitle.overflowMode = TextOverflowModes.Ellipsis;
 
-            TMP_Text detail = CreateTMP("Detail", rt, "Details", 20f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            TMP_Text detail = CreateTMP("Detail", rt, "Details", 20f, FontStyles.Bold, TextPearl, TextAlignmentOptions.MidlineLeft);
             detail.rectTransform.anchorMin = new Vector2(0f, 0f);
             detail.rectTransform.anchorMax = new Vector2(1f, 0f);
             detail.rectTransform.offsetMin = new Vector2(106f, 14f);
@@ -3979,7 +4001,7 @@ namespace SurvivorIO.Editor
             progImg.type = Image.Type.Filled;
             progImg.fillMethod = Image.FillMethod.Horizontal;
             progImg.fillAmount = 0f;
-            progImg.color = AccentGreen;
+            progImg.color = BarFillFrost;
             progImg.raycastTarget = false;
             progTrack.gameObject.SetActive(false);
 
@@ -3994,6 +4016,7 @@ namespace SurvivorIO.Editor
             badgeBg.sprite = sprites.btnGold;
             badgeBg.type = Image.Type.Sliced;
             badgeBg.color = AccentGold;
+            badgeBg.raycastTarget = false;
             badgeBg.raycastTarget = false;
             TMP_Text badgeLbl = CreateTMP("BadgeText", badgeRt, "2x FIRST", 16f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
             StretchFull(badgeLbl.rectTransform);
@@ -4024,6 +4047,9 @@ namespace SurvivorIO.Editor
 
             RectTransform viewport = CreateRect("Viewport", scrollRt);
             StretchFull(viewport);
+            Image viewportRay = viewport.gameObject.AddComponent<Image>();
+            viewportRay.color = new Color(0f, 0f, 0f, 0f);
+            viewportRay.raycastTarget = true;
             viewport.gameObject.AddComponent<RectMask2D>();
             scroll.viewport = viewport;
 
@@ -4055,7 +4081,7 @@ namespace SurvivorIO.Editor
             RectTransform rt = CreateRect(name, parent);
             LayoutElement le = rt.gameObject.AddComponent<LayoutElement>();
             le.preferredHeight = 52f;
-            TMP_Text lbl = CreateTMP("Label", rt, titleText, 30f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            TMP_Text lbl = CreateTMP("Label", rt, titleText, 30f, FontStyles.Bold, TextHeading, TextAlignmentOptions.MidlineLeft);
             StretchFull(lbl.rectTransform, 6f, 6f, 0f, 0f);
             return rt;
         }
@@ -4073,7 +4099,7 @@ namespace SurvivorIO.Editor
             LayoutElement le = rt.gameObject.AddComponent<LayoutElement>();
             le.preferredHeight = 68f;
 
-            TMP_Text lbl = CreateTMP("Label", rt, titleText, 30f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineLeft);
+            TMP_Text lbl = CreateTMP("Label", rt, titleText, 30f, FontStyles.Bold, TextHeading, TextAlignmentOptions.MidlineLeft);
             lbl.rectTransform.anchorMin = new Vector2(0f, 0f);
             lbl.rectTransform.anchorMax = new Vector2(0.6f, 1f);
             lbl.rectTransform.offsetMin = new Vector2(6f, 0f);
@@ -4180,7 +4206,7 @@ namespace SurvivorIO.Editor
             lbl.rectTransform.offsetMin = Vector2.zero;
             lbl.rectTransform.offsetMax = Vector2.zero;
 
-            valueLbl = CreateTMP("Value", row, "70%", 26f, FontStyles.Bold, AccentGold, TextAlignmentOptions.MidlineRight);
+            valueLbl = CreateTMP("Value", row, "70%", 26f, FontStyles.Bold, TextPearl, TextAlignmentOptions.MidlineRight);
             valueLbl.rectTransform.anchorMin = new Vector2(0.7f, 0.52f);
             valueLbl.rectTransform.anchorMax = new Vector2(1f, 1f);
             valueLbl.rectTransform.offsetMin = Vector2.zero;
@@ -4207,7 +4233,7 @@ namespace SurvivorIO.Editor
             RectTransform fillRt = CreateRect("Fill", fillArea);
             StretchFull(fillRt);
             Image fillImg = fillRt.gameObject.AddComponent<Image>();
-            fillImg.color = AccentBlue;
+            fillImg.color = BarFillFrost;
 
             RectTransform handleArea = CreateRect("Handle Slide Area", sliderRt);
             StretchFull(handleArea, 14f, 14f, 0f, 0f);
@@ -4216,7 +4242,7 @@ namespace SurvivorIO.Editor
             Image handleImg = handleRt.gameObject.AddComponent<Image>();
             handleImg.sprite = sprites.btnGold;
             handleImg.type = Image.Type.Sliced;
-            handleImg.color = AccentGold;
+            handleImg.color = TextHeading;
 
             slider.fillRect = fillRt;
             slider.handleRect = handleRt;
@@ -4253,14 +4279,14 @@ namespace SurvivorIO.Editor
             Image boxImg = boxRt.gameObject.AddComponent<Image>();
             boxImg.sprite = sprites.card;
             boxImg.type = Image.Type.Sliced;
-            boxImg.color = defaultOn ? AccentGreen : new Color(0.24f, 0.28f, 0.36f, 1f);
+            boxImg.color = defaultOn ? AccentGreen : new Color(0.14f, 0.15f, 0.19f, 1f);
 
             RectTransform checkRt = CreateRect("Checkmark", boxRt);
             StretchFull(checkRt, 4f, 4f, 4f, 4f);
             Image checkImg = checkRt.gameObject.AddComponent<Image>();
             checkImg.sprite = sprites.btnGreen;
             checkImg.type = Image.Type.Sliced;
-            checkImg.color = new Color(0.16f, 0.68f, 0.32f, 1f);
+            checkImg.color = AccentGold;
             checkImg.raycastTarget = false;
 
             stateLbl = CreateTMP("ToggleStateLabel", boxRt, defaultOn ? "ON" : "OFF", 22f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
@@ -4294,7 +4320,7 @@ namespace SurvivorIO.Editor
             StretchFull(textArea, 16f, 16f, 8f, 8f);
             textArea.gameObject.AddComponent<RectMask2D>();
 
-            TMP_Text placeholder = CreateTMP("Placeholder", textArea, placeholderText, 24f, FontStyles.Italic, new Color(0.6f, 0.68f, 0.78f, 0.75f), TextAlignmentOptions.MidlineLeft);
+            TMP_Text placeholder = CreateTMP("Placeholder", textArea, placeholderText, 24f, FontStyles.Italic, new Color(0.56f, 0.59f, 0.65f, 0.78f), TextAlignmentOptions.MidlineLeft);
             StretchFull(placeholder.rectTransform);
 
             TMP_Text textComp = CreateTMP("Text", textArea, string.Empty, 26f, FontStyles.Bold, Color.white, TextAlignmentOptions.MidlineLeft);

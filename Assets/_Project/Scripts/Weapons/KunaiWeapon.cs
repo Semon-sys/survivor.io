@@ -9,8 +9,14 @@ namespace SurvivorIO.Weapons
         private const float BurstStaggerInterval = 0.06f;
         private const float DefaultNormalCooldown = 0.9f;
         private const float DefaultEvoCooldown = 0.14f;
+        private const float MinCooldown = 0.12f;
+        private const int MaxBurstCount = 6;
+        private const int MaxPierceCount = 6;
         private const float DefaultNormalSpeed = 14f;
         private const float DefaultEvoSpeed = 20f;
+        private const float MaxProjectileSpeed = 26f;
+        private const float MaxAreaScale = 1.60f;
+        private const float MaxLifetime = 3.0f;
         private const float EvoMultiSpreadDegrees = 7f;
 
         private IPlayerContext player;
@@ -40,11 +46,16 @@ namespace SurvivorIO.Weapons
 
         public void SetLevel(int level, bool isEvolved)
         {
-            CurrentLevel = level;
-            IsEvolved = isEvolved;
-            currentStats = Data != null ? Data.GetStats(level, isEvolved) : default;
+            if (IsEvolved)
+            {
+                return;
+            }
 
-            if (isEvolved)
+            IsEvolved = isEvolved;
+            CurrentLevel = isEvolved ? WeaponManager.EvoLevel : Mathf.Clamp(level, 1, WeaponManager.MaxNormalLevel);
+            currentStats = Data != null ? Data.GetStats(CurrentLevel, IsEvolved) : default;
+
+            if (IsEvolved)
             {
                 burstRemaining = 0;
                 burstTimer = 0f;
@@ -75,7 +86,7 @@ namespace SurvivorIO.Weapons
                 cooldownTimer -= dt;
                 if (cooldownTimer <= 0f)
                 {
-                    int volleyCount = Mathf.Max(1, currentStats.projectileCount);
+                    int volleyCount = Mathf.Clamp(Mathf.Max(1, currentStats.projectileCount), 1, MaxBurstCount);
                     if (volleyCount == 1)
                     {
                         FireSingleProjectile(0f, in mods);
@@ -91,7 +102,8 @@ namespace SurvivorIO.Weapons
                     }
 
                     float baseCd = currentStats.cooldown > 0f ? currentStats.cooldown : DefaultEvoCooldown;
-                    cooldownTimer = Mathf.Max(0.05f, baseCd * mods.cooldownMultiplier);
+                    float cdMult = Mathf.Max(WeaponManager.MinCooldownMultiplier, mods.cooldownMultiplier);
+                    cooldownTimer = Mathf.Max(MinCooldown, baseCd * cdMult);
                 }
                 return;
             }
@@ -112,14 +124,15 @@ namespace SurvivorIO.Weapons
             cooldownTimer -= dt;
             if (cooldownTimer <= 0f)
             {
-                int burstCount = Mathf.Max(1, currentStats.projectileCount);
+                int burstCount = Mathf.Clamp(Mathf.Max(1, currentStats.projectileCount), 1, MaxBurstCount);
                 FireSingleProjectile(0f, in mods);
 
                 burstRemaining = burstCount - 1;
                 burstTimer = BurstStaggerInterval;
 
                 float baseCd = currentStats.cooldown > 0f ? currentStats.cooldown : DefaultNormalCooldown;
-                cooldownTimer = Mathf.Max(0.08f, baseCd * mods.cooldownMultiplier);
+                float cdMult = Mathf.Max(WeaponManager.MinCooldownMultiplier, mods.cooldownMultiplier);
+                cooldownTimer = Mathf.Max(MinCooldown, baseCd * cdMult);
             }
         }
 
@@ -155,18 +168,18 @@ namespace SurvivorIO.Weapons
 
             if (go.TryGetComponent<KunaiProjectile>(out KunaiProjectile proj))
             {
-                float dmg = currentStats.damage * mods.damageMultiplier;
+                float dmg = Mathf.Max(1f, currentStats.damage * Mathf.Max(0.1f, mods.damageMultiplier));
                 float baseSpeed = currentStats.projectileSpeed > 0f
                     ? currentStats.projectileSpeed
                     : (IsEvolved ? DefaultEvoSpeed : DefaultNormalSpeed);
-                float speedMult = (mods.projectileSpeedMultiplier > 0f ? mods.projectileSpeedMultiplier : 1f)
-                    * (1f + Mathf.Max(0f, mods.techBonuses.kunaiSpeedBonus));
-                float speed = baseSpeed * speedMult;
-                float area = (currentStats.areaScale > 0f ? currentStats.areaScale : 1f) * mods.areaMultiplier;
-                float lifetime = currentStats.duration > 0f
-                    ? currentStats.duration * mods.durationMultiplier
-                    : 2.2f;
-                int totalPierce = currentStats.pierceCount + Mathf.Max(0, mods.techBonuses.extraKunaiPierce);
+                float speedMult = Mathf.Clamp(mods.projectileSpeedMultiplier > 0f ? mods.projectileSpeedMultiplier : 1f, 0.25f, WeaponManager.MaxProjectileSpeedMultiplier)
+                    * (1f + Mathf.Clamp(mods.techBonuses.kunaiSpeedBonus, 0f, 0.40f));
+                float speed = Mathf.Clamp(baseSpeed * speedMult, 8f, MaxProjectileSpeed);
+                float areaMult = Mathf.Clamp(mods.areaMultiplier > 0f ? mods.areaMultiplier : 1f, 0.25f, WeaponManager.MaxAreaMultiplier);
+                float durMult = Mathf.Clamp(mods.durationMultiplier > 0f ? mods.durationMultiplier : 1f, 0.25f, WeaponManager.MaxDurationMultiplier);
+                float area = Mathf.Clamp((currentStats.areaScale > 0f ? currentStats.areaScale : 1f) * areaMult, 0.35f, MaxAreaScale);
+                float lifetime = Mathf.Clamp((currentStats.duration > 0f ? currentStats.duration : 2.2f) * durMult, 0.8f, MaxLifetime);
+                int totalPierce = Mathf.Clamp(currentStats.pierceCount + Mathf.Clamp(mods.techBonuses.extraKunaiPierce, 0, 3), 0, MaxPierceCount);
                 Sprite spr = IsEvolved && Data.evoProjectileSprite != null
                     ? Data.evoProjectileSprite
                     : Data.projectileSprite;

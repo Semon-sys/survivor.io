@@ -6,9 +6,16 @@ namespace SurvivorIO.Weapons
     public sealed class BoomerangProjectile : MonoBehaviour, IPoolable
     {
         private const int HitHistoryCapacity = 64;
+        private const int MaxSimultaneousBoomerangs = 6;
+        private const float MaxBoomerangScale = 1.65f;
+        private const float MaxBoomerangSpeed = 18.0f;
+        private const float MaxBoomerangDuration = 4.5f;
+        private const float MaxSpiralRadiusCap = 4.8f;
         private const float DefaultApexDuration = 0.62f;
 
         private static readonly Color EvoMagneticSparkColor = new Color(0.42f, 0.88f, 1f, 1f);
+        private static readonly BoomerangProjectile[] ActiveBoomerangs = new BoomerangProjectile[MaxSimultaneousBoomerangs];
+        private static int activeBoomerangCount;
 
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private float baseHitRadius = 0.48f;
@@ -81,18 +88,51 @@ namespace SurvivorIO.Weapons
         {
             ClearHitHistory();
             elapsed = 0f;
+            totalDuration = 0f;
+            damage = 0f;
+            knockbackForce = 0f;
+            baseScale = 1f;
+            hitRadius = baseHitRadius;
             isActive = false;
             isReturning = false;
             passedPlayer = false;
             isEvoSpiral = false;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = Color.white;
+            }
         }
 
         public void OnReturnToPool()
         {
+            UnregisterActiveBoomerang(this);
             ClearHitHistory();
+            elapsed = 0f;
+            totalDuration = 0f;
+            damage = 0f;
+            knockbackForce = 0f;
+            baseScale = 1f;
+            hitRadius = baseHitRadius;
             isActive = false;
+            isReturning = false;
+            passedPlayer = false;
+            isEvoSpiral = false;
+            transform.localScale = Vector3.one;
+            transform.rotation = Quaternion.identity;
             world = null;
             player = null;
+        }
+
+        private void OnDisable()
+        {
+            UnregisterActiveBoomerang(this);
+        }
+
+        private void OnDestroy()
+        {
+            UnregisterActiveBoomerang(this);
         }
 
         public void LaunchBoomerang(
@@ -119,16 +159,16 @@ namespace SurvivorIO.Weapons
             returnDir = -launchDir;
             lastMoveDir = launchDir;
 
-            initialSpeed = Mathf.Max(4f, speed);
+            initialSpeed = Mathf.Clamp(speed, 4f, MaxBoomerangSpeed);
             currentSpeed = initialSpeed;
-            totalDuration = duration > 0.6f ? duration : 2.2f;
+            totalDuration = Mathf.Clamp(duration > 0.6f ? duration : 2.2f, 0.9f, MaxBoomerangDuration);
             apexTime = Mathf.Clamp(totalDuration * 0.3f, 0.42f, DefaultApexDuration);
             decelRate = initialSpeed / apexTime;
             curveAmplitude = initialSpeed * 0.24f;
 
-            damage = dmg;
-            knockbackForce = knockback;
-            baseScale = Mathf.Max(0.35f, areaScale);
+            damage = Mathf.Max(1f, dmg);
+            knockbackForce = Mathf.Max(0f, knockback);
+            baseScale = Mathf.Clamp(areaScale, 0.35f, MaxBoomerangScale);
             hitRadius = baseHitRadius * baseScale;
             elapsed = 0f;
             ClearHitHistory();
@@ -147,6 +187,7 @@ namespace SurvivorIO.Weapons
             }
 
             isActive = true;
+            RegisterActiveBoomerang(this);
         }
 
         public void LaunchMagneticSpiral(
@@ -170,15 +211,15 @@ namespace SurvivorIO.Weapons
 
             spiralAngleRad = startAngleRad;
             spiralAngularDir = angularDirection >= 0f ? 1f : -1f;
-            spiralAngularSpeedRad = Mathf.Max(2.5f, angularSpeedRad);
-            spiralMaxRadius = Mathf.Max(1.8f, maxRadius);
+            spiralAngularSpeedRad = Mathf.Clamp(angularSpeedRad, 2.5f, 7.5f);
+            spiralMaxRadius = Mathf.Clamp(maxRadius, 1.8f, MaxSpiralRadiusCap);
             lastMoveDir = new Vector2(Mathf.Cos(startAngleRad), Mathf.Sin(startAngleRad));
 
-            damage = dmg;
-            knockbackForce = knockback;
-            baseScale = Mathf.Max(0.4f, areaScale);
+            damage = Mathf.Max(1f, dmg);
+            knockbackForce = Mathf.Max(0f, knockback);
+            baseScale = Mathf.Clamp(areaScale, 0.4f, MaxBoomerangScale);
             hitRadius = baseHitRadius * baseScale * 1.08f;
-            totalDuration = duration > 0.6f ? duration : 3.2f;
+            totalDuration = Mathf.Clamp(duration > 0.6f ? duration : 3.2f, 1.0f, MaxBoomerangDuration);
             elapsed = 0f;
             ClearHitHistory();
 
@@ -196,6 +237,7 @@ namespace SurvivorIO.Weapons
             }
 
             isActive = true;
+            RegisterActiveBoomerang(this);
         }
 
         private void Update()
@@ -283,7 +325,8 @@ namespace SurvivorIO.Weapons
                     else
                     {
                         Vector2 desiredDir = toPlayer / Mathf.Sqrt(distSqr);
-                        returnDir = Vector2.Lerp(returnDir, desiredDir, Mathf.Clamp01(dt * 4.5f)).normalized;
+                        Vector2 blended = Vector2.Lerp(returnDir, desiredDir, Mathf.Clamp01(dt * 4.5f));
+                        returnDir = blended.sqrMagnitude > 0.0001f ? blended.normalized : desiredDir;
                     }
                 }
 
@@ -417,6 +460,7 @@ namespace SurvivorIO.Weapons
 
         private void ReturnToPool()
         {
+            UnregisterActiveBoomerang(this);
             isActive = false;
             if (world != null)
             {
@@ -425,6 +469,69 @@ namespace SurvivorIO.Weapons
             else
             {
                 gameObject.SetActive(false);
+            }
+        }
+
+        private static void RegisterActiveBoomerang(BoomerangProjectile proj)
+        {
+            if (proj == null)
+            {
+                return;
+            }
+
+            int writeIdx = 0;
+            for (int i = 0; i < activeBoomerangCount; i++)
+            {
+                BoomerangProjectile existing = ActiveBoomerangs[i];
+                if (existing != null && existing != proj && existing.isActive && existing.gameObject.activeInHierarchy)
+                {
+                    ActiveBoomerangs[writeIdx++] = existing;
+                }
+            }
+            for (int i = writeIdx; i < activeBoomerangCount; i++)
+            {
+                ActiveBoomerangs[i] = null;
+            }
+            activeBoomerangCount = writeIdx;
+
+            while (activeBoomerangCount >= MaxSimultaneousBoomerangs)
+            {
+                BoomerangProjectile oldest = ActiveBoomerangs[0];
+                for (int i = 1; i < activeBoomerangCount; i++)
+                {
+                    ActiveBoomerangs[i - 1] = ActiveBoomerangs[i];
+                }
+                ActiveBoomerangs[activeBoomerangCount - 1] = null;
+                activeBoomerangCount--;
+
+                if (oldest != null && oldest.isActive)
+                {
+                    oldest.ReturnToPool();
+                }
+            }
+
+            ActiveBoomerangs[activeBoomerangCount++] = proj;
+        }
+
+        private static void UnregisterActiveBoomerang(BoomerangProjectile proj)
+        {
+            if (proj == null || activeBoomerangCount <= 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < activeBoomerangCount; i++)
+            {
+                if (ActiveBoomerangs[i] == proj)
+                {
+                    for (int j = i + 1; j < activeBoomerangCount; j++)
+                    {
+                        ActiveBoomerangs[j - 1] = ActiveBoomerangs[j];
+                    }
+                    ActiveBoomerangs[activeBoomerangCount - 1] = null;
+                    activeBoomerangCount--;
+                    return;
+                }
             }
         }
     }

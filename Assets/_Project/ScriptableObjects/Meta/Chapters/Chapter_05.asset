@@ -13,9 +13,10 @@ MonoBehaviour:
   m_Name: Chapter_05
   m_EditorClassIdentifier: SurvivorIO.Runtime::SurvivorIO.Meta.Core.ChapterConfigSO
   chapterIndex: 5
-  chapterName: Harbor Freight
-  subtitle: Overwhelming hordes converge across shipping docks.
+  chapterName: Frost Overpass
+  subtitle: '3-min run: relentless hordes converge across icy bridges.'
   energyCost: 5
+  durationSeconds: 180
   difficultyHpMult: 2.55
   difficultySpeedMult: 1.2
   rewardMultiplier: 2.4
@@ -24,8 +25,8 @@ MonoBehaviour:
   patrolGoldPerHour: 510
   patrolXpPerHour: 78
   milestoneMinutes:
-  - 5
-  - 10
-  - 15
+  - 1
+  - 2
+  - 3
   milestoneGemRewards: 6e000000dc000000b8010000i
   milestoneGoldRewards: 1a0400003408000068100000i

@@ -107,7 +107,12 @@ namespace SurvivorIO.Meta.Shop
 
         private void Awake()
         {
-            Initialize();
+            if (MetaServices.GemStore is MonoBehaviour existing && existing != null && !ReferenceEquals(existing, this))
+            {
+                return;
+            }
+
+            MetaServices.GemStore = this;
         }
 
         private void OnDestroy()
@@ -120,10 +125,18 @@ namespace SurvivorIO.Meta.Shop
 
         /// <summary>
         /// Idempotent bootstrap entry point. Safe to call from AppBootstrap or Awake.
+        /// Guards against duplicate scene reloads clobbering the DontDestroyOnLoad singleton.
         /// </summary>
         public void Initialize()
         {
+            if (MetaServices.GemStore is MonoBehaviour existing && existing != null && !ReferenceEquals(existing, this))
+            {
+                return;
+            }
+
             MetaServices.GemStore = this;
+            _isIapPending = false;
+            _isAdPending = false;
         }
 
         public bool HasFirstTimeBonus(string productId)
@@ -144,8 +157,10 @@ namespace SurvivorIO.Meta.Shop
             int baseGems,
             Action<RewardBundle> onComplete)
         {
+            RecoverStaleIapPendingFlag();
             if (_isIapPending)
             {
+                MetaEvents.RaiseToastRequested("Please complete or cancel the current purchase first.");
                 onComplete?.Invoke(null);
                 return;
             }
@@ -172,44 +187,56 @@ namespace SurvivorIO.Meta.Shop
             string resolvedPrice = string.IsNullOrEmpty(priceLabel) ? "$0.99" : priceLabel;
 
             _isIapPending = true;
-            iap.PurchaseProduct(
-                productId,
-                resolvedName,
-                resolvedPrice,
-                onSuccess: () =>
-                {
-                    _isIapPending = false;
-
-                    int totalGems = hasFirstTimeBonus ? baseGems * 2 : baseGems;
-                    RewardBundle bundle = new RewardBundle
+            try
+            {
+                iap.PurchaseProduct(
+                    productId,
+                    resolvedName,
+                    resolvedPrice,
+                    onSuccess: () =>
                     {
-                        sourceTitle = hasFirstTimeBonus
-                            ? $"{resolvedName} (2x First-Time Bonus!)"
-                            : resolvedName
-                    };
-                    bundle.AddCurrency(CurrencyType.Gems, totalGems);
+                        _isIapPending = false;
 
-                    EnsureFirstTimeProductRecorded(save, productId);
-                    save.GrantRewardBundle(bundle, emitPopup: true);
+                        int totalGems = hasFirstTimeBonus ? baseGems * 2 : baseGems;
+                        RewardBundle bundle = new RewardBundle
+                        {
+                            sourceTitle = hasFirstTimeBonus
+                                ? $"{resolvedName} (2x First-Time Bonus!)"
+                                : resolvedName
+                        };
+                        bundle.AddCurrency(CurrencyType.Gems, totalGems);
 
-                    onComplete?.Invoke(bundle);
-                },
-                onCancelOrFail: reason =>
-                {
-                    _isIapPending = false;
-                    if (!string.IsNullOrEmpty(reason))
+                        EnsureFirstTimeProductRecorded(save, productId);
+                        save.GrantRewardBundle(bundle, emitPopup: true);
+
+                        onComplete?.Invoke(bundle);
+                    },
+                    onCancelOrFail: reason =>
                     {
-                        MetaEvents.RaiseToastRequested(reason);
-                    }
+                        _isIapPending = false;
+                        if (!string.IsNullOrEmpty(reason))
+                        {
+                            MetaEvents.RaiseToastRequested(reason);
+                        }
 
-                    onComplete?.Invoke(null);
-                });
+                        onComplete?.Invoke(null);
+                    });
+            }
+            catch (Exception ex)
+            {
+                _isIapPending = false;
+                Debug.LogException(ex);
+                MetaEvents.RaiseToastRequested("Purchase failed. Please try again.");
+                onComplete?.Invoke(null);
+            }
         }
 
         public void PurchaseStarterBundle(Action<RewardBundle> onComplete)
         {
+            RecoverStaleIapPendingFlag();
             if (_isIapPending)
             {
+                MetaEvents.RaiseToastRequested("Please complete or cancel the current purchase first.");
                 onComplete?.Invoke(null);
                 return;
             }
@@ -233,38 +260,48 @@ namespace SurvivorIO.Meta.Shop
             string kunaiItemId = ResolveStarterWeaponId();
 
             _isIapPending = true;
-            iap.PurchaseProduct(
-                StarterBundleProductId,
-                StarterBundleDisplayName,
-                StarterBundlePriceLabel,
-                onSuccess: () =>
-                {
-                    _isIapPending = false;
-
-                    RewardBundle bundle = new RewardBundle
+            try
+            {
+                iap.PurchaseProduct(
+                    StarterBundleProductId,
+                    StarterBundleDisplayName,
+                    StarterBundlePriceLabel,
+                    onSuccess: () =>
                     {
-                        sourceTitle = StarterBundleDisplayName
-                    };
-                    bundle.AddCurrency(CurrencyType.Gems, StarterBundleGems);
-                    bundle.AddCurrency(CurrencyType.SGradeKey, StarterBundleSGradeKeys);
-                    bundle.AddCurrency(CurrencyType.Gold, StarterBundleGold);
-                    bundle.AddEquipment(kunaiItemId, StarterBundleWeaponRarity);
+                        _isIapPending = false;
 
-                    EnsureFirstTimeProductRecorded(save, StarterBundleProductId);
-                    save.GrantRewardBundle(bundle, emitPopup: true);
+                        RewardBundle bundle = new RewardBundle
+                        {
+                            sourceTitle = StarterBundleDisplayName
+                        };
+                        bundle.AddCurrency(CurrencyType.Gems, StarterBundleGems);
+                        bundle.AddCurrency(CurrencyType.SGradeKey, StarterBundleSGradeKeys);
+                        bundle.AddCurrency(CurrencyType.Gold, StarterBundleGold);
+                        bundle.AddEquipment(kunaiItemId, StarterBundleWeaponRarity);
 
-                    onComplete?.Invoke(bundle);
-                },
-                onCancelOrFail: reason =>
-                {
-                    _isIapPending = false;
-                    if (!string.IsNullOrEmpty(reason))
+                        EnsureFirstTimeProductRecorded(save, StarterBundleProductId);
+                        save.GrantRewardBundle(bundle, emitPopup: true);
+
+                        onComplete?.Invoke(bundle);
+                    },
+                    onCancelOrFail: reason =>
                     {
-                        MetaEvents.RaiseToastRequested(reason);
-                    }
+                        _isIapPending = false;
+                        if (!string.IsNullOrEmpty(reason))
+                        {
+                            MetaEvents.RaiseToastRequested(reason);
+                        }
 
-                    onComplete?.Invoke(null);
-                });
+                        onComplete?.Invoke(null);
+                    });
+            }
+            catch (Exception ex)
+            {
+                _isIapPending = false;
+                Debug.LogException(ex);
+                MetaEvents.RaiseToastRequested("Starter Bundle purchase failed. Please try again.");
+                onComplete?.Invoke(null);
+            }
         }
 
         public int GetAdRewardRemaining(string placementId, int dailyCap)
@@ -308,8 +345,10 @@ namespace SurvivorIO.Meta.Shop
             int dailyCap,
             Action<RewardBundle> onComplete)
         {
+            RecoverStaleAdPendingFlag();
             if (_isAdPending)
             {
+                MetaEvents.RaiseToastRequested("An ad is already playing.");
                 onComplete?.Invoke(null);
                 return;
             }
@@ -345,42 +384,68 @@ namespace SurvivorIO.Meta.Shop
             }
 
             _isAdPending = true;
-            ads.ShowRewardedAd(
-                placementId,
-                onRewarded: () =>
-                {
-                    _isAdPending = false;
-
-                    RewardBundle bundle = new RewardBundle
+            try
+            {
+                ads.ShowRewardedAd(
+                    placementId,
+                    onRewarded: () =>
                     {
-                        sourceTitle = "Video Ad Reward"
-                    };
-                    bundle.AddCurrency(currency, amount);
+                        _isAdPending = false;
 
-                    if (currency == CurrencyType.Energy && MetaServices.TimeEnergy != null)
-                    {
-                        MetaServices.TimeEnergy.AddEnergy(amount, allowOverflow: true);
-                        save.MarkDirty(true);
-                        RefreshRedDots();
-                        MetaEvents.RaiseRewardPopupRequested(bundle);
-                    }
-                    else
-                    {
-                        save.GrantRewardBundle(bundle, emitPopup: true);
-                    }
+                        RewardBundle bundle = new RewardBundle
+                        {
+                            sourceTitle = "Video Ad Reward"
+                        };
+                        bundle.AddCurrency(currency, amount);
 
-                    onComplete?.Invoke(bundle);
-                },
-                onFailed: reason =>
-                {
-                    _isAdPending = false;
-                    if (!string.IsNullOrEmpty(reason))
-                    {
-                        MetaEvents.RaiseToastRequested(reason);
-                    }
+                        if (currency == CurrencyType.Energy && MetaServices.TimeEnergy != null)
+                        {
+                            MetaServices.TimeEnergy.AddEnergy(amount, allowOverflow: true);
+                            save.MarkDirty(true);
+                            RefreshRedDots();
+                            MetaEvents.RaiseRewardPopupRequested(bundle);
+                        }
+                        else
+                        {
+                            save.GrantRewardBundle(bundle, emitPopup: true);
+                        }
 
-                    onComplete?.Invoke(null);
-                });
+                        onComplete?.Invoke(bundle);
+                    },
+                    onFailed: reason =>
+                    {
+                        _isAdPending = false;
+                        if (!string.IsNullOrEmpty(reason))
+                        {
+                            MetaEvents.RaiseToastRequested(reason);
+                        }
+
+                        onComplete?.Invoke(null);
+                    });
+            }
+            catch (Exception ex)
+            {
+                _isAdPending = false;
+                Debug.LogException(ex);
+                MetaEvents.RaiseToastRequested("Ad failed to start. Please try again.");
+                onComplete?.Invoke(null);
+            }
+        }
+
+        private void RecoverStaleIapPendingFlag()
+        {
+            if (_isIapPending && (!MetaEvents.HasSimulatedIapListeners || (SurvivorIO.Meta.UI.MetaNavigationController.ActiveInstance != null && !SurvivorIO.Meta.UI.MetaNavigationController.ActiveInstance.IsIapPopupOpen)))
+            {
+                _isIapPending = false;
+            }
+        }
+
+        private void RecoverStaleAdPendingFlag()
+        {
+            if (_isAdPending && (!MetaEvents.HasSimulatedAdListeners || (SurvivorIO.Meta.UI.MetaNavigationController.ActiveInstance != null && !SurvivorIO.Meta.UI.MetaNavigationController.ActiveInstance.IsAdPlaying)))
+            {
+                _isAdPending = false;
+            }
         }
 
         private static string ResolveStarterWeaponId()
