@@ -201,6 +201,21 @@ namespace SurvivorIO.Meta.Shop
             TryRegisterRedDotProvider();
         }
 
+        public static int ComputeProratedGemCost(int fullCost, int ownedKeys, int count)
+        {
+            if (count <= 0 || ownedKeys >= count || fullCost <= 0)
+            {
+                return 0;
+            }
+
+            if (ownedKeys <= 0)
+            {
+                return fullCost;
+            }
+
+            return Mathf.Max(1, Mathf.CeilToInt(fullCost * ((count - ownedKeys) / (float)count)));
+        }
+
         public ChestConfigSO GetChestConfig(ChestType type)
         {
             MetaGameDatabaseSO db = MetaServices.Database;
@@ -240,8 +255,10 @@ namespace SurvivorIO.Meta.Shop
                 return false;
             }
 
-            // Predictable payment rule:
-            // Prefer spending `count` Keys/Tickets if player holds enough; otherwise spend Gems.
+            // Hybrid payment rule:
+            // 1) If player holds >= count Keys/Tickets, spend count Keys/Tickets.
+            // 2) For 10x pulls with 1..9 partial keys, allow spending all owned keys + prorated Gems top-up!
+            // 3) Otherwise spend full gemCost.
             CurrencyType keyCurrency = GetKeyCurrency(type, config);
             int ownedKeys = save.GetCurrency(keyCurrency);
             int gemCost = GetGemCost(type, config, count);
@@ -251,6 +268,28 @@ namespace SurvivorIO.Meta.Shop
                 if (!save.TrySpendCurrency(keyCurrency, count))
                 {
                     failReason = $"Not enough {GetKeyDisplayName(keyCurrency)}.";
+                    return false;
+                }
+            }
+            else if (count == 10 && ownedKeys > 0 && gemCost > 0)
+            {
+                int proratedGems = ComputeProratedGemCost(gemCost, ownedKeys, count);
+                if (save.GetCurrency(CurrencyType.Gems) < proratedGems)
+                {
+                    failReason = $"Need {ownedKeys} {GetKeyDisplayName(keyCurrency)} + {proratedGems} Gems.";
+                    return false;
+                }
+
+                if (!save.TrySpendCurrency(keyCurrency, ownedKeys))
+                {
+                    failReason = $"Not enough {GetKeyDisplayName(keyCurrency)}.";
+                    return false;
+                }
+
+                if (!save.TrySpendCurrency(CurrencyType.Gems, proratedGems))
+                {
+                    save.AddCurrency(keyCurrency, ownedKeys);
+                    failReason = "Not enough Gems.";
                     return false;
                 }
             }

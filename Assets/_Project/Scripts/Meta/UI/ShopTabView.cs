@@ -397,27 +397,35 @@ namespace SurvivorIO.Meta.UI
 
             if (keys < count && gemCost > 0)
             {
+                bool isHybrid = count == 10 && keys > 0;
+                int effectiveGemCost = isHybrid
+                    ? Mathf.Max(1, Mathf.CeilToInt(gemCost * ((count - keys) / (float)count)))
+                    : gemCost;
                 int ownedGems = MetaServices.Save != null ? MetaServices.Save.GetCurrency(CurrencyType.Gems) : 0;
-                if (ownedGems >= gemCost && MetaNavigationController.ActiveInstance != null)
+                if (ownedGems >= effectiveGemCost && MetaNavigationController.ActiveInstance != null)
                 {
                     string chestTitle = cfg != null && !string.IsNullOrEmpty(cfg.displayName)
                         ? cfg.displayName
                         : GetFallbackChestTitle(chestType);
-                    string keyNote = keys > 0
-                        ? string.Format("You have {0}/{1} {2}.\n", keys, count, MetaUIHelper.GetCurrencyShortName(keyCurr))
-                        : string.Empty;
-                    string msg = string.Format(
-                        "{0}Spend <b>{1} Gems</b> to open {2}x {3}?",
-                        keyNote,
-                        MetaUIHelper.FormatExact(gemCost),
-                        count,
-                        chestTitle);
+                    string msg = isHybrid
+                        ? string.Format(
+                            "Use <b>{0} {1}</b> + <b>{2} Gems</b>\nto open {3}x {4}?",
+                            keys,
+                            MetaUIHelper.GetCurrencyShortName(keyCurr),
+                            MetaUIHelper.FormatExact(effectiveGemCost),
+                            count,
+                            chestTitle)
+                        : string.Format(
+                            "Spend <b>{0} Gems</b> to open {1}x {2}?",
+                            MetaUIHelper.FormatExact(effectiveGemCost),
+                            count,
+                            chestTitle);
                     ChestType capturedType = chestType;
                     int capturedCount = count;
                     MetaNavigationController.ActiveInstance.ShowGemConfirmation(
                         "CONFIRM CHEST OPEN",
                         msg,
-                        gemCost,
+                        effectiveGemCost,
                         () => ExecuteOpenChest(capturedType, capturedCount));
                     return;
                 }
@@ -715,16 +723,23 @@ namespace SurvivorIO.Meta.UI
                 : (cfg != null ? cfg.gemCostSingle : GetFallbackGemCost(_lastOpenedChestType, false));
 
             bool useKeys = keys >= _lastOpenedChestCount;
-            bool canAfford = useKeys || (save != null && save.GetCurrency(CurrencyType.Gems) >= gemCost);
+            bool isHybrid = !useKeys && _lastOpenedChestCount == 10 && keys > 0;
+            int effectiveGems = isHybrid
+                ? Mathf.Max(1, Mathf.CeilToInt(gemCost * ((_lastOpenedChestCount - keys) / (float)_lastOpenedChestCount)))
+                : gemCost;
+            bool canAfford = useKeys || (save != null && save.GetCurrency(CurrencyType.Gems) >= effectiveGems);
             MetaUIHelper.ApplyButtonColor(
                 chestRevealOpenAgainButton,
                 useKeys ? MetaUIHelper.ColorBtnGreen : (canAfford ? MetaUIHelper.ColorBtnGold : MetaUIHelper.ColorBtnDisabled));
 
             if (chestRevealOpenAgainButtonText != null)
             {
+                string unitShort = keyCurr == CurrencyType.SurvivorTicket ? "TKT" : "KEY";
                 string costStr = useKeys
-                    ? (_lastOpenedChestCount + (keyCurr == CurrencyType.SurvivorTicket ? " TKT" : " KEY"))
-                    : (gemCost + " Gems");
+                    ? (_lastOpenedChestCount + " " + unitShort)
+                    : (isHybrid
+                        ? string.Format("{0} {1}+{2}G", keys, unitShort, effectiveGems)
+                        : (effectiveGems + " Gems"));
                 chestRevealOpenAgainButtonText.text = string.Format("OPEN {0}x AGAIN ({1})", _lastOpenedChestCount, costStr);
             }
         }
@@ -876,10 +891,15 @@ namespace SurvivorIO.Meta.UI
                         : "OPEN 1x (" + gemSingle + " Gems)";
                 }
 
+                bool useKey10 = keys >= 10;
+                bool isHybrid10 = !useKey10 && keys > 0;
+                int effectiveGem10 = isHybrid10
+                    ? Mathf.Max(1, Mathf.CeilToInt(gemTen * ((10 - keys) / 10f)))
+                    : gemTen;
+
                 if (card.open10xButton != null)
                 {
-                    bool useKey10 = keys >= 10;
-                    bool canAfford10 = useKey10 || ownedGems >= gemTen;
+                    bool canAfford10 = useKey10 || ownedGems >= effectiveGem10;
                     MetaUIHelper.ApplyButtonColor(
                         card.open10xButton,
                         useKey10 ? MetaUIHelper.ColorBtnGreen : (canAfford10 ? MetaUIHelper.ColorBtnGold : MetaUIHelper.ColorBtnDisabled));
@@ -888,9 +908,12 @@ namespace SurvivorIO.Meta.UI
                 if (card.open10xButtonText != null)
                 {
                     string unit10 = keyCurr == CurrencyType.SurvivorTicket ? "10 TKTS" : "10 KEYS";
-                    card.open10xButtonText.text = keys >= 10
+                    string unitShort = keyCurr == CurrencyType.SurvivorTicket ? "TKT" : "KEY";
+                    card.open10xButtonText.text = useKey10
                         ? "OPEN 10x (" + unit10 + ")"
-                        : "OPEN 10x (" + gemTen + " Gems)";
+                        : (isHybrid10
+                            ? string.Format("OPEN 10x ({0} {1} + {2}G)", keys, unitShort, effectiveGem10)
+                            : "OPEN 10x (" + gemTen + " Gems)");
                 }
 
                 if (card.freeAdButton != null)
@@ -984,38 +1007,44 @@ namespace SurvivorIO.Meta.UI
         private void RefreshVideoRewardsSection()
         {
             IGemAndAdStoreService store = MetaServices.GemStore;
+            Color cardActiveBg = new Color(0.11f, 0.16f, 0.27f, 0.98f);
+            Color cardEmptyBg = new Color(0.10f, 0.12f, 0.18f, 0.85f);
+            Color textMuted = new Color(0.50f, 0.56f, 0.66f, 1f);
 
             int gemsRem = store != null ? store.GetAdRewardRemaining("ad_free_gems", 3) : 0;
             if (adFreeGemsButtonText != null)
             {
-                adFreeGemsButtonText.text = string.Format("Free +50 Gems ({0}/3)", gemsRem);
+                adFreeGemsButtonText.text = string.Format("Free +50 Gems\n({0}/3)", gemsRem);
+                adFreeGemsButtonText.color = gemsRem > 0 ? MetaUIHelper.ColorBtnSky : textMuted;
             }
             if (adFreeGemsButton != null)
             {
                 adFreeGemsButton.interactable = gemsRem > 0;
-                MetaUIHelper.ApplyButtonColor(adFreeGemsButton, gemsRem > 0 ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
+                MetaUIHelper.ApplyButtonColor(adFreeGemsButton, gemsRem > 0 ? cardActiveBg : cardEmptyBg);
             }
 
             int goldRem = store != null ? store.GetAdRewardRemaining("ad_free_gold", 3) : 0;
             if (adFreeGoldButtonText != null)
             {
-                adFreeGoldButtonText.text = string.Format("Free +1,500 Gold ({0}/3)", goldRem);
+                adFreeGoldButtonText.text = string.Format("Free +1,500 Gold\n({0}/3)", goldRem);
+                adFreeGoldButtonText.color = goldRem > 0 ? MetaUIHelper.ColorBtnGoldBright : textMuted;
             }
             if (adFreeGoldButton != null)
             {
                 adFreeGoldButton.interactable = goldRem > 0;
-                MetaUIHelper.ApplyButtonColor(adFreeGoldButton, goldRem > 0 ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
+                MetaUIHelper.ApplyButtonColor(adFreeGoldButton, goldRem > 0 ? cardActiveBg : cardEmptyBg);
             }
 
             int energyRem = store != null ? store.GetAdRewardRemaining("ad_free_energy", 2) : 0;
             if (adFreeEnergyButtonText != null)
             {
-                adFreeEnergyButtonText.text = string.Format("Free +15 Energy ({0}/2)", energyRem);
+                adFreeEnergyButtonText.text = string.Format("Free +15 Energy\n({0}/2)", energyRem);
+                adFreeEnergyButtonText.color = energyRem > 0 ? MetaUIHelper.ColorBtnGreen : textMuted;
             }
             if (adFreeEnergyButton != null)
             {
                 adFreeEnergyButton.interactable = energyRem > 0;
-                MetaUIHelper.ApplyButtonColor(adFreeEnergyButton, energyRem > 0 ? MetaUIHelper.ColorBtnGreen : MetaUIHelper.ColorBtnDisabled);
+                MetaUIHelper.ApplyButtonColor(adFreeEnergyButton, energyRem > 0 ? cardActiveBg : cardEmptyBg);
             }
         }
 
@@ -1109,10 +1138,14 @@ namespace SurvivorIO.Meta.UI
                     ? MetaUIHelper.ColorBtnDisabled
                     : (pack.isStarterBundle ? MetaUIHelper.ColorBtnGold : MetaUIHelper.ColorBtnGreen);
 
+                string detailText = pack.isStarterBundle
+                    ? (starterOwned ? "Claimed on this account" : "One-Time Starter Pack")
+                    : (hasFirstTime ? "2x First-Time Bonus Active!" : "Instant Delivery");
+
                 card.Bind(
                     pack.title,
                     subtitle,
-                    "Sandbox Test Store",
+                    detailText,
                     starterOwned ? "PURCHASED" : pack.priceLabel,
                     !starterOwned,
                     () => PurchaseStorePack(capturedIndex),

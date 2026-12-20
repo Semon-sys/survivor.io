@@ -148,6 +148,28 @@ namespace SurvivorIO.Meta.Services
 
         public void LoadOrCreate()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            const string webPrefKey = "survivor_save_v1";
+            if (PlayerPrefs.HasKey(webPrefKey))
+            {
+                string rawWeb = PlayerPrefs.GetString(webPrefKey, string.Empty);
+                if (!string.IsNullOrEmpty(rawWeb) && TryParsePayloadString(rawWeb, out SaveData webData))
+                {
+                    data = webData;
+                    SanitizeLoadedData(data);
+                    isLoaded = true;
+                    isDirty = false;
+                    dirtyTimer = 0f;
+                    return;
+                }
+            }
+
+            data = CreateFreshSaveData();
+            SanitizeLoadedData(data);
+            isLoaded = true;
+            SaveNow();
+            return;
+#else
             string primaryPath = SaveFilePath;
             string backupPath = BackupFilePath;
 
@@ -180,6 +202,7 @@ namespace SurvivorIO.Meta.Services
             SanitizeLoadedData(data);
             isLoaded = true;
             SaveNow();
+#endif
         }
 
         public void SaveNow()
@@ -191,6 +214,16 @@ namespace SurvivorIO.Meta.Services
 
             try
             {
+                string json = JsonUtility.ToJson(data, !obfuscateSave);
+                string payload = obfuscateSave ? EncodeObfuscatedPayload(json) : json;
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+                PlayerPrefs.SetString("survivor_save_v1", payload);
+                PlayerPrefs.Save();
+                isDirty = false;
+                dirtyTimer = 0f;
+                return;
+#else
                 string savePath = SaveFilePath;
                 string backupPath = BackupFilePath;
                 string tempPath = TempFilePath;
@@ -200,9 +233,6 @@ namespace SurvivorIO.Meta.Services
                 {
                     Directory.CreateDirectory(directory);
                 }
-
-                string json = JsonUtility.ToJson(data, !obfuscateSave);
-                string payload = obfuscateSave ? EncodeObfuscatedPayload(json) : json;
 
                 File.WriteAllText(tempPath, payload, Encoding.UTF8);
 
@@ -230,6 +260,7 @@ namespace SurvivorIO.Meta.Services
 
                 isDirty = false;
                 dirtyTimer = 0f;
+#endif
             }
             catch (Exception ex)
             {
@@ -255,6 +286,10 @@ namespace SurvivorIO.Meta.Services
 
         public void ResetSave()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            PlayerPrefs.DeleteKey("survivor_save_v1");
+            PlayerPrefs.Save();
+#endif
             TryDeleteFileQuietly(SaveFilePath);
             TryDeleteFileQuietly(BackupFilePath);
             TryDeleteFileQuietly(TempFilePath);
@@ -1075,11 +1110,25 @@ namespace SurvivorIO.Meta.Services
             try
             {
                 string raw = File.ReadAllText(path, Encoding.UTF8);
-                if (string.IsNullOrWhiteSpace(raw))
-                {
-                    return false;
-                }
+                return TryParsePayloadString(raw, out parsed);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[SaveManager] Could not parse save file '{path}': {ex.Message}");
+                return false;
+            }
+        }
 
+        private static bool TryParsePayloadString(string raw, out SaveData parsed)
+        {
+            parsed = null;
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return false;
+            }
+
+            try
+            {
                 string trimmed = raw.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
                 string json;
 
@@ -1112,9 +1161,8 @@ namespace SurvivorIO.Meta.Services
                 parsed = candidate;
                 return true;
             }
-            catch (Exception ex)
+            catch
             {
-                Debug.LogWarning($"[SaveManager] Could not parse save file '{path}': {ex.Message}");
                 return false;
             }
         }

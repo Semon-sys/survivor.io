@@ -277,14 +277,19 @@ namespace SurvivorIO.Meta.UI
             bool meetsMinTime = elapsed >= PatrolSystem.MinClaimableSeconds;
             bool canClaim = meetsMinTime && hasRewards;
 
+            PopulateIdlePreviewGrid(preview);
+
+            bool hasVisualGrid = idleRewardGridRoot != null && idleRewardSlotTemplate != null && hasRewards;
             if (idleRewardPreviewText != null)
             {
-                idleRewardPreviewText.text = hasRewards
-                    ? MetaUIHelper.FormatRewardSummary(preview, "  |  ")
-                    : "Accumulating patrol supplies...";
+                idleRewardPreviewText.gameObject.SetActive(!hasVisualGrid);
+                if (!hasVisualGrid)
+                {
+                    idleRewardPreviewText.text = hasRewards
+                        ? MetaUIHelper.FormatRewardSummary(preview, "  |  ")
+                        : "Accumulating patrol supplies...";
+                }
             }
-
-            PopulateIdlePreviewGrid(preview);
 
             if (claimIdleButton != null)
             {

@@ -1,0 +1,8 @@
+<linker>
+    <!-- Preserve all SurvivorIO serialized save models, ScriptableObjects, and MonoBehaviours under IL2CPP stripping -->
+    <assembly fullname="Assembly-CSharp" preserve="all" />
+    <assembly fullname="Unity.TextMeshPro" preserve="nothing">
+        <type fullname="TMPro.TMP_Settings" preserve="all" />
+        <type fullname="TMPro.TMP_FontAsset" preserve="all" />
+    </assembly>
+</linker>

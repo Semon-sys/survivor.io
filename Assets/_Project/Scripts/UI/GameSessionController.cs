@@ -27,7 +27,13 @@ namespace SurvivorIO.UI
 
         private void Awake()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Application.targetFrameRate = -1;
+            QualitySettings.vSyncCount = 0;
+#else
             Application.targetFrameRate = 60;
+            QualitySettings.vSyncCount = 0;
+#endif
             Time.timeScale = 1f;
             _currentPhase = GamePhase.Playing;
             _modalBlockCount = 0;
